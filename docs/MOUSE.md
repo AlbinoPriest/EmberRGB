@@ -20,7 +20,7 @@ A local named mutex prevents cooperating EmberRGB processes from overlapping ind
 | Current DPI | Initial 800/800; 900/900 write/readback passed; original restored | Other DPI values and independent-axis physical behaviour |
 | DPI stages | Five stages, active index 2: 400, 800, 1600, 3200, 6400 on both axes | Stage edits/storage/selection not exposed; table was unchanged by current-DPI test |
 | Wireless polling setting | Initial 2000 Hz; 1000/2000 writes and readback passed | Actual input report frequency, 125/500/4000/8000 hardware tests and battery/load impact |
-| Sleep timer | Initial 180 seconds; 240/180 writes and readback passed | Actual timed sleep/wake behaviour |
+| Sleep timer | Initial 180 seconds; 240/180 writes and readback passed | Manual refresh recovered after idle timeouts and a user-confirmed physical wake; exact timed sleep behaviour remains unverified |
 | Low-battery threshold | Raw 77/255, approximately 30% | Read-only; source setter clamps to a different range, so no assumed write support or full power-saving equivalence |
 | Retention | Changed DPI, polling and sleep read back by an independent process after control handles closed. 900 DPI also read after the EmberRGB process exited | USB/mouse power loss, Windows restart, full Razer-services-off testing |
 
