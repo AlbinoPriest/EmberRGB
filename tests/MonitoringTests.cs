@@ -4,16 +4,22 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using EmberRGB;
 namespace EmberRGB {
  public sealed partial class App {
   public static void VerifyMonitoring(string preview,int seconds){
    var app=new App();app.settings=new Settings();using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI"))app.window=(Window)XamlReader.Load(xaml);
+   var previousContext=SynchronizationContext.Current;SynchronizationContext.SetSynchronizationContext(null);
+   try{foreach(bool fail in new[]{false,true}){bool published=false;var task=app.DispatchMonitoringRead(()=>{if(fail)throw new IOException("Test sensor outage");return new MonitorSnapshot();},(value,error)=>{app.window.Dispatcher.VerifyAccess();if(fail!=(error!=null))throw new Exception("Sensor result/error was lost");published=true;});
+    var frame=new DispatcherFrame();task.ContinueWith(t=>app.window.Dispatcher.BeginInvoke(new Action(()=>frame.Continue=false)));Dispatcher.PushFrame(frame);task.GetAwaiter().GetResult();if(!published)throw new Exception("No monitoring result published");}
+   }finally{SynchronizationContext.SetSynchronizationContext(previousContext);}
    app.ConfigureUx();app.ConfigureMouse();app.ConfigureAmbient();app.ConfigureMonitoring();app.MonitoringPage();
    if(app.monitorTimer.IsEnabled||app.MonitoringVisible)throw new Exception("Hidden monitoring must not run a timer.");
    var fixture=new MonitorSnapshot{Cpu=27,Gpu=12,CpuTemperature=43,GpuTemperature=31,CpuClock=4200,GpuClock=350,CpuFan=980,MemoryTotal=32UL*1024*1024*1024,MemoryAvailable=16UL*1024*1024*1024,Download=81920,Upload=10240,CpuName="Intel Core i7-13700K",GpuName="NVIDIA GeForce RTX 4080",SensorStatus="Fixture"};

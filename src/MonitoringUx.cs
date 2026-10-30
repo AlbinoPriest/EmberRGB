@@ -65,7 +65,15 @@ namespace EmberRGB {
   void HideMonitoring(){if(monitoringPage!=null){monitoringPage.Visibility=Visibility.Collapsed;MonitoringVisibility();}}
   bool MonitoringVisible {get{return monitoringPage!=null&&monitoringPage.Visibility==Visibility.Visible&&window.IsVisible&&window.WindowState!=WindowState.Minimized&&!quitting;}}
   async void MonitoringVisibility(){if(MonitoringVisible){if(!monitorTimer.IsEnabled){monitorSampler=new MonitoringSampler();monitorTimer.Start();await RefreshMonitoring();}}else{monitorTimer.Stop();monitorGeneration++;}}
-  async Task RefreshMonitoring(){if(monitorReading||!MonitoringVisible)return;monitorReading=true;int generation=monitorGeneration;try{string cpu=settings.CpuFanSensor,gpu=settings.GpuFanSensor;var sample=await Task.Run(()=>monitorSampler.Read(cpu,gpu));if(generation==monitorGeneration&&MonitoringVisible)RenderMonitoring(sample);}catch(Exception e){monitorStatus.Text="Monitoring unavailable · "+e.GetBaseException().Message;}finally{monitorReading=false;}}
+  async Task RefreshMonitoring(){
+   if(monitorReading||!MonitoringVisible)return;monitorReading=true;int generation=monitorGeneration;string cpu=settings.CpuFanSensor,gpu=settings.GpuFanSensor;
+   await DispatchMonitoringRead(()=>monitorSampler.Read(cpu,gpu),(sample,error)=>{try{if(generation!=monitorGeneration||!MonitoringVisible)return;if(error!=null)monitorStatus.Text="Monitoring unavailable · "+error.GetBaseException().Message;else RenderMonitoring(sample);}finally{monitorReading=false;}});
+  }
+  internal async Task DispatchMonitoringRead(Func<MonitorSnapshot> read,Action<MonitorSnapshot,Exception> publish){
+   MonitorSnapshot sample=null;Exception error=null;
+   try{sample=await Task.Run(read).ConfigureAwait(false);}catch(Exception e){error=e;}
+   await window.Dispatcher.InvokeAsync(()=>publish(sample,error));
+  }
   static string MonitorBytes(double bytes){string[] units={"B","KiB","MiB","GiB","TiB"};int unit=0;while(bytes>=1024&&unit<units.Length-1){bytes/=1024;unit++;}return bytes.ToString(unit>=3?"0.0":"0")+" "+units[unit];}
   void SetMonitor(string key,double? value,string unit,double maximum){monitorText[key].Text=value.HasValue?value.Value.ToString("0")+unit:"—";monitorMeters[key].Value=value.HasValue?100*value/maximum:null;}
   void RenderMonitoring(MonitorSnapshot sample){monitorLast=sample;SetMonitor("Cpu",sample.Cpu,"%",100);SetMonitor("Gpu",sample.Gpu,"%",100);SetMonitor("CpuTemperature",sample.CpuTemperature,"°C",100);SetMonitor("GpuTemperature",sample.GpuTemperature,"°C",100);SetMonitor("CpuClock",sample.CpuClock," MHz",6000);SetMonitor("GpuClock",sample.GpuClock," MHz",3000);SetMonitor("CpuFan",sample.CpuFan," RPM",2500);SetMonitor("GpuFan",sample.GpuFan," RPM",2500);monitorText["CpuName"].Text=sample.CpuName;monitorText["GpuName"].Text=sample.GpuName;

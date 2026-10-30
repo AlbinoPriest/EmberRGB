@@ -1,4 +1,4 @@
-# Monitoring dashboard — 0.6.0 preview
+# Monitoring dashboard — 0.6.1 preview
 
 Monitoring is EmberRGB's landing page. Device lighting, Ambient lighting, Mouse and Preferences remain in the sidebar. The cards follow the useful layout of CAM's monitoring page with EmberRGB's existing charcoal/coral style; no CAM assets or implementation are copied.
 
@@ -26,4 +26,4 @@ The per-user Startup shortcut now passes --startup. This shows Monitoring at sig
 
 ## Measurements and release limits
 
-See RESOURCES.md. CAM was not stopped, uninstalled or disabled. The new dashboard has been tested with real read-only sensor values and rendered offscreen, but not yet through a matched, visible-window comparison on the selected display. Do not interpret the prototype workload as a measurement of the complete production EmberRGB + AmbientLite + OpenRGB stack. A full sign-in, sleep/wake, sensor-feed outage and visible-dashboard resource check remain required before replacing CAM for daily monitoring.
+See RESOURCES.md. CAM was not stopped, uninstalled or disabled. The installed dashboard has been verified on the selected display and measured simultaneously with CAM in two visible-window samples; see FULL-STACK-COMPARISON.md. Do not interpret the prototype workload as a measurement of the complete production EmberRGB + AmbientLite + OpenRGB stack. A full sign-in, sleep/wake, sensor-feed outage and longer gaming/video workloads remain to be verified.

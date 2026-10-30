@@ -33,6 +33,8 @@ namespace EmberRGB {
   }
   void Run(bool hidden,bool connect,bool startup=false) {
    settings=Settings.Load();hidden=hidden||(startup&&!settings.ShowDashboardOnStartup);var application=new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+   SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(application.Dispatcher));
+   application.DispatcherUnhandledException+=(s,e)=>StartupLog.Write("Unhandled UI failure: "+e.Exception);
    using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI")) window=(Window)XamlReader.Load(xaml);
    activation=new AppActivation(Show);window.Closed+=(s,e)=>activation.Dispose();
    application.MainWindow=window; window.Icon=AppIcon.WindowIcon(); ConfigureUx(); ConfigureMouse(); ConfigureAmbient();ConfigureMonitoring();
