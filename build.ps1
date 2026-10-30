@@ -23,3 +23,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Activation checks could not build' }
 
 & (Join-Path $framework 'csc.exe') /nologo /optimize+ /platform:x64 /target:exe ('/reference:'+(Join-Path $framework 'System.Runtime.Serialization.dll')) ('/out:'+(Join-Path $OutputDirectory 'StartupSettingsTests.exe')) (Join-Path $PSScriptRoot 'src\Settings.cs') (Join-Path $PSScriptRoot 'tests\StartupSettingsTests.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Startup preference checks could not build' }
+
+& (Join-Path $framework 'csc.exe') /nologo /optimize+ /platform:x64 /target:exe ('/reference:'+(Join-Path $framework 'System.Runtime.Serialization.dll')) ('/out:'+(Join-Path $OutputDirectory 'StartupRegistrationTests.exe')) (Join-Path $PSScriptRoot 'src\StartupRegistration.cs') (Join-Path $PSScriptRoot 'src\Settings.cs') (Join-Path $PSScriptRoot 'tests\StartupRegistrationTests.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Startup shortcut checks could not build' }

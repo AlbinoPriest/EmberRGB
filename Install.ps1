@@ -1,7 +1,7 @@
 param([string]$PackageDirectory)
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($PackageDirectory)) {
- $PackageDirectory = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'EmberRGB.exe')) { $PSScriptRoot } else { Join-Path $PSScriptRoot 'release\EmberRGB-0.5.4-preview' }
+ $PackageDirectory = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'EmberRGB.exe')) { $PSScriptRoot } else { Join-Path $PSScriptRoot 'release\EmberRGB-0.5.5-preview' }
 }
 $source = (Resolve-Path -LiteralPath $PackageDirectory).Path
 foreach ($file in @('EmberRGB.exe','AmbientLite\AmbientLite.exe','LICENSE','THIRD-PARTY-NOTICES.md')) {
@@ -25,11 +25,9 @@ $shortcut.IconLocation = $executable+',0'
 $shortcut.Description = 'Device lighting, ambient lighting and mouse controls'
 $shortcut.Save()
 $startupUpdated = $false
-$key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run',$true)
-try {
- if ($key -and $null -ne $key.GetValue('EmberRGB')) {
-  $key.SetValue('EmberRGB','"'+$executable+'" --tray',[Microsoft.Win32.RegistryValueKind]::String)
-  $startupUpdated = $true
- }
-} finally { if ($key) { $key.Dispose() } }
+$registration = [Reflection.Assembly]::LoadFile($executable).GetType('EmberRGB.StartupRegistration')
+if ($registration.GetProperty('Enabled').GetValue($null,$null)) {
+  $registration::Set($true,[string]$executable)
+ $startupUpdated = $true
+}
 [pscustomobject]@{Executable=$executable;StartMenuShortcut=$shortcutPath;ExistingStartupEntryUpdated=$startupUpdated}

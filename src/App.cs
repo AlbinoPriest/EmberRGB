@@ -27,8 +27,8 @@ namespace EmberRGB {
   T Find<T>(string name) where T:class {return window.FindName(name) as T;}
   [STAThread] public static void Main(string[] args) {
    if(args.Contains("--software-rendering"))RenderOptions.ProcessRenderMode=RenderMode.SoftwareOnly; bool created; using(var single=new Mutex(true,"Local\\EmberRGB",out created)) {
-    if(!created) {if(AppActivation.RequestShow())return;MessageBox.Show("EmberRGB is already running. Open it from the tray.","EmberRGB");return;}
-    try {new App().Run(args.Contains("--tray"),!args.Contains("--disconnected"));}catch(Exception e) {MessageBox.Show(e.Message,"EmberRGB could not start");}
+    if(!created) {if(args.Contains("--tray"))return;if(AppActivation.RequestShow())return;MessageBox.Show("EmberRGB is already running. Open it from the tray.","EmberRGB");return;}
+    StartupLog.Write("Starting "+Assembly.GetExecutingAssembly().Location+"; tray="+args.Contains("--tray")); try {new App().Run(args.Contains("--tray"),!args.Contains("--disconnected"));}catch(Exception e) {StartupLog.Write("Startup failed: "+e);if(!args.Contains("--tray"))MessageBox.Show(e.Message,"EmberRGB could not start");}
    }
   }
   void Run(bool hidden,bool connect) {
@@ -47,16 +47,16 @@ namespace EmberRGB {
    Find<Button>("LightingNav").Click+=(s,e)=>Page(false);Find<Button>("SettingsNav").Click+=(s,e)=>Page(true);
    Find<CheckBox>("Restore").IsChecked=settings.Restore;
    Find<CheckBox>("Restore").Click+=(s,e)=> {settings.Restore=Find<CheckBox>("Restore").IsChecked==true;SaveSettings();};
-   using(var key=Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run")) Find<CheckBox>("Startup").IsChecked=key!=null && key.GetValue("EmberRGB")!=null;
-   Find<CheckBox>("Startup").Click+=(s,e)=>{try {using(var key=Registry.CurrentUser.CreateSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run")){if(Find<CheckBox>("Startup").IsChecked==true)key.SetValue("EmberRGB","\""+Assembly.GetExecutingAssembly().Location+"\" --tray");else key.DeleteValue("EmberRGB",false);}}catch(Exception ex){State("Startup could not be changed",ex.Message);}};
+   Find<CheckBox>("Startup").IsChecked=StartupRegistration.Enabled;
+   Find<CheckBox>("Startup").Click+=(s,e)=>{try{StartupRegistration.Set(Find<CheckBox>("Startup").IsChecked==true,Assembly.GetExecutingAssembly().Location);}catch(Exception ex){Find<CheckBox>("Startup").IsChecked=StartupRegistration.Enabled;State("Startup could not be changed",ex.Message);}};
    RefreshPresets();
    if(settings.Last!=null) LoadPreset(settings.Last);Preview();
    tray=new Forms.NotifyIcon { Text="EmberRGB · Lighting",Icon=AppIcon.TrayIcon(),Visible=true };
-   SetupTrayQuick();
+   SetupTrayQuick();StartupLog.Write("Tray ready");
    window.Closing+=(s,e)=>{if(!quitting){e.Cancel=true;window.Hide();}};
    window.SourceInitialized+=(s,e)=>{var handle=new WindowInteropHelper(window).Handle;NativeChrome.Apply(handle);HwndSource.FromHwnd(handle).AddHook(Message);};
    reconnect.Tick+=async(s,e)=>{reconnect.Stop();if(!operation.Wait(0)){reconnect.Start();return;}operation.Release();await Scan();if(sessionConnected && settings.Restore && settings.Last!=null)await Connect(true);};
-   window.Loaded+=async(s,e)=>{await Scan();if(Settings.Warning!=null)State("Settings need attention",Settings.Warning);if(settings.Restore && settings.Last!=null){sessionConnected=true;await Connect(true);}else if(connect)await Connect(false);if(settings.AmbientOnLaunch)await RefreshAmbient(true,true);if(hidden&&!showRequested)window.Hide();window.Opacity=1;window.ShowActivated=true;window.ShowInTaskbar=true;if(Environment.GetCommandLineArgs().Contains("--quick-access"))OpenTrayQuick();};
+   window.Loaded+=async(s,e)=>{await Scan();if(Settings.Warning!=null)State("Settings need attention",Settings.Warning);if(settings.Restore && settings.Last!=null){sessionConnected=true;await Connect(true);}else if(connect)await Connect(false);if(settings.AmbientOnLaunch)await RefreshAmbient(true,true);StartupLog.Write("Startup complete; RGB="+(aura!=null)+"; ambient="+(ambient!=null));if(hidden&&!showRequested)window.Hide();window.Opacity=1;window.ShowActivated=true;window.ShowInTaskbar=true;if(Environment.GetCommandLineArgs().Contains("--quick-access"))OpenTrayQuick();};
    uxReady=true; SelectionChanged();if(hidden){window.Opacity=0;window.ShowActivated=false;window.ShowInTaskbar=false;}window.Show();application.Run();
   }
   async Task OnUi(Func<Task> action) {await window.Dispatcher.InvokeAsync(action).Task.Unwrap();}
