@@ -35,19 +35,27 @@ namespace EmberRGB {
    using(var sha=SHA256.Create())d.Key=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(d.Name+"|"+d.Vendor+"|"+d.Serial+"|"+d.Location))).Replace("-","").Substring(0,24);return d;
   }}
   public static byte[] ModePacket(int index,RgbMode mode,uint colour){using(var m=new MemoryStream())using(var w=new BinaryWriter(m)){w.Write((uint)0);w.Write(index);byte[] name=Encoding.UTF8.GetBytes(mode.Name+"\0");w.Write((ushort)name.Length);w.Write(name);foreach(uint field in mode.Fields)w.Write(field);w.Write((ushort)mode.Colours.Length);foreach(uint ignored in mode.Colours)w.Write(colour);m.Position=0;w.Write((uint)m.Length);return m.ToArray();}}
-  public void Apply(RgbDevice device,IEnumerable<int> zoneIds,uint colour,string effect){
-   // Refresh by stable identity before every write: SDK v2 IDs can change on hotplug.
-   var matches=Discover().Where(d=>d.Key==device.Key).ToArray();if(matches.Length!=1)throw new IOException("The selected device changed or disconnected. Reconnect the backend.");var current=matches[0];if(!current.Allowed)throw new IOException("This controller is not enabled for lighting writes.");
-   int[] selected=zoneIds.Distinct().ToArray();if(selected.Length==0)throw new InvalidOperationException("Choose at least one zone.");foreach(int z in selected)if(z<0||z>=current.Zones.Count||z>=device.Zones.Count||current.Zones[z].Name!=device.Zones[z].Name||current.Zones[z].Count!=device.Zones[z].Count)throw new IOException("Zone layout changed. Reconnect the backend.");
-   int modeIndex=current.Modes.FindIndex(x=>String.Equals(x.Name,effect,StringComparison.OrdinalIgnoreCase));if(modeIndex<0)throw new InvalidOperationException("This device does not support "+effect+".");var mode=current.Modes[modeIndex];bool all=selected.Length==current.Zones.Count(z=>z.Count>0);
-   // Device-wide modes can affect every header. Require full selection when changing mode.
-   if(!all && (current.Active!=(uint)modeIndex || mode.Fields[8]!=1))throw new InvalidOperationException("Select all zones on "+current.Name+" to change its hardware effect. The backend applies this mode to the whole controller.");
-   var colours=(uint[])current.Colours.Clone();foreach(int z in selected)for(int i=current.Zones[z].Start;i<current.Zones[z].Start+current.Zones[z].Count;i++)colours[i]=colour;
-   // Stage per-LED colours first; then select the hardware effect. No SaveMode/flash write.
-   if(mode.Fields[8]==1){using(var m=new MemoryStream())using(var w=new BinaryWriter(m)){w.Write((uint)(6+colours.Length*4));w.Write((ushort)colours.Length);foreach(uint c in colours)w.Write(c);Send(current.Id,1050,m.ToArray());}}
-   Send(current.Id,1101,ModePacket(modeIndex,mode,colour));
-   var check=ReadDevice(current.Id);if(check.Key!=current.Key||check.Active!=(uint)modeIndex)throw new IOException("OpenRGB did not retain the requested mode.");if(mode.Fields[8]==1){foreach(int z in selected)for(int i=check.Zones[z].Start;i<check.Zones[z].Start+check.Zones[z].Count;i++)if(check.Colours[i]!=colour)throw new IOException("OpenRGB colour readback did not match.");}else if(mode.Fields[8]==2 && check.Modes[modeIndex].Colours.Any(c=>c!=colour))throw new IOException("OpenRGB mode colour readback did not match.");
+  public sealed class ZoneUpdate {public RgbDevice Current;public int ModeIndex;public RgbMode Mode;public uint[] Colours;public Dictionary<int,uint> Selected;}
+  public static ZoneUpdate PrepareZones(RgbDevice device,RgbDevice current,IDictionary<int,uint> zoneColours,string effect){
+   if(!current.Allowed||current.Key!=device.Key)throw new IOException("This controller is not enabled or changed identity.");
+   var selected=new Dictionary<int,uint>(zoneColours);if(selected.Count==0)throw new InvalidOperationException("Choose at least one zone.");foreach(int z in selected.Keys)if(z<0||z>=current.Zones.Count||z>=device.Zones.Count||current.Zones[z].Count<=0||current.Zones[z].Name!=device.Zones[z].Name||current.Zones[z].Count!=device.Zones[z].Count)throw new IOException("Zone layout changed. Reconnect the backend.");
+   int modeIndex=current.Modes.FindIndex(x=>String.Equals(x.Name,effect,StringComparison.OrdinalIgnoreCase));if(modeIndex<0)throw new InvalidOperationException("This device does not support "+effect+".");var mode=current.Modes[modeIndex];bool all=selected.Count==current.Zones.Count(z=>z.Count>0);
+   // Device-wide mode changes still require every real zone to be explicitly selected.
+   if(!all&&(current.Active!=(uint)modeIndex||mode.Fields[8]!=1))throw new InvalidOperationException("Select all zones on "+current.Name+" to change its hardware effect. The backend applies this mode to the whole controller.");
+   if(mode.Fields[8]!=1&&selected.Values.Distinct().Count()>1)throw new InvalidOperationException("This hardware effect has one controller-wide colour; different zone colours need a per-LED mode.");
+   var colours=(uint[])current.Colours.Clone();foreach(var item in selected)for(int i=current.Zones[item.Key].Start;i<current.Zones[item.Key].Start+current.Zones[item.Key].Count;i++)colours[i]=item.Value;
+   return new ZoneUpdate{Current=current,ModeIndex=modeIndex,Mode=mode,Colours=colours,Selected=selected};
   }
+  public void Apply(RgbDevice device,IEnumerable<int> zoneIds,uint colour,string effect){ApplyZones(device,zoneIds.Distinct().ToDictionary(z=>z,z=>colour),effect);}
+  public void ApplyZones(RgbDevice device,IDictionary<int,uint> zoneColours,string effect){
+   // Refresh by stable identity before every write: SDK v2 IDs can change on hotplug.
+   var matches=Discover().Where(d=>d.Key==device.Key).ToArray();if(matches.Length!=1)throw new IOException("The selected device changed or disconnected. Reconnect the backend.");var plan=PrepareZones(device,matches[0],zoneColours,effect);var current=plan.Current;uint colour=plan.Selected.Values.First();
+   // Stage the complete desired per-LED frame, then switch mode once. No SaveMode/flash write.
+   if(plan.Mode.Fields[8]==1){using(var m=new MemoryStream())using(var w=new BinaryWriter(m)){w.Write((uint)(6+plan.Colours.Length*4));w.Write((ushort)plan.Colours.Length);foreach(uint c in plan.Colours)w.Write(c);Send(current.Id,1050,m.ToArray());}}
+   Send(current.Id,1101,ModePacket(plan.ModeIndex,plan.Mode,colour));
+   var check=ReadDevice(current.Id);if(check.Key!=current.Key||check.Active!=(uint)plan.ModeIndex)throw new IOException("OpenRGB did not retain the requested mode.");if(plan.Mode.Fields[8]==1){foreach(var item in plan.Selected)for(int i=check.Zones[item.Key].Start;i<check.Zones[item.Key].Start+check.Zones[item.Key].Count;i++)if(check.Colours[i]!=item.Value)throw new IOException("OpenRGB colour readback did not match.");}else if(plan.Mode.Fields[8]==2&&check.Modes[plan.ModeIndex].Colours.Any(c=>c!=colour))throw new IOException("OpenRGB mode colour readback did not match.");
+  }
+
   public void Dispose(){if(client!=null)client.Close();stream=null;}
  }
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -99,13 +99,13 @@ namespace EmberRGB {
    return options;
   }
   async Task QuickAmbientChange(string mode,string colour){
-   if(ambient==null||!await operation.WaitAsync(0))return;
+   if(ambient==null||!await operation.WaitAsync(0))return;CancelAmbientLive();
    try{busy=true;SelectionChanged();AmbientDraft();var current=await AmbientCall("status");var reply=await Wire.Call(new Request{Command="apply",Settings=QuickAmbientOptions(current.Settings,mode,colour),ExpectedKey=current.SettingsKey});if(!reply.Ok)throw new IOException(reply.Error);if(!reply.Running)reply=await AmbientReady(await AmbientCall("start"));RenderAmbient(reply);}
    catch(Exception e){ambient=null;Find<TextBlock>("AmbientDetail").Text=e.GetBaseException().Message+" Refresh before repeating a change.";}
    finally{busy=false;operation.Release();SelectionChanged();AmbientDraft();UpdateTrayQuick();}
   }
   async Task QuickAmbientPlayback(){
-   if(ambient==null||!await operation.WaitAsync(0))return;
+   if(ambient==null||!await operation.WaitAsync(0))return;CancelAmbientLive();
    try{busy=true;SelectionChanged();AmbientDraft();var current=await AmbientCall("status");RenderAmbient(await AmbientReady(await AmbientCall(current.Running?"pause":"start")));}
    catch(Exception e){ambient=null;Find<TextBlock>("AmbientDetail").Text=e.GetBaseException().Message;}
    finally{busy=false;operation.Release();SelectionChanged();AmbientDraft();}
@@ -123,11 +123,12 @@ namespace EmberRGB {
   async Task QuickSetPolling(int rate){
    if(quickMouse==null||!await operation.WaitAsync(0))return;
    int generation=mouseGeneration;
-   try{busy=true;SelectionChanged();AmbientDraft();quickMouse=await Task.Run(()=>{using(var mouse=new RazerMouse()){var current=mouse.ReadQuickState();if(current.Polling!=rate)mouse.SetPolling(rate);var confirmed=mouse.ReadQuickState();if(confirmed.Polling!=rate)throw new IOException("Polling readback did not match.");return confirmed;}});quickMouseError=null;
+   var pendingMouse=mousePending;CancelPendingMouseChange();try{busy=true;SelectionChanged();AmbientDraft();quickMouse=await Task.Run(()=>{using(var mouse=new RazerMouse()){var current=mouse.ReadQuickState();if(current.Polling!=rate)mouse.SetPolling(rate);var confirmed=mouse.ReadQuickState();if(confirmed.Polling!=rate)throw new IOException("Polling readback did not match.");return confirmed;}});quickMouseError=null;
     if(generation!=mouseGeneration)throw new IOException("Devices changed. Refresh the mouse.");
-    if(mouseState!=null){mouseState.Polling=quickMouse.Polling;mouseState.BatteryRaw=quickMouse.BatteryRaw;mouseState.Charging=quickMouse.Charging;mouseState.ChargeKnown=quickMouse.ChargeKnown;mouseRates[rate].IsChecked=true;Find<TextBlock>("MouseBattery").Text=quickMouse.BatteryRaw<0?"—":quickMouse.BatteryPercent+"%";MouseDraft();}
+    if(mouseState!=null){mouseState.Polling=quickMouse.Polling;mouseState.BatteryRaw=quickMouse.BatteryRaw;mouseState.Charging=quickMouse.Charging;mouseState.ChargeKnown=quickMouse.ChargeKnown;bool priorMouseSync=mouseSync;mouseSync=true;try{mouseRates[rate].IsChecked=true;}finally{mouseSync=priorMouseSync;}Find<TextBlock>("MouseBattery").Text=quickMouse.BatteryRaw<0?"—":quickMouse.BatteryPercent+"%";MouseDraft();}
+    if(pendingMouse!=null&&mouseState!=null){pendingMouse.Polling=rate;if(!pendingMouse.Matches(mouseState)){mousePending=pendingMouse;mouseLiveTimer.Start();}}
    }catch(Exception){quickMouse=null;quickMouseError="Couldn't confirm polling. Refresh to check the mouse.";}
-   finally{busy=false;operation.Release();SelectionChanged();AmbientDraft();UpdateTrayQuick();}
+   finally{busy=false;operation.Release();SelectionChanged();AmbientDraft();MouseDraft();UpdateTrayQuick();}
   }
   async Task ReadQuickAmbient(){
    try{bool preserve=false;if(ambientBaseline!=null)try{preserve=AmbientChanged(AmbientOptions());}catch{preserve=true;}var reply=await AmbientCall("status");RenderAmbient(reply,!preserve);}

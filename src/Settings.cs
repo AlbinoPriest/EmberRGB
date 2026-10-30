@@ -16,6 +16,7 @@ namespace EmberRGB {
  [DataContract] public sealed class Settings {
   [DataMember] public List<LightingPreset> Presets=new List<LightingPreset>();
   [DataMember] public LightingPreset Last;
+  [DataMember] public List<LightingPreset> DeviceStates=new List<LightingPreset>();
   [DataMember] public bool Restore;
   [DataMember] public bool AmbientOnLaunch=true;
   [DataMember] public bool AmbientLaunchConfigured=true;
@@ -25,7 +26,8 @@ namespace EmberRGB {
   [DataMember] public double WindowLeft=0.5,WindowTop=0.5,WindowWidth=1240,WindowHeight=800;
   [DataMember] public bool WindowMaximized;
   [DataMember] public bool AppNetworkEnabled;
-  [OnDeserializing] void MonitoringDefaults(StreamingContext context){ShowDashboardOnStartup=true;MonitorSeconds=1;WindowLeft=0.5;WindowTop=0.5;WindowWidth=1240;WindowHeight=800;}
+  [DataMember] public bool? SidebarExpanded;
+  [OnDeserializing] void MonitoringDefaults(StreamingContext context){DeviceStates=new List<LightingPreset>();ShowDashboardOnStartup=true;MonitorSeconds=1;WindowLeft=0.5;WindowTop=0.5;WindowWidth=1240;WindowHeight=800;}
   [OnDeserialized] void UpgradeAmbientLaunch(StreamingContext context){
    // Older previews did not record an explicit choice. The unified app now
    // connects its companion by default; a saved choice in this version wins.
@@ -41,6 +43,7 @@ namespace EmberRGB {
     if(f.Length>1024*1024) throw new InvalidDataException("Settings file is too large.");
     var s=(Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(f);
     if(s==null || s.Presets==null || s.Presets.Count>100) throw new InvalidDataException("Invalid presets.");
+    if(s.DeviceStates==null)s.DeviceStates=new List<LightingPreset>();if(s.DeviceStates.Count>128)throw new InvalidDataException("Too many saved device states.");foreach(var p in s.DeviceStates)Validate(p);
     foreach(var p in s.Presets) Validate(p);if(s.Last!=null) Validate(s.Last);return s;
    }}catch(Exception e) { Warning="Saved settings could not be read. The original file is retained: "+e.Message;return new Settings(); }
   }

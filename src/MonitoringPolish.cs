@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
@@ -12,7 +12,7 @@ namespace EmberRGB {
   void ApplyMonitorDensity(bool dense){
    monitorDense=dense;if(monitorNetworkRates==null)return;
    foreach(var card in monitorCards)card.Padding=new Thickness(dense?10:window.Width<1080?12:16);
-   foreach(var card in new[]{monitorPowerCard,monitorCpuPowerCard,monitorGpuPowerCard,monitorWaterCard})card.Padding=new Thickness(12,7,12,7);
+   foreach(var card in new[]{monitorPowerCard,monitorWaterCard})card.Padding=new Thickness(12,7,12,7);
    foreach(var pair in monitorGaugeHosts){int size=pair.Key=="Memory"?(dense?84:92):(dense?100:112);pair.Value.Width=pair.Value.Height=size;monitorMeters[pair.Key].Width=monitorMeters[pair.Key].Height=size;monitorText[pair.Key].FontSize=dense?20:24;monitorGaugeLabels[pair.Key].Width=monitorGaugeLabels[pair.Key].Height=size-32;}AlignEnvironmentCards();
    foreach(string key in new[]{"Cpu","Gpu"})foreach(string suffix in key=="Cpu"?new[]{"Temperature","Clock","EClock","Fan"}:new[]{"Temperature","Hotspot","Clock","MemoryClock","Fan"}){var meter=monitorMeters[key+suffix];meter.Height=dense?3:5;meter.Margin=new Thickness(0,dense?2:5,0,suffix=="Fan"?0:dense?5:10);}
    foreach(var leader in monitorLeaderRows.Values)leader.Margin=new Thickness(0,dense?6:10,0,0);

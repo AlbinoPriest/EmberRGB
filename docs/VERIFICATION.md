@@ -190,3 +190,16 @@ One-time protected network setup was approved on the test PC. An unelevated test
 Installed 0.10.0 was opened with the saved app-traffic preference enabled: traffic warmed up without a UAC prompt, RGB restoration applied all seven selected zones, and AmbientLite reconnected. Live GPU details stayed inside the main window; graph inspection displayed the recorded temperature/time, and Alt+Left returned to Monitoring.
 
 A second clean Quit followed by `--startup` launch also restored app traffic without a prompt. Exactly one app, one network helper and one AmbientLite companion were present; the task DACL reported ordinary-user read/execute rights (0x1200a9), with full control reserved to SYSTEM/Administrators. This simulates the startup entry; it is not a full Windows reboot test.
+
+
+## Live controls and collapsible navigation — 0.11.0
+
+All eighteen package test suites pass. New fake-backend/transport checks cover immutable per-zone edits, latest-value coalescing, selection and refresh isolation, edits during transmission, independent saved states, acknowledged ambient versions, invalid text cancellation, mouse Enter/focus commits, changed-only mouse writes, external setting conflicts and disconnect recovery. Sidebar layout checks cover explicit expansion at compact width and collapse at wide width without saving user settings. Compact monitoring fixtures render at 720 × 480 and 960 × 640.
+
+An independent review caught a mixed-colour motherboard restore issue after a controller mode reset. Restoration now batches the explicitly saved controller zones into one per-LED frame, then switches mode once. SDK tests verify mixed-colour full-frame transitions, rejection of partial mode changes, preservation of unselected LEDs and rejection of mixed colours in a global palette. Adapter tests also retain the motherboard Static/Off allowlist. No guard was weakened to paint unknown zones.
+
+On the installed build, dragging the wheel changed Memory 1 from its original RGB word 0x1A55B2 to 0x38B225; SDK readback confirmed Memory 2 and the motherboard retained their original colours. The original colours, modes and selected devices were restored and compared against their saved snapshot. Sidebar expansion/collapse was checked in the running app.
+
+AmbientLite readback confirmed live brightness 50%, a live switch to Static and restoration to Screen sync at 100%, with the strip running throughout. No Apply command was clicked. The awake Viper V3 Pro confirmed automatic 1000 → 2000 → 1000 Hz polling through separate readback; its 800/800 DPI and three-minute sleep timer were retained. Numeric field commits are covered by isolated tests; no physical DPI/sleep changes or full Windows reboot were performed for this update.
+
+The independent review checked queue isolation and Quit draining. Quit disables new main-window edits, hides quick controls, cancels delayed restoration, drains committed queues and persists successful RGB state before releasing access. No new UAC prompt, service, driver, capture pipeline or cooling control was added.

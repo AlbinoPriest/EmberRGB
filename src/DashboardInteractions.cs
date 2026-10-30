@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -23,8 +23,8 @@ namespace EmberRGB {
   }
   Border EnvironmentCard(string title,string key){var body=new StackPanel{Orientation=Orientation.Horizontal};var label=MonitorLabel(title,11);label.Foreground=MonitorMuted;label.VerticalAlignment=VerticalAlignment.Center;body.Children.Add(label);var value=MonitorValue(key,16);value.Margin=new Thickness(12,0,0,0);body.Children.Add(value);var card=MonitorCard(body);card.Margin=new Thickness(6,0,6,0);card.Padding=new Thickness(12,9,12,9);return card;}
   void RenderEnvironment(MonitorSnapshot sample){
-   bool power=sample.PsuPowerOut.HasValue||sample.PsuPowerIn.HasValue,water=sample.CoolantTemperature.HasValue;monitorCpuPowerCard.Visibility=sample.CpuPower.HasValue?Visibility.Visible:Visibility.Collapsed;monitorGpuPowerCard.Visibility=sample.GpuPower.HasValue?Visibility.Visible:Visibility.Collapsed;MonitorText(monitorText["CpuPower"],sample.CpuPower.HasValue?sample.CpuPower.Value.ToString("0")+" W":"—");MonitorText(monitorText["GpuPower"],sample.GpuPower.HasValue?sample.GpuPower.Value.ToString("0")+" W":"—");
-   monitorEnvironment.Visibility=power||water||sample.CpuPower.HasValue||sample.GpuPower.HasValue?Visibility.Visible:Visibility.Collapsed;monitorPowerCard.Visibility=power?Visibility.Visible:Visibility.Collapsed;monitorWaterCard.Visibility=water?Visibility.Visible:Visibility.Collapsed;
+   bool power=sample.PsuPowerOut.HasValue||sample.PsuPowerIn.HasValue,water=sample.CoolantTemperature.HasValue;monitorText["CpuPower"].Visibility=sample.CpuPower.HasValue?Visibility.Visible:Visibility.Collapsed;monitorText["GpuPower"].Visibility=sample.GpuPower.HasValue?Visibility.Visible:Visibility.Collapsed;MonitorText(monitorText["CpuPower"],sample.CpuPower.HasValue?"· "+sample.CpuPower.Value.ToString("0")+" W":"—");MonitorText(monitorText["GpuPower"],sample.GpuPower.HasValue?"· "+sample.GpuPower.Value.ToString("0")+" W":"—");
+   monitorEnvironment.Visibility=power||water?Visibility.Visible:Visibility.Collapsed;monitorPowerCard.Visibility=power?Visibility.Visible:Visibility.Collapsed;monitorWaterCard.Visibility=water?Visibility.Visible:Visibility.Collapsed;
    monitorPowerLabel.Text=sample.PsuPowerOut.HasValue?"PSU output":sample.PsuPowerInEstimated?"PSU input · est.":"PSU input";
    double? watts=sample.PsuPowerOut??sample.PsuPowerIn;MonitorText(monitorText["SystemPower"],watts.HasValue?watts.Value.ToString("0")+" W":"—");
    monitorPowerCard.ToolTip=(sample.PsuName??"PSU")+" · "+(sample.PsuPowerOut.HasValue?"DC output reported by the PSU; not wall consumption or CPU + GPU power.":sample.PsuPowerInEstimated?"Estimated AC input reported by the PSU; not a wall-meter measurement.":"AC input reported by the PSU; not a wall-meter measurement.");

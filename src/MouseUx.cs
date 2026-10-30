@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -27,15 +27,15 @@ namespace EmberRGB {
     if(mouseState==null)await RefreshMouse();else MouseDraft();
    };
    Find<Button>("MouseRefresh").Click+=async(s,e)=>await RefreshMouse();
-   Find<Button>("MouseApply").Click+=async(s,e)=>await ApplyMouse();
+   ConfigureLiveMouse();
    foreach(int hz in RazerProtocol.PollingRates) {
     var choice=new RadioButton{Content=hz+" Hz",GroupName="MousePolling",Padding=new Thickness(0),Margin=new Thickness(0,0,7,8),Style=(Style)window.FindResource(typeof(RadioButton))};
-    choice.Checked+=(s,e)=>MouseDraft();mouseRates.Add(hz,choice);Find<WrapPanel>("MouseRates").Children.Add(choice);
+    choice.Checked+=(s,e)=>{MouseEdited();CommitMouseFields(false,true,false);};mouseRates.Add(hz,choice);Find<WrapPanel>("MouseRates").Children.Add(choice);
    }
-   Find<TextBox>("MouseDpiX").TextChanged+=(s,e)=>{if(!mouseSync&&Find<CheckBox>("MouseLinkDpi").IsChecked==true)Find<TextBox>("MouseDpiY").Text=Find<TextBox>("MouseDpiX").Text;MouseDraft();};
-   Find<TextBox>("MouseDpiY").TextChanged+=(s,e)=>MouseDraft();
-   Find<TextBox>("MouseIdle").TextChanged+=(s,e)=>MouseDraft();
-   Find<CheckBox>("MouseLinkDpi").Click+=(s,e)=>{bool linked=Find<CheckBox>("MouseLinkDpi").IsChecked==true;Find<TextBox>("MouseDpiY").IsEnabled=!linked;if(linked)Find<TextBox>("MouseDpiY").Text=Find<TextBox>("MouseDpiX").Text;MouseDraft();};
+   Find<TextBox>("MouseDpiX").TextChanged+=(s,e)=>{if(!mouseSync&&Find<CheckBox>("MouseLinkDpi").IsChecked==true)Find<TextBox>("MouseDpiY").Text=Find<TextBox>("MouseDpiX").Text;MouseEdited();};
+   Find<TextBox>("MouseDpiY").TextChanged+=(s,e)=>MouseEdited();
+   Find<TextBox>("MouseIdle").TextChanged+=(s,e)=>MouseEdited();
+   Find<CheckBox>("MouseLinkDpi").Click+=(s,e)=>{bool linked=Find<CheckBox>("MouseLinkDpi").IsChecked==true;Find<TextBox>("MouseDpiY").IsEnabled=!linked;if(linked)Find<TextBox>("MouseDpiY").Text=Find<TextBox>("MouseDpiX").Text;MouseEdited();CommitMouseFields(true,false,false);};
   }
   void Navigation(string active) {
    foreach(string name in new[]{"MonitoringNav","SpecsNav","LightingNav","AmbientNav","MouseNav","SettingsNav"})Find<Button>(name).Background=name==active?new SolidColorBrush(Color.FromRgb(65,50,54)):Brushes.Transparent;
@@ -54,18 +54,18 @@ namespace EmberRGB {
    bool changed=mouseState!=null&&(x!=mouseState.DpiX||y!=mouseState.DpiY||hz!=mouseState.Polling||idle!=mouseState.IdleSeconds);
    Find<Button>("MouseApply").IsEnabled=!busy&&mouseState!=null&&valid&&changed;
    Find<Button>("MouseRefresh").IsEnabled=!busy;
-   Find<StackPanel>("MouseInputs").IsEnabled=!busy&&mouseState!=null;
-   Find<TextBlock>("MouseSummary").Text=mouseState==null?"Refresh to read your mouse settings.":!valid?"Check your settings":changed?"Mouse settings ready to apply":"Your mouse is up to date";
-   Find<TextBlock>("MouseHint").Text=mouseState==null?"Your existing settings stay as they are.":!valid?"DPI: 100–35,000. Sleep: 1–15 minutes.":changed?"Changes take effect when you apply them.":"No background mouse service is needed.";
+   Find<StackPanel>("MouseInputs").IsEnabled=(!busy||mouseWriteActive)&&mouseState!=null;
+   Find<TextBlock>("MouseSummary").Text=mouseState==null?"Refresh to read your mouse settings.":!valid?"Check your settings":mouseWriteActive||mousePending!=null?"Saving your mouse settings…":changed?"Finish editing to save":"Your mouse is up to date";
+   Find<TextBlock>("MouseHint").Text=mouseState==null?"Your existing settings stay as they are.":!valid?"DPI: 100–35,000. Sleep: 1–15 minutes.":"Polling saves immediately. Press Enter or leave a DPI/sleep field to save it.";
    UpdateTrayQuick();
   }
-  void RenderMouse(MouseState state) {
+  void RenderMouse(MouseState state,bool preserveDraft=false) {
    mouseState=state;mouseSync=true;
    quickMouse=new QuickMouseState{Polling=state.Polling,BatteryRaw=state.BatteryRaw,Charging=state.Charging,ChargeKnown=state.ChargeKnown};quickMouseError=null;
-   Find<TextBox>("MouseDpiX").Text=state.DpiX.ToString();Find<TextBox>("MouseDpiY").Text=state.DpiY.ToString();
+   if(!preserveDraft){Find<TextBox>("MouseDpiX").Text=state.DpiX.ToString();Find<TextBox>("MouseDpiY").Text=state.DpiY.ToString();
    Find<CheckBox>("MouseLinkDpi").IsChecked=state.DpiX==state.DpiY;Find<TextBox>("MouseDpiY").IsEnabled=state.DpiX!=state.DpiY;
    Find<TextBox>("MouseIdle").Text=(state.IdleSeconds/60m).ToString("0.##",CultureInfo.CurrentCulture);
-   mouseRates[state.Polling].IsChecked=true;
+   mouseRates[state.Polling].IsChecked=true;}
    Find<TextBlock>("MouseBattery").Text=state.BatteryRaw<0?"—":state.BatteryPercent+"%";
    Find<TextBlock>("MouseConnection").Text="Wireless · Firmware "+state.Firmware+" · "+(!state.ChargeKnown?"Charging status unavailable":state.Charging?"Charging":"On battery");
    Find<TextBlock>("MouseStatus").Text=state.Notes.Count==0?"Read from your mouse at "+DateTime.Now.ToString("t")+". Refresh for a new battery reading.":"Settings ready. "+String.Join(" ",state.Notes);
@@ -76,14 +76,14 @@ namespace EmberRGB {
    mouseSync=false;MouseDraft();
   }
   void InvalidateMouse() {
-   mouseGeneration++;mouseState=null;
+   CancelPendingMouseChange();mouseGeneration++;mouseState=null;
    quickMouse=null;quickMouseError="Devices changed. Refresh the mouse.";
    Find<TextBlock>("MouseBattery").Text="—";
    Find<TextBlock>("MouseStatus").Text="Devices changed or Windows resumed. Refresh before changing mouse settings.";
    MouseDraft();
   }
   async Task RefreshMouse() {
-   if(!await operation.WaitAsync(0))return;int generation=mouseGeneration;
+   if(!await operation.WaitAsync(0))return;CancelPendingMouseChange();int generation=mouseGeneration;
    try {
     busy=true;SelectionChanged();MouseDraft();Find<TextBlock>("MouseStatus").Text="Reading your mouse…";
     var state=await Task.Run(()=>{using(var mouse=new RazerMouse())return mouse.ReadState();});
@@ -92,25 +92,6 @@ namespace EmberRGB {
    }catch(Exception e){mouseState=null;Find<TextBlock>("MouseBattery").Text="—";Find<TextBlock>("MouseConnection").Text=e is RazerReplyException?"Wireless receiver detected · Waiting for mouse settings":"Mouse settings unavailable";Find<TextBlock>("MouseStatus").Text=e.GetBaseException().Message;}
    finally{busy=false;SelectionChanged();MouseDraft();operation.Release();}
   }
-  async Task ApplyMouse() {
-   int x,y,hz,idle;if(mouseState==null||!MouseValues(out x,out y,out hz,out idle))return;
-   if(!await operation.WaitAsync(0))return;var before=mouseState;int generation=mouseGeneration;
-   try {
-    busy=true;SelectionChanged();MouseDraft();Find<TextBlock>("MouseStatus").Text="Applying and checking your settings…";
-    var state=await Task.Run(()=>{using(var mouse=new RazerMouse()) {
-     var current=mouse.ReadState();
-     if(current.DpiX!=before.DpiX||current.DpiY!=before.DpiY||current.Polling!=before.Polling||current.IdleSeconds!=before.IdleSeconds)throw new IOException("Your settings changed elsewhere. Refresh before applying your changes.");
-     if(x!=before.DpiX||y!=before.DpiY)mouse.SetDpi(x,y);
-     if(hz!=before.Polling)mouse.SetPolling(hz);
-     if(idle!=before.IdleSeconds)mouse.SetIdle(idle);
-     var confirmed=mouse.ReadState();
-     if(confirmed.DpiX!=x||confirmed.DpiY!=y||confirmed.Polling!=hz||confirmed.IdleSeconds!=idle)throw new IOException("Final mouse settings did not match the requested values.");
-     return confirmed;
-    }});
-    if(generation!=mouseGeneration)throw new IOException("Devices changed during the update. Refresh to check the current settings.");
-    RenderMouse(state);Find<TextBlock>("MouseStatus").Text="Settings applied and confirmed by the mouse. You can close EmberRGB.";
-   }catch(Exception e){mouseState=null;Find<TextBlock>("MouseStatus").Text=e.GetBaseException().Message+" Some settings may already have changed; refresh to check.";}
-   finally{busy=false;SelectionChanged();MouseDraft();operation.Release();}
-  }
+  async Task ApplyMouse(){CommitMouseFields(true,true,true);mouseLiveTimer.Stop();await FlushMouseChange();}
  }
 }

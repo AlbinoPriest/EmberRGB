@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 namespace EmberRGB {
  // OpenRGB owns its controllers. VIA owns only the tested raw-HID keyboard
  // collection, independently of the normal keyboard/input collections.
- public sealed class LightingHub : ILighting {
+ public sealed class LightingHub : ILighting,IMultiZoneLighting {
   OpenRgbLighting rgb;
   ViaKeyboard keyboard;
   readonly Dictionary<AuraZone,ILighting> owners=new Dictionary<AuraZone,ILighting>();
@@ -41,6 +41,10 @@ namespace EmberRGB {
    if(effect==null||!Supports(zones,effect))throw new InvalidOperationException("Choose lighting zones that support this effect. Keyboard lighting currently supports Static and Off.");
    try{foreach(var group in zones.GroupBy(z=>owners[z]))await group.Key.ApplyAsync(group,r,g,b,mode);}
    catch(Exception e){throw new IOException("Lighting update stopped; some selected devices may already have changed. "+e.Message,e);}
+  }
+  public async Task ApplyValuesAsync(IEnumerable<LightingValue> values){
+   var edits=values.ToArray();foreach(var value in edits)if(!owners.ContainsKey(value.Zone))throw new InvalidOperationException("A saved zone is no longer connected.");
+   foreach(var owner in edits.GroupBy(v=>owners[v.Zone])){var batch=owner.Key as IMultiZoneLighting;if(batch!=null)await batch.ApplyValuesAsync(owner);else foreach(var group in owner.GroupBy(v=>v.Red+":"+v.Green+":"+v.Blue+":"+v.Mode)){var first=group.First();await owner.Key.ApplyAsync(group.Select(v=>v.Zone),first.Red,first.Green,first.Blue,first.Mode);}}
   }
   public void Dispose(){if(keyboard!=null)keyboard.Dispose();if(rgb!=null)rgb.Dispose();}
  }

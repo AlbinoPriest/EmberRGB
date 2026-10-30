@@ -113,3 +113,8 @@ Full-core mean busiest GPU-engine use was 0.569%, CAM 0.058%; active screen capt
 ### 0.10.0 detail pages and automatic traffic
 
 Inline detail pages reuse the same Monitoring sampler and 120-sample memory histories. Hover redraws the inspected graph and updates a tooltip; it adds no sampling thread, timer or hardware access. Automatic traffic setup registers a demand-start task with no logon/boot trigger. When enabled, EmberRGB starts one protected network helper; its ETW collector pauses outside Monitoring, and exiting the app closes its pipe and collector. These implementation changes do not establish a new measured CPU/RAM saving; prior measurements are not substituted for a fresh full-stack comparison.
+
+
+### 0.11.0 live controls
+
+Device lighting coalesces the newest edit for each target at intervals of at least 80 ms between completed batches; ambient settings use a 120 ms interval, and mouse committed edits coalesce at 140 ms. Each queue allows one operation at a time through the existing device-operation gate. These timers stop when their queues drain. Saved RGB state uses a 500 ms quiet-period debounce, avoiding a settings file write for each wheel movement. The sidebar and header watts add no sensor polling. These are implementation bounds, not a new measured resource comparison or a promised CPU reduction.

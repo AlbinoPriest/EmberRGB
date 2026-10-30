@@ -15,3 +15,10 @@ The common-control checks cover single-line field height, expander toggling, ver
 Gauges keep labels inside a bounded inner Viewbox; compact rings are 84 pixels with 20-pixel text. Summary cards share bottom-aligned leader rows, the four auxiliary readings use equal columns, and the Top apps title is the list disclosure control.
 
 Processor cards keep the device name beside the title and use 100/112-pixel gauges. CPU and GPU expose four aligned sensor rows on the verified hardware. Network uses a pair of label/value rows with the common footer; its setup action lives in Preferences. Wheel input over the app table scrolls the page, while Shift+wheel scrolls horizontally.
+
+
+## 0.11.0 live interaction
+
+The hamburger sits above the navigation destinations and toggles between the icon rail and named sidebar. A saved manual choice wins over the default responsive breakpoint. System specs uses a lightweight GPU board line icon. CPU/GPU headers retain the hardware names and show muted, unit-labelled component watts separated by a middle dot; unavailable watts collapse. The lower auxiliary row contains PSU output/input and coolant temperature only.
+
+Lighting has no Apply step. Device selection defines the targets of subsequent edits; selection itself never changes hardware. Existing status/off controls remain. Ambient controls apply live while preserving explicit pause state. Mouse polling commits on selection; numeric fields commit on Enter or focus leave. Validation and errors stay visible beside their controls; background reads do not turn into writes.

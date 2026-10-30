@@ -7,6 +7,7 @@ class StartupSettingsTests {
  static void Check(bool value,string message){if(!value)throw new Exception(message);}
  static Settings Read(string json){using(var stream=new MemoryStream(Encoding.UTF8.GetBytes(json)))return (Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(stream);}
  static int Main(){try{
+  Check(!new Settings().SidebarExpanded.HasValue&&Read("{\"Presets\":[],\"SidebarExpanded\":true}").SidebarExpanded==true,"Sidebar preference must preserve manual choice and adaptive legacy default");
   Check(!new Settings().AppNetworkEnabled,"Network setup must be explicit");Check(Read("{\"Presets\":[],\"AppNetworkEnabled\":true}").AppNetworkEnabled,"Remember enabled app traffic after restart");
   Check(new Settings().AmbientOnLaunch,"Fresh installation connects automatically");
   var s=Read("{\"Presets\":[],\"AmbientOnLaunch\":false,\"Restore\":true}");Check(s.AmbientOnLaunch&&s.AmbientLaunchConfigured&&s.Restore,"Older preview's unconfigured launch flag migrates without changing RGB restore");
