@@ -11,26 +11,45 @@ using System.Text;
 namespace EmberRGB {
  public sealed class SensorReading {public string Key,Sensor,Label,Unit;public double Value;}
  public static class HwInfoFeed {
-  public static List<SensorReading> Read(){
+  public static List<SensorReading> Read(HwInfoDecoder decoder=null){
+   if(decoder==null)decoder=new HwInfoDecoder();
    using(var map=MemoryMappedFile.OpenExisting(@"Global\HWiNFO_SENS_SM2",MemoryMappedFileRights.Read))
    using(var view=map.CreateViewAccessor(0,0,MemoryMappedFileAccess.Read)){
     if(view.Capacity<44||view.ReadUInt32(0)!=0x53695748||view.ReadUInt32(4)!=2)throw new IOException("Unsupported HWiNFO shared-memory format.");
-    long stamp=view.ReadInt64(12),now=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalSeconds;
-    if(stamp>now+10||now-stamp>15)throw new IOException("HWiNFO sensor feed is stale.");
-    uint so=view.ReadUInt32(20),ss=view.ReadUInt32(24),sn=view.ReadUInt32(28),ro=view.ReadUInt32(32),rs=view.ReadUInt32(36),rn=view.ReadUInt32(40);
-    Validate(view.Capacity,so,ss,sn,ro,rs,rn);
-    var sensors=new string[sn];var keys=new string[sn];
-    for(int i=0;i<sn;i++){long p=so+(long)i*ss;sensors[i]=Text(view,p+8,128);keys[i]=view.ReadUInt32(p).ToString("X8")+":"+view.ReadUInt32(p+4).ToString("X8");}
-    var readings=new List<SensorReading>();
-    for(int i=0;i<rn;i++){long p=ro+(long)i*rs;uint sensor=view.ReadUInt32(p+4);if(sensor>=sn)throw new IOException("Invalid sensor index.");double value=view.ReadDouble(p+284);if(Double.IsNaN(value)||Double.IsInfinity(value))continue;readings.Add(new SensorReading{Key=keys[sensor]+":"+view.ReadUInt32(p+8).ToString("X8"),Sensor=sensors[sensor],Label=Text(view,p+12,128),Unit=Text(view,p+268,16),Value=value});}
-    if(view.ReadInt64(12)!=stamp)throw new IOException("HWiNFO is updating its feed; waiting for a consistent sample.");
-    return readings;
+    uint so=view.ReadUInt32(20),ss=view.ReadUInt32(24),sn=view.ReadUInt32(28),ro=view.ReadUInt32(32),rs=view.ReadUInt32(36),rn=view.ReadUInt32(40);Validate(view.Capacity,so,ss,sn,ro,rs,rn);
+    int length=checked((int)Math.Max((long)so+(long)ss*sn,(long)ro+(long)rs*rn));long stamp=view.ReadInt64(12);byte[] data=decoder.Buffer(length);view.ReadArray(0,data,0,length);
+    if(view.ReadInt64(12)!=stamp||BitConverter.ToInt64(data,12)!=stamp)throw new IOException("HWiNFO is updating its feed; waiting for a consistent sample.");
+    return decoder.Decode(data,length,(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalSeconds);
    }
   }
   public static void Validate(long capacity,uint so,uint ss,uint sn,uint ro,uint rs,uint rn){
    if(ss<264||ss>4096||rs<316||rs>4096||sn>1024||rn>16384||so<44||ro<44||(long)so+(long)ss*sn>capacity||(long)ro+(long)rs*rn>capacity||(long)so+(long)ss*sn>ro)throw new IOException("Invalid HWiNFO sensor table bounds.");
   }
-  static string Text(MemoryMappedViewAccessor view,long position,int count){byte[] b=new byte[count];view.ReadArray(position,b,0,count);int end=Array.IndexOf(b,(byte)0);return Encoding.Default.GetString(b,0,end<0?count:end);}
+ }
+ // Cache only immutable table metadata. Values remain immutable per published
+ // snapshot; every read still checks producer freshness, layout and identity.
+ public sealed class HwInfoDecoder {
+  readonly Func<SensorReading,bool> include;
+  public HwInfoDecoder(Func<SensorReading,bool> include=null){this.include=include;}
+  byte[] buffer,metadata;SensorReading[] descriptors;double[] values;List<SensorReading> published;uint sensorOffset,sensorStride,sensorCount,readingOffset,readingStride,readingCount;
+  public byte[] Buffer(int length){if(buffer==null||buffer.Length!=length)buffer=new byte[length];return buffer;}
+  static string Text(byte[] data,int position,int count){int end=Array.IndexOf(data,(byte)0,position,count);return Encoding.Default.GetString(data,position,end<0?count:end-position);}
+  public List<SensorReading> Decode(byte[] data,int length,long now){
+   if(data==null||length<44||length>data.Length||BitConverter.ToUInt32(data,0)!=0x53695748||BitConverter.ToUInt32(data,4)!=2)throw new IOException("Unsupported HWiNFO shared-memory format.");
+   long stamp=BitConverter.ToInt64(data,12);if(stamp>now+10||now-stamp>15)throw new IOException("HWiNFO sensor feed is stale.");
+   uint so=BitConverter.ToUInt32(data,20),ss=BitConverter.ToUInt32(data,24),sn=BitConverter.ToUInt32(data,28),ro=BitConverter.ToUInt32(data,32),rs=BitConverter.ToUInt32(data,36),rn=BitConverter.ToUInt32(data,40);HwInfoFeed.Validate(length,so,ss,sn,ro,rs,rn);
+   bool same=metadata!=null&&so==sensorOffset&&ss==sensorStride&&sn==sensorCount&&ro==readingOffset&&rs==readingStride&&rn==readingCount;
+   int cursor=0;if(same){for(int i=0;i<sn&&same;i++)for(int j=0;j<264;j++)if(data[(int)(so+i*ss)+j]!=metadata[cursor++]){same=false;break;}for(int i=0;i<rn&&same;i++)for(int j=0;j<284;j++)if(data[(int)(ro+i*rs)+j]!=metadata[cursor++]){same=false;break;}}
+   if(!same){
+    var names=new string[sn];var keys=new string[sn];for(int i=0;i<sn;i++){int p=(int)(so+i*ss);names[i]=Text(data,p+8,128);keys[i]=BitConverter.ToUInt32(data,p).ToString("X8")+":"+BitConverter.ToUInt32(data,p+4).ToString("X8");}
+    var next=new SensorReading[rn];for(int i=0;i<rn;i++){int p=(int)(ro+i*rs);uint sensor=BitConverter.ToUInt32(data,p+4);if(sensor>=sn)throw new IOException("Invalid sensor index.");next[i]=new SensorReading{Key=keys[sensor]+":"+BitConverter.ToUInt32(data,p+8).ToString("X8"),Sensor=names[sensor],Label=Text(data,p+12,128),Unit=Text(data,p+268,16)};if(include!=null&&!include(next[i]))next[i]=null;}
+    var copy=new byte[sn*264+rn*284];cursor=0;for(int i=0;i<sn;i++){System.Buffer.BlockCopy(data,(int)(so+i*ss),copy,cursor,264);cursor+=264;}for(int i=0;i<rn;i++){System.Buffer.BlockCopy(data,(int)(ro+i*rs),copy,cursor,284);cursor+=284;}
+    descriptors=next;metadata=copy;sensorOffset=so;sensorStride=ss;sensorCount=sn;readingOffset=ro;readingStride=rs;readingCount=rn;values=new double[rn];published=null;
+   }
+   bool changed=published==null;for(int i=0;i<rn;i++)if(descriptors[i]!=null&&BitConverter.DoubleToInt64Bits(values[i])!=BitConverter.DoubleToInt64Bits(BitConverter.ToDouble(data,(int)(ro+i*rs)+284))){changed=true;break;}
+   if(!changed)return published;
+   var result=new List<SensorReading>((int)rn);for(int i=0;i<rn;i++){if(descriptors[i]==null)continue;double value=BitConverter.ToDouble(data,(int)(ro+i*rs)+284);values[i]=value;if(Double.IsNaN(value)||Double.IsInfinity(value))continue;var description=descriptors[i];result.Add(new SensorReading{Key=description.Key,Sensor=description.Sensor,Label=description.Label,Unit=description.Unit,Value=value});}published=result;return result;
+  }
  }
  public sealed class ProcessUsage {public string Name;public int Id;public double Cpu;public bool CpuKnown;public long Memory;}
  public sealed class DiskUsage {public string Name;public long Total,Free;}
@@ -44,7 +63,7 @@ namespace EmberRGB {
   [StructLayout(LayoutKind.Sequential)] struct Memory {public uint Length,Load;public ulong TotalPhysical,AvailablePhysical,TotalPage,AvailablePage,TotalVirtual,AvailableVirtual,AvailableExtended;}
   [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Memory memory);
   [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle,out long kernel,out long user);
-  long lastIdle,lastTotal;double lastTime,lastProcessTime;readonly Stopwatch clock=Stopwatch.StartNew();
+  long lastIdle,lastTotal;double lastTime,lastProcessTime;readonly Stopwatch clock=Stopwatch.StartNew();readonly HwInfoDecoder sensorDecoder=new HwInfoDecoder(UsedSensor);
   readonly Dictionary<string,Tuple<long,long>> network=new Dictionary<string,Tuple<long,long>>();
   readonly Dictionary<int,Tuple<long,double>> processCpu=new Dictionary<int,Tuple<long,double>>();
   List<ProcessUsage> processes=new List<ProcessUsage>();List<DiskUsage> disks=new List<DiskUsage>();double lastDisk=-60;
@@ -52,7 +71,7 @@ namespace EmberRGB {
    double now=clock.Elapsed.TotalSeconds;var result=new MonitorSnapshot();
    long idle,kernel,user;if(GetSystemTimes(out idle,out kernel,out user)){long total=kernel+user;if(lastTotal>0&&total>lastTotal)result.Cpu=Clamp(100.0*(total-lastTotal-(idle-lastIdle))/(total-lastTotal));lastIdle=idle;lastTotal=total;}
    var memory=new Memory{Length=(uint)Marshal.SizeOf(typeof(Memory))};if(GlobalMemoryStatusEx(ref memory)){result.MemoryTotal=memory.TotalPhysical;result.MemoryAvailable=memory.AvailablePhysical;}
-   try{result.Sensors=HwInfoFeed.Read();result.SensorStatus="Live sensors · HWiNFO";FillSensors(result,cpuFanKey,gpuFanKey);}catch(Exception){result.SensorStatus="Sensors unavailable · Check HWiNFO Shared Memory Support";}
+   try{result.Sensors=HwInfoFeed.Read(sensorDecoder);result.SensorStatus="Live sensors · HWiNFO";FillSensors(result,cpuFanKey,gpuFanKey);}catch(Exception){result.SensorStatus="Sensors unavailable · Check HWiNFO Shared Memory Support";}
    double received=0,sent=0;bool hasNetwork=false;var active=new HashSet<string>();
    try{foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces().Where(a=>a.OperationalStatus==OperationalStatus.Up&&(a.NetworkInterfaceType==NetworkInterfaceType.Ethernet||a.NetworkInterfaceType==NetworkInterfaceType.Wireless80211)&&a.Description.IndexOf("virtual",StringComparison.OrdinalIgnoreCase)<0)){
     try{var stats=adapter.GetIPStatistics();Tuple<long,long> old;active.Add(adapter.Id);if(lastTime>0&&now>lastTime&&network.TryGetValue(adapter.Id,out old)&&stats.BytesReceived>=old.Item1&&stats.BytesSent>=old.Item2){received+=(stats.BytesReceived-old.Item1)/(now-lastTime);sent+=(stats.BytesSent-old.Item2)/(now-lastTime);hasNetwork=true;}network[adapter.Id]=Tuple.Create(stats.BytesReceived,stats.BytesSent);}catch{}
@@ -66,6 +85,7 @@ namespace EmberRGB {
    foreach(var process in Process.GetProcesses())using(process){try{int id=process.Id;if(id==0)continue;long started=process.StartTime.Ticks;double cpu=process.TotalProcessorTime.TotalSeconds;Tuple<long,double> old;bool known=processCpu.TryGetValue(id,out old)&&old.Item1==started&&now>lastProcessTime;double usage=known?Clamp(100*(cpu-old.Item2)/(now-lastProcessTime)/Environment.ProcessorCount):0;processCpu[id]=Tuple.Create(started,cpu);active.Add(id);result.Add(new ProcessUsage{Name=process.ProcessName,Id=id,Cpu=usage,CpuKnown=known,Memory=process.WorkingSet64});}catch{}}
    foreach(int id in processCpu.Keys.Where(k=>!active.Contains(k)).ToArray())processCpu.Remove(id);return result;
   }
+  static bool UsedSensor(SensorReading r){return r.Unit=="RPM"||(r.Sensor.StartsWith("CPU [#0]",StringComparison.OrdinalIgnoreCase)&&(r.Label=="CPU Package"||(r.Unit=="MHz"&&r.Label.EndsWith(" Clock"))))||(r.Sensor.StartsWith("GPU [#0]",StringComparison.OrdinalIgnoreCase)&&(r.Label=="GPU Temperature"||r.Label=="GPU Core Load"||r.Label=="GPU Clock"));}
   public static double Clamp(double value){return Math.Max(0,Math.Min(100,value));}
   static double? Find(MonitorSnapshot s,Func<SensorReading,bool> predicate){var reading=s.Sensors.FirstOrDefault(predicate);return reading==null?(double?)null:reading.Value;}
   public static void FillSensors(MonitorSnapshot s,string cpuFanKey,string gpuFanKey){
