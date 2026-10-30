@@ -17,7 +17,13 @@ namespace EmberRGB {
   [DataMember] public List<LightingPreset> Presets=new List<LightingPreset>();
   [DataMember] public LightingPreset Last;
   [DataMember] public bool Restore;
-  [DataMember] public bool AmbientOnLaunch;
+  [DataMember] public bool AmbientOnLaunch=true;
+  [DataMember] public bool AmbientLaunchConfigured=true;
+  [OnDeserialized] void UpgradeAmbientLaunch(StreamingContext context){
+   // Older previews did not record an explicit choice. The unified app now
+   // connects its companion by default; a saved choice in this version wins.
+   if(!AmbientLaunchConfigured){AmbientOnLaunch=true;AmbientLaunchConfigured=true;}
+  }
   public static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EmberRGB");
   public static readonly string FileName=Path.Combine(Folder,"settings.json");
   public static string Warning;

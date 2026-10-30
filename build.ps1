@@ -20,3 +20,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Tray construction check build failed' }
 
 & (Join-Path $framework 'csc.exe') /nologo /optimize+ /platform:x64 /target:exe ('/out:'+(Join-Path $OutputDirectory 'ActivationTests.exe')) (Join-Path $PSScriptRoot 'src\AppActivation.cs') (Join-Path $PSScriptRoot 'tests\ActivationTests.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Activation checks could not build' }
+
+& (Join-Path $framework 'csc.exe') /nologo /optimize+ /platform:x64 /target:exe ('/reference:'+(Join-Path $framework 'System.Runtime.Serialization.dll')) ('/out:'+(Join-Path $OutputDirectory 'StartupSettingsTests.exe')) (Join-Path $PSScriptRoot 'src\Settings.cs') (Join-Path $PSScriptRoot 'tests\StartupSettingsTests.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Startup preference checks could not build' }

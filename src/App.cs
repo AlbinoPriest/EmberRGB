@@ -56,11 +56,11 @@ namespace EmberRGB {
    window.Closing+=(s,e)=>{if(!quitting){e.Cancel=true;window.Hide();}};
    window.SourceInitialized+=(s,e)=>{var handle=new WindowInteropHelper(window).Handle;NativeChrome.Apply(handle);HwndSource.FromHwnd(handle).AddHook(Message);};
    reconnect.Tick+=async(s,e)=>{reconnect.Stop();if(!operation.Wait(0)){reconnect.Start();return;}operation.Release();await Scan();if(sessionConnected && settings.Restore && settings.Last!=null)await Connect(true);};
-   window.Loaded+=async(s,e)=>{await Scan();if(Settings.Warning!=null)State("Settings need attention",Settings.Warning);if(settings.Restore && settings.Last!=null){sessionConnected=true;await Connect(true);}else if(connect)await Connect(false);if(settings.AmbientOnLaunch)await RefreshAmbient(true);if(hidden&&!showRequested)window.Hide();if(Environment.GetCommandLineArgs().Contains("--quick-access"))OpenTrayQuick();};
-   uxReady=true; SelectionChanged(); window.Show();application.Run();
+   window.Loaded+=async(s,e)=>{await Scan();if(Settings.Warning!=null)State("Settings need attention",Settings.Warning);if(settings.Restore && settings.Last!=null){sessionConnected=true;await Connect(true);}else if(connect)await Connect(false);if(settings.AmbientOnLaunch)await RefreshAmbient(true,true);if(hidden&&!showRequested)window.Hide();window.Opacity=1;window.ShowActivated=true;window.ShowInTaskbar=true;if(Environment.GetCommandLineArgs().Contains("--quick-access"))OpenTrayQuick();};
+   uxReady=true; SelectionChanged();if(hidden){window.Opacity=0;window.ShowActivated=false;window.ShowInTaskbar=false;}window.Show();application.Run();
   }
   async Task OnUi(Func<Task> action) {await window.Dispatcher.InvokeAsync(action).Task.Unwrap();}
-  void Show() {window.Dispatcher.BeginInvoke(new Action(()=>{if(quitting)return;showRequested=true;HideTrayQuick();window.Show();window.WindowState=WindowState.Normal;window.Activate();}));}
+  void Show() {window.Dispatcher.BeginInvoke(new Action(()=>{if(quitting)return;showRequested=true;HideTrayQuick();window.Opacity=1;window.ShowActivated=true;window.ShowInTaskbar=true;window.Show();window.WindowState=WindowState.Normal;window.Activate();}));}
   void State(string title,string detail){Find<TextBlock>("StateTitle").Text=title;Find<TextBlock>("StateDetail").Text=detail;tray.Text="EmberRGB · "+(aura!=null?"Connected":"Lighting released");UpdateTrayQuick();}
   void SaveSettings(){try{settings.Save();}catch(Exception e){State("Settings could not be saved",e.Message);}}
   IntPtr Message(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled){if(msg==0x219 || (msg==0x218 && (wParam.ToInt32()==4||wParam.ToInt32()==7||wParam.ToInt32()==18)))InvalidateMouse();if(msg==0x218 && wParam.ToInt32()==4){reconnect.Stop();Disconnect();}else if(msg==0x219 || (msg==0x218 && (wParam.ToInt32()==7||wParam.ToInt32()==18))){reconnect.Stop();reconnect.Start();}return IntPtr.Zero;}
