@@ -35,3 +35,12 @@ Actual sleep/resume, reconnect after USB relocation, unattended restoration at s
 - ViaTests covers lighting-only command construction, rejection of unverified effects/speed/save values, strict report/channel framing, write-ack validation and HSV conversion. Existing SDK/direct-Aura checks still pass.
 
 Keyboard per-key zones, additional effects, exact firmware identification and power-cycle persistence remain unverified and are not exposed as supported features.
+
+## UX increment — 0.3.0
+
+- The main screen was reviewed on the test PC with all four devices present. Device selection, colour controls, saved presets and the fixed action card are visible together.
+- Clearing device selection was checked in the UI: the count becomes zero and Apply, Turn off and Save preset become disabled. Existing device controls remain available for reselection.
+- An Apply through the redesigned UI returned matching device readback. No hardware protocols changed in this increment.
+- The save dialog was visually inspected with an existing preset name: it shows the overwrite notice and Update preset action. Cancel leaves the preset data untouched.
+- After feedback on visual clipping/alignment, the footer became a padded rounded action card with equal-height buttons, and the colour wheel can shrink with the available space. The title bar, dialog and tray use the application icon.
+- SDK, direct-Aura packet and VIA command/response tests continue to pass. Cross-DPI and full recovery testing remain pending.

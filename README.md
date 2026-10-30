@@ -26,7 +26,17 @@ The Razer mouse is Phase 2 and is not configured by this build.
 1. Install the official [OpenRGB](https://openrgb.org/releases.html) Windows build. This preview was tested with OpenRGB 1.1, SDK server protocol 6.
 2. For RGB RAM, install the official signed [PawnIO](https://pawnio.eu/) driver. OpenRGB needs the appropriate elevated hardware access; the test PC uses OpenRGB's existing Windows service.
 3. Keep the SDK listening locally on `127.0.0.1:6742`. Pause competing lighting software. EmberRGB does not start another OpenRGB process or stop services automatically.
-4. Run `EmberRGB.exe`, choose **Connect lighting**, select devices/zones and press **Apply**. Edits preview locally until Apply.
+4. Run `EmberRGB.exe`. It connects automatically without changing lighting. Select devices, choose a colour and press **Apply colour**. Use **Refresh devices** after releasing access or reconnecting hardware.
+
+## Everyday controls
+
+- One card selects each device. **All** and **Clear** change the selection together; the action card names the targets before applying anything.
+- The motherboard's **Choose zones** expander exposes Polymo/ARGB selection. Single-zone devices do not repeat a second checkbox. Detailed controller names and firmware information live in Preferences.
+- The bottom **Apply colour** / **Turn off** controls stay visible while device/zone lists scroll. Colour and brightness edits are previews; they do not write to hardware until Apply.
+- Named colour choices and saved presets stay on the main screen. Loading a preset restores its preview and device selection, then waits for Apply. Saving opens a small name dialog; an existing name shows **Update preset** and an overwrite notice.
+- Unsupported effects are hidden for the current selection. Colour cycle explains its own palette and disables controls it does not use.
+- Invalid hex input shows an inline hint and disables Apply, while keeping the hardware connection available.
+- **Preferences → Release lighting access** releases the keyboard for VIA. **Back to lighting** returns to the main controls. Ctrl+Enter applies; Ctrl+S opens Save preset.
 
 The SDK connection uses only loopback. The OpenRGB GUI can be closed while its service remains active. Do not edit lighting from multiple SDK clients at once. Disconnecting EmberRGB releases its SDK connection and its keyboard raw-HID handle; OpenRGB continues to own its hardware controllers.
 
@@ -42,7 +52,7 @@ Presets are stored in `%LOCALAPPDATA%\EmberRGB\settings.json` using atomic repla
 
 Closing the window keeps the tray controls available. **Quit** exits the app without stopping OpenRGB. Start with Windows is per-user and opt-in. Restoration is opt-in and event-driven; actual sleep/reconnect/reboot testing is still required. If the backend restarts or is not ready at sign-in, reconnect explicitly. This preview does not claim reliable unattended restoration yet.
 
-For diagnostic launches, `--connect` connects to the existing backend without applying lighting, and `--tray` hides the window after initialization. `--software-rendering` is a capture-compatibility diagnostic option; normal WPF rendering is the default.
+Normal launches connect automatically without applying lighting. `--tray` hides the window after initialization; `--disconnected` leaves device access released. `--software-rendering` is a capture-compatibility diagnostic option; normal WPF rendering is the default.
 
 ## Build and check
 
