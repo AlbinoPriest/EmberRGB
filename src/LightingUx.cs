@@ -48,7 +48,7 @@ namespace EmberRGB {
    HideMonitoring();HideAmbient();
    Find<ScrollViewer>("MousePage").Visibility=Visibility.Collapsed;
    Find<Border>("MouseApplyBar").Visibility=Visibility.Collapsed;
-   Find<Border>("LightingStatus").Visibility=Visibility.Visible;
+   Find<Border>("LightingStatus").Visibility=preferences?Visibility.Collapsed:Visibility.Visible;
    Find<Grid>("LightingPage").Visibility = preferences ? Visibility.Collapsed : Visibility.Visible;Find<ScrollViewer>("LightingScroll").Visibility=preferences?Visibility.Collapsed:Visibility.Visible;
    Find<ScrollViewer>("SettingsPage").Visibility = preferences ? Visibility.Visible : Visibility.Collapsed;
    Find<Border>("ApplyBar").Visibility = preferences ? Visibility.Collapsed : Visibility.Visible;
@@ -201,7 +201,7 @@ namespace EmberRGB {
     var preset = ReadPreset();
     var dialog = new Window { Title = "Save preset", Owner = window, Icon = window.Icon, Width = 430, Height = 270, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new SolidColorBrush(Color.FromRgb(23, 25, 28)), Foreground = new SolidColorBrush(Color.FromRgb(241, 237, 232)), FontFamily = new FontFamily("Segoe UI"), ShowInTaskbar = false };
     var panel = new StackPanel { Margin = new Thickness(24) };
-    panel.Children.Add(new TextBlock { Text = "Save this lighting", FontFamily = new FontFamily("Georgia"), FontSize = 24 });
+    panel.Children.Add(new TextBlock { Text = "Save this lighting", FontSize = 20, FontWeight=FontWeights.SemiBold });
     panel.Children.Add(new TextBlock { Text = "Keeps this colour, brightness and device selection.", FontSize = 11, Margin = new Thickness(0, 8, 0, 14), Foreground = new SolidColorBrush(Color.FromRgb(178, 176, 176)) });
     var name = new TextBox { Text = String.IsNullOrWhiteSpace(preset.Name) ? "My lighting" : preset.Name, MaxLength = 80, Style = (Style)window.FindResource(typeof(TextBox)) };
     System.Windows.Automation.AutomationProperties.SetName(name, "Preset name"); panel.Children.Add(name);

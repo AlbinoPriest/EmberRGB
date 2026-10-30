@@ -25,7 +25,7 @@ namespace EmberRGB {
   TextBlock QuickText(string text,int size=12){return new TextBlock{Text=text,FontSize=size,TextWrapping=TextWrapping.Wrap};}
   TextBlock QuickNote(string name){return QuickName(new TextBlock{FontSize=11,Foreground=new SolidColorBrush(Color.FromRgb(178,176,176)),Margin=new Thickness(0,5,0,10),TextWrapping=TextWrapping.Wrap},name);}
   Button QuickButton(string name,string text,Action action){var b=QuickName(new Button{Content=text,Padding=new Thickness(12,8,12,8),FontSize=12,Background=Brushes.Transparent},name);b.Click+=(s,e)=>action();return b;}
-  Border QuickCard(UIElement child){return new Border{Background=new SolidColorBrush(Color.FromRgb(32,35,40)),CornerRadius=new CornerRadius(13),Padding=new Thickness(14),Margin=new Thickness(0,0,0,10),Child=child};}
+  Border QuickCard(UIElement child){return new Border{Background=new SolidColorBrush(Color.FromRgb(32,35,40)),CornerRadius=new CornerRadius(14),Padding=new Thickness(14),Margin=new Thickness(0,0,0,10),Child=child};}
   StackPanel QuickRow(params UIElement[] items){var row=new StackPanel{Orientation=Orientation.Horizontal};foreach(var item in items)row.Children.Add(item);return row;}
   WrapPanel QuickColours(string name,Dictionary<string,Button> buttons,Func<string,Task> choose,bool isAmbient){
    var row=QuickName(new WrapPanel{Margin=new Thickness(0,0,0,9)},name);
@@ -55,13 +55,13 @@ namespace EmberRGB {
    var grid=new Grid();for(int i=0;i<3;i++)grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
    var heading=new Grid{Margin=new Thickness(0,0,0,14)};var brand=new StackPanel();brand.Children.Add(QuickText("EmberRGB",19));brand.Children.Add(new TextBlock{Text="A little control, close at hand.",FontSize=11,Foreground=new SolidColorBrush(Color.FromRgb(178,176,176)),Margin=new Thickness(0,4,40,0)});heading.Children.Add(brand);
    var close=QuickButton("QuickClose","×",HideTrayQuick);close.HorizontalAlignment=HorizontalAlignment.Right;close.VerticalAlignment=VerticalAlignment.Top;close.Padding=new Thickness(10,3,10,3);System.Windows.Automation.AutomationProperties.SetName(close,"Close quick access");heading.Children.Add(close);grid.Children.Add(heading);
-   var body=new StackPanel();var scroll=QuickName(new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=560},"QuickBody");Grid.SetRow(scroll,1);grid.Children.Add(scroll);
+   var body=new StackPanel();var scroll=QuickName(new ScrollViewer{Style=(Style)window.FindResource(typeof(ScrollViewer)),Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=560},"QuickBody");Grid.SetRow(scroll,1);grid.Children.Add(scroll);
 
    var lighting=new StackPanel();lighting.Children.Add(QuickText("Device lighting",14));lighting.Children.Add(QuickNote("QuickTargets"));
    lighting.Children.Add(QuickColours("QuickDeviceColours",quickDeviceColours,QuickDeviceColour,false));
    var presets=QuickButton("QuickPresetToggle","Presets ▾",()=>{var area=Quick<ScrollViewer>("QuickPresetArea");bool open=area.Visibility!=Visibility.Visible;area.Visibility=open?Visibility.Visible:Visibility.Collapsed;Quick<Button>("QuickPresetToggle").Content=open?"Presets ▴":"Presets ▾";});presets.Margin=new Thickness(0,0,8,0);
    lighting.Children.Add(QuickRow(presets,QuickButton("QuickOff","Turn off",async()=>await ApplyOff())));
-   lighting.Children.Add(QuickName(new ScrollViewer{Content=QuickName(new WrapPanel(),"QuickPresets"),MaxHeight=94,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Visibility=Visibility.Collapsed,Margin=new Thickness(0,8,0,0)},"QuickPresetArea"));
+   lighting.Children.Add(QuickName(new ScrollViewer{Style=(Style)window.FindResource(typeof(ScrollViewer)),Content=QuickName(new WrapPanel(),"QuickPresets"),MaxHeight=94,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Visibility=Visibility.Collapsed,Margin=new Thickness(0,8,0,0)},"QuickPresetArea"));
    var hint=QuickNote("QuickLightingHint");hint.FontSize=10;hint.Margin=new Thickness(0,9,0,0);lighting.Children.Add(hint);body.Children.Add(QuickName(QuickCard(lighting),"QuickDeviceCard"));
 
    var ambientPanel=new StackPanel();ambientPanel.Children.Add(QuickText("Ambient lighting",14));ambientPanel.Children.Add(QuickNote("QuickAmbientStatus"));

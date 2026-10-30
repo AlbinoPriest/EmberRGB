@@ -40,6 +40,8 @@ The sidebar groups **Monitoring**, **System specs**, **Device lighting**, **Ambi
 
 From 0.5.4, EmberRGB automatically connects to AmbientLite or starts its bundled companion at launch, using AmbientLite's saved mode/startup choices. **Connect AmbientLite** is a recovery action rather than a normal startup step. Startup waits for any foreground device operation before connecting and uses the bounded engine-readiness handshake. Launching EmberRGB with `--tray` keeps its loading window invisible and inactive. **Launch AmbientLite with EmberRGB** can still be unchecked for an explicit opt-out; previews without the new preference marker migrate to automatic connection once. This does not enable Windows startup by itself.
 
+The shared native control styles, spacing and typography are documented in [Interface system](docs/DESIGN-SYSTEM.md).
+
 ## Everyday controls
 
 Right-click the tray icon for **Quick access**. Device lighting has seven colour swatches, Turn off and an integrated **Presets** button. Colours and saved presets apply immediately; colours keep the existing brightness, while presets retain their saved brightness and device selection. Ambient lighting has **Static** / **Screen sync**, seven colour swatches and Pause/Start. An ambient colour switches to static mode; mode/colour actions keep unrelated live settings and brightness, then update the main view. Explicit ambient quick actions replace the ambient draft with the confirmed live settings. Opening the panel preserves an existing ambient draft.

@@ -45,3 +45,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Sensor mapping checks could not build' }
 
 & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:MonitoringDetailsTests ('/out:'+(Join-Path $OutputDirectory 'MonitoringDetailsTests.exe')) ('/resource:' + (Join-Path $PSScriptRoot 'src\MainWindow.xaml') + ',Ember.UI') @refs @source (Join-Path $PSScriptRoot 'tests\MonitoringDetailsTests.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Detail/specification checks could not build' }
+
+& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:ThemeTests ('/out:'+(Join-Path $OutputDirectory 'ThemeTests.exe')) ('/resource:' + (Join-Path $PSScriptRoot 'src\MainWindow.xaml') + ',Ember.UI') @refs @source (Join-Path $PSScriptRoot 'tests\ThemeTests.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Theme interaction checks could not build' }
