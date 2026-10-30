@@ -23,6 +23,8 @@ The first Phase 2 increment adds a separate Mouse page for the wireless Razer Vi
 
 ## Run
 
+For a stable per-user installation and Windows Search entry, extract the complete ZIP and run `Install.ps1`, or run it from the source checkout after packaging. It copies EmberRGB and its companion/notices to `%LOCALAPPDATA%\Programs\EmberRGB` and adds **EmberRGB** to the current user's Start menu. It needs no administrator access, does not launch/stop running apps, and preserves preferences in their existing AppData locations. If EmberRGB's Windows startup entry is already enabled, its path is updated to the installed copy; installation does not enable startup otherwise or change AmbientLite's startup entry. Close an older preview once before launching the installed version. Subsequent launches of the installed version signal the running instance to reopen its window instead of creating another process. Close the installed app/companion before updating its files.
+
 1. Install the official [OpenRGB](https://openrgb.org/releases.html) Windows build. This preview was tested with OpenRGB 1.1, SDK server protocol 6.
 2. For RGB RAM, install the official signed [PawnIO](https://pawnio.eu/) driver. OpenRGB needs the appropriate elevated hardware access; the test PC uses OpenRGB's existing Windows service.
 3. Keep the SDK listening locally on `127.0.0.1:6742`. Pause competing lighting software. EmberRGB does not start another OpenRGB process or stop services automatically.
