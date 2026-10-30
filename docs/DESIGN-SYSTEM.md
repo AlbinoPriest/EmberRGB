@@ -13,3 +13,5 @@ The interface uses one native WPF control family across the main window, detail 
 The common-control checks cover single-line field height, expander toggling, vertical/horizontal scroll commands and ComboBox selection/popup parts. Production renders cover Monitoring, Lighting, Ambient, Mouse, Preferences, specs, details and tray controls. A physical Windows sign-in, mixed-DPI transitions and accessibility at elevated text scaling remain separate validation tasks. Visual refinement does not imply all remaining hardware/recovery limitations are resolved.
 
 Gauges keep labels inside a bounded inner Viewbox; compact rings are 84 pixels with 20-pixel text. Summary cards share bottom-aligned leader rows, the four auxiliary readings use equal columns, and the Top apps title is the list disclosure control.
+
+Processor cards keep the device name beside the title and use 100/112-pixel gauges. CPU and GPU expose four aligned sensor rows on the verified hardware. Network uses a pair of label/value rows with the common footer; its setup action lives in Preferences. Wheel input over the app table scrolls the page, while Shift+wheel scrolls horizontally.

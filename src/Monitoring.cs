@@ -55,7 +55,7 @@ namespace EmberRGB {
  public sealed class DiskUsage {public string Name;public long Total,Free;}
  public sealed class MonitorSnapshot {
   public double? Cpu,Gpu,CpuTemperature,GpuTemperature,CpuClock,GpuClock,CpuFan,GpuFan;
-  public double? CpuAverageClock,CpuEffectiveClock,CpuUtility,CpuPower,GpuPower,PsuPowerOut,PsuPowerIn,CoolantTemperature;
+  public double? CpuEClock,GpuHotspot,GpuMemoryClock,CpuAverageClock,CpuEffectiveClock,CpuUtility,CpuPower,GpuPower,PsuPowerOut,PsuPowerIn,CoolantTemperature;
   public string CpuClockLabel="Fastest core",PsuName,CoolantSource;public bool PsuPowerInEstimated;
   public List<SensorReading> CpuCoreClocks=new List<SensorReading>();
   public ulong MemoryTotal,MemoryAvailable;public double? Download,Upload;
@@ -91,7 +91,7 @@ namespace EmberRGB {
    catch(Exception e){if(counters!=null){counters.Dispose();counters=null;}ProcessStatus=e.Message;return new List<ProcessUsage>();}
   }
   public void Dispose(){if(counters!=null){counters.Dispose();counters=null;}}
-  internal static bool UsedSensor(SensorReading r){return r.Unit=="RPM"||(r.Sensor.StartsWith("CPU [#0]",StringComparison.OrdinalIgnoreCase)&&(r.Label=="CPU Package"||r.Label=="CPU Package Power"||r.Label=="Total CPU Utility"||(r.Unit=="MHz"&&(RegularCoreClock(r)||r.Label=="Average Effective Clock"))))||(r.Sensor.StartsWith("GPU [#0]",StringComparison.OrdinalIgnoreCase)&&(r.Label=="GPU Temperature"||r.Label=="GPU Core Load"||r.Label=="GPU Clock"||r.Label=="GPU Power"))||(r.Unit=="W"&&(r.Label=="PSU Power Out"||r.Label=="PSU Power In"||r.Label=="PSU Power In (est)"))||(r.Sensor.StartsWith("ASUS EC:",StringComparison.OrdinalIgnoreCase)&&r.Label.Equals("Water In T Sensor",StringComparison.OrdinalIgnoreCase)&&r.Unit.Contains("C"));}
+  internal static bool UsedSensor(SensorReading r){return r.Unit=="RPM"||(r.Sensor.StartsWith("CPU [#0]",StringComparison.OrdinalIgnoreCase)&&(r.Label=="CPU Package"||r.Label=="CPU Package Power"||r.Label=="Total CPU Utility"||(r.Unit=="MHz"&&(RegularCoreClock(r)||r.Label=="Average Effective Clock"))))||(r.Sensor.StartsWith("GPU [#0]",StringComparison.OrdinalIgnoreCase)&&(r.Label=="GPU Temperature"||r.Label=="GPU Core Load"||r.Label=="GPU Clock"||r.Label=="GPU Hot Spot Temperature"||r.Label=="GPU Memory Clock"||r.Label=="GPU Power"))||(r.Unit=="W"&&(r.Label=="PSU Power Out"||r.Label=="PSU Power In"||r.Label=="PSU Power In (est)"))||(r.Sensor.StartsWith("ASUS EC:",StringComparison.OrdinalIgnoreCase)&&r.Label.Equals("Water In T Sensor",StringComparison.OrdinalIgnoreCase)&&r.Unit.Contains("C"));}
   static bool RegularCoreClock(SensorReading r){return r.Unit=="MHz"&&r.Label.EndsWith(" Clock",StringComparison.Ordinal)&&r.Label.IndexOf("Effective",StringComparison.OrdinalIgnoreCase)<0&&(r.Label.StartsWith("P-core ",StringComparison.Ordinal)||r.Label.StartsWith("E-core ",StringComparison.Ordinal)||r.Label.StartsWith("Core ",StringComparison.Ordinal));}
   public static double Clamp(double value){return Math.Max(0,Math.Min(100,value));}
   static double? Find(MonitorSnapshot s,Func<SensorReading,bool> predicate){var reading=s.Sensors.FirstOrDefault(predicate);return reading==null?(double?)null:reading.Value;}
@@ -102,6 +102,7 @@ namespace EmberRGB {
    // HWiNFO also exposes bus/ring clocks and per-thread effective clocks. Those
    // describe different quantities and must never be averaged into core MHz.
    s.CpuCoreClocks=s.Sensors.Where(r=>cpu(r)&&RegularCoreClock(r)&&r.Value>=0).ToList();var pClocks=s.CpuCoreClocks.Where(r=>r.Label.StartsWith("P-core ",StringComparison.Ordinal)).ToArray();
+   var eClocks=s.CpuCoreClocks.Where(r=>r.Label.StartsWith("E-core ",StringComparison.Ordinal)).ToArray();s.CpuEClock=eClocks.Length>0?(double?)eClocks.Max(r=>r.Value):null;s.GpuHotspot=Find(s,r=>gpu(r)&&r.Label=="GPU Hot Spot Temperature"&&r.Unit.Contains("C")&&r.Value>=0);s.GpuMemoryClock=Find(s,r=>gpu(r)&&r.Label=="GPU Memory Clock"&&r.Unit=="MHz"&&r.Value>=0);
    s.CpuAverageClock=s.CpuCoreClocks.Count>0?(double?)s.CpuCoreClocks.Average(r=>r.Value):null;s.CpuClock=pClocks.Length>0?(double?)pClocks.Max(r=>r.Value):s.CpuCoreClocks.Count>0?(double?)s.CpuCoreClocks.Max(r=>r.Value):null;s.CpuClockLabel=pClocks.Length>0?"Fastest P-core":"Fastest core";
    s.CpuEffectiveClock=Find(s,r=>cpu(r)&&r.Label=="Average Effective Clock"&&r.Unit=="MHz"&&r.Value>=0);s.CpuUtility=Find(s,r=>cpu(r)&&r.Label=="Total CPU Utility"&&r.Unit=="%"&&r.Value>=0);
    s.CpuPower=Find(s,r=>cpu(r)&&r.Label=="CPU Package Power"&&r.Unit=="W"&&r.Value>=0);s.GpuPower=Find(s,r=>gpu(r)&&r.Label=="GPU Power"&&r.Unit=="W"&&r.Value>=0);

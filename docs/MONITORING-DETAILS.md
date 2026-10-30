@@ -1,4 +1,4 @@
-# Monitoring details — 0.9.1
+# Monitoring details — 0.9.2
 
 Click a dashboard metric or app/process row to open an owned detail window. Enter/Space work for focused cards and rows; Escape closes details. Histories stay in memory, are bounded to 120 dashboard samples, and show gaps for unavailable readings. They share the dashboard sampler and stop with it; no second polling loop is started. Details close when the main window hides, minimizes or leaves Monitoring. Network process traffic remains optional and requires explicit Windows permission; nothing in this update enables it at boot.
 
@@ -24,3 +24,5 @@ The verified Corsair RM1000i exposes PSU Power Out and PSU Power In (est). The o
 No extra driver, service or sensor provider is installed. HWiNFO's existing shared-memory feed and its licensing/session limitations remain unchanged. See RESOURCES.md and VERIFICATION.md for measured costs and the limits of testing.
 
 The overview shows four apps by default. Click Top apps to expand/collapse up to twelve rows. Sensor settings and the live sensor-source indicator are in Preferences. That page reuses the existing timer for sensor-feed reads only; process/disk/network sampling is paused. The four auxiliary values show PSU output, CPU package/GPU power and coolant inlet temperature.
+
+Fastest E-core uses the maximum regular E-core clock, excluding effective clocks. GPU hotspot and memory clock map to the verified HWiNFO labels GPU Hot Spot Temperature and GPU Memory Clock. The latter is sensor-reported MHz; no effective GDDR data rate is inferred. Optional app-network tracking is enabled/stopped in Preferences.
