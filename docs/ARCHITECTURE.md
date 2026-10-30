@@ -1,10 +1,16 @@
 # Architecture decision
 
-## Native WPF interface with one existing OpenRGB backend
+## Native WPF interface, existing OpenRGB backend and a dedicated VIA adapter
 
 The interface follows AmbientLite/SwooshDrop: charcoal surfaces, warm-white text, coral controls, generous spacing and restrained motion. It uses WPF and Windows' .NET Framework. There is no browser engine, capture pipeline, cloud service, account system or analytics client. The colour-wheel bitmap is created once. Normal WPF rendering is the default. An explicit --software-rendering diagnostic option remains for capture compatibility. Live UI inspection/capture materially affected samples in both rendering modes; capture-free measurements are recorded separately in RESOURCES.md.
 
 OpenRGB's already-installed service owns supported hardware. EmberRGB uses its public SDK through a single TCP connection to 127.0.0.1:6742. It negotiates the backward-compatible version 2 wire format with the tested protocol 6 server. This reduces dependency and serializer complexity; newer SDK features such as acknowledgements and fine-grained zone mode APIs are not implemented in this first client.
+
+The GMMK Pro ISO is controlled separately through its existing VIA protocol 11 RGB Matrix interface. LightingHub combines it with the OpenRGB devices under the same selection/preset flow. It opens only the vendor-defined raw-HID collection, exclusively; the input collections remain untouched. It avoids opening the VIA adapter if the SDK already lists that keyboard. Busy or incompatible keyboard interfaces are reported while other lighting remains available. The keyboard can also be used if the SDK is unavailable.
+
+Only protocol/version queries and RGB Matrix brightness, hue/saturation and Off/Solid commands are implemented. Packet construction is allowlisted and replies/readback are validated. No keymap, macro, reset, bootloader, custom-save or EEPROM command exists in the adapter. Normal editing does not persist settings to keyboard flash. Static lighting is rendered by the keyboard's firmware, with no continuous host update loop.
+
+The installed keyboard's exact firmware build and PCB revision remain unidentified: USB release 0001 is consistent with QMK rev1 defaults, while its VIA firmware-version field is zero. After this gap was explained, runtime-only control through the verified lighting API was explicitly approved. This does not establish a revision or authorize flashing; revision-specific extensions remain gated on further evidence.
 
 Before every apply, the client resolves the selected device by an identity derived from name, vendor, serial and backend location. It validates the current zone layout, uses bounded packet lengths and I/O timeouts, and checks software mode/colour readback. An ID change must not silently target another device. SDK readback is not electrical or visual proof; physical observations are documented separately.
 
@@ -23,6 +29,6 @@ OpenRGB is GPL-2.0 software. This project uses GPL-2.0-or-later consistently bec
 
 PawnIO is a persistent kernel driver used by OpenRGB for motherboard SMBus RAM access. Its official signed installer was checked before installation; the driver was installed with user approval. The unsigned/unrestricted edition was not requested. Only OpenRGB is restarted for detection; ASUS fan services and thermal settings are outside this app.
 
-Do not add a second service merely to wrap OpenRGB. Do not let a direct adapter and OpenRGB own the same controller. The monitor adapter can be integrated later only with explicit ownership coordination. AmbientLite's Robobloq strip remains excluded from EmberRGB writes. Optional AmbientLite integration belongs to Phase 3 and must reuse its colour output rather than create another capture pipeline.
+Do not add a second service merely to wrap OpenRGB. Do not let a direct adapter and OpenRGB own the same controller. The VIA handle is released by Disconnect or Quit; close VIA's configurator before connecting it. The monitor adapter can be integrated later only with explicit ownership coordination. AmbientLite's Robobloq strip remains excluded from EmberRGB writes. Optional AmbientLite integration belongs to Phase 3 and must reuse its colour output rather than create another capture pipeline.
 
 References: [SDK](https://openrgb.org/sdk.html), [SMBus setup](https://github.com/CalcProgrammer1/OpenRGB/blob/master/Documentation/SMBusAccess.md), [PawnIO](https://pawnio.eu/).

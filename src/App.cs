@@ -42,7 +42,7 @@ namespace EmberRGB {
    Find<Slider>("Brightness").ValueChanged+=(s,e)=>Find<TextBlock>("BrightnessLabel").Text=((int)e.NewValue)+"%";
    string[] names={"Coral","Candlelight","Sage","Mist","Lavender"},colours={"#F39485","#FFD5A0","#A6C6AD","#A7C8DE","#B7A6D9"};
    for(int i=0;i<names.Length;i++) {string colour=colours[i];var b=new Button { Width=36,Height=30,Margin=new Thickness(0,0,9,0),Padding=new Thickness(0),Background=(Brush)new BrushConverter().ConvertFromString(colour),ToolTip=names[i] };System.Windows.Automation.AutomationProperties.SetName(b,names[i]);b.Click+=(s,e)=>Find<TextBox>("Hex").Text=colour;Find<StackPanel>("Swatches").Children.Add(b);}
-   Find<Button>("ConnectButton").Click+=async(s,e)=>{if(busy)return;if(aura!=null){sessionConnected=false;Disconnect();State("Lighting released","EmberRGB is disconnected. OpenRGB still owns its hardware controllers.");}else await Connect(false);};
+   Find<Button>("ConnectButton").Click+=async(s,e)=>{if(busy)return;if(aura!=null){sessionConnected=false;Disconnect();State("Lighting released","VIA lighting access released. OpenRGB still owns its controllers.");}else await Connect(false);};
    Find<Button>("ApplyButton").Click+=async(s,e)=>await Apply(false);
    Find<Button>("SavePreset").Click+=(s,e)=>SavePreset();
    Find<Button>("LightingNav").Click+=(s,e)=>Page(false);Find<Button>("SettingsNav").Click+=(s,e)=>Page(true);
@@ -56,7 +56,7 @@ namespace EmberRGB {
    var menu=new Forms.ContextMenuStrip();menu.Items.Add("Open EmberRGB",null,(s,e)=>Show());
    menu.Items.Add("Apply last lighting",null,async(s,e)=>await OnUi(async()=>{if(settings.Last!=null){LoadPreset(settings.Last);await Apply(false);}}));
    menu.Items.Add("Lights off (selected zones)",null,async(s,e)=>await OnUi(async()=>{await ApplyOff();}));
-   menu.Items.Add("Release lighting",null,(s,e)=>window.Dispatcher.BeginInvoke(new Action(()=>{if(busy)return;sessionConnected=false;Disconnect();State("Lighting released","EmberRGB is disconnected. OpenRGB still owns its hardware controllers.");})));
+   menu.Items.Add("Release lighting",null,(s,e)=>window.Dispatcher.BeginInvoke(new Action(()=>{if(busy)return;sessionConnected=false;Disconnect();State("Lighting released","VIA lighting access released. OpenRGB still owns its controllers.");})));
    menu.Items.Add(new Forms.ToolStripSeparator());menu.Items.Add("Quit",null,(s,e)=>window.Dispatcher.BeginInvoke(new Action(()=>Quit())));tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>Show();
    window.Closing+=(s,e)=>{if(!quitting){e.Cancel=true;window.Hide();}};
    window.SourceInitialized+=(s,e)=>{var handle=new WindowInteropHelper(window).Handle;NativeChrome.Apply(handle);HwndSource.FromHwnd(handle).AddHook(Message);};
@@ -72,35 +72,35 @@ namespace EmberRGB {
   async Task Scan() {
    try {
     devices=await Task.Run(()=>Hid.Enumerate());
-    if(aura==null){Find<StackPanel>("Devices").Children.Clear();Card("OpenRGB lighting","Connect to discover your supported devices and zones.",false);Card("GMMK Pro ISO","VIA protocol 11 · revision/firmware verification pending",false);Card("ROG Swift PG34WCDN","Direct adapter tested separately · not controlled in this SDK build",false);}
-    Find<TextBox>("Diagnostics").Text="Local OpenRGB SDK: 127.0.0.1:6742.\r\nNo direct USB writes in this build.\r\n\r\n"+String.Join("\r\n",devices.Where(d=>d.Vid==0x0B05||d.Vid==0x320F||d.Vid==0x1B1C).Select(d=>d.ToString()).ToArray());
-    if(Find<TextBlock>("StateTitle").Text=="Discovering your lighting")State("Ready to connect","Use the existing OpenRGB service for device discovery and lighting.");
+    if(aura==null){Find<StackPanel>("Devices").Children.Clear();Card("Your lighting","Connect to discover OpenRGB devices and the VIA keyboard.",false);Card("ROG Swift PG34WCDN","Direct adapter tested separately · not controlled in this SDK build",false);}
+    Find<TextBox>("Diagnostics").Text="Local OpenRGB SDK: 127.0.0.1:6742.\r\nOpenRGB owns its controllers. The keyboard uses only its dedicated VIA raw-HID interface.\r\n\r\n"+String.Join("\r\n",devices.Where(d=>d.Vid==0x0B05||d.Vid==0x320F||d.Vid==0x1B1C).Select(d=>d.ToString()).ToArray());
+    if(Find<TextBlock>("StateTitle").Text=="Discovering your lighting")State("Ready to connect","Connect OpenRGB devices and your keyboard lighting.");
    }catch(Exception e){State("Discovery needs attention",e.Message);}
   }
   void Card(string title,string detail,bool unused){var stack=new StackPanel();stack.Children.Add(new TextBlock {Text=title,FontSize=13,FontWeight=FontWeights.Medium});stack.Children.Add(new TextBlock {Text=detail,TextWrapping=TextWrapping.Wrap,FontSize=11,Foreground=new SolidColorBrush(Color.FromRgb(178,176,176)),Margin=new Thickness(0,7,0,0)});Find<StackPanel>("Devices").Children.Add(new Border {Background=new SolidColorBrush(Color.FromRgb(32,35,40)),CornerRadius=new CornerRadius(14),Padding=new Thickness(17),Margin=new Thickness(0,0,0,10),Child=stack});}
   void RenderDevices(bool restore) {
-   Find<StackPanel>("Devices").Children.Clear();zones.Clear();deviceChecks.Clear();var sdk=aura as OpenRgbLighting;
+   Find<StackPanel>("Devices").Children.Clear();zones.Clear();deviceChecks.Clear();var sdk=aura as LightingHub;
    foreach(var group in aura.Zones.GroupBy(z=>z.DeviceName)){
     var stack=new StackPanel();var header=new CheckBox {Content=new TextBlock {Text=group.Key,TextWrapping=TextWrapping.Wrap},FontWeight=FontWeights.Medium,FontSize=12};stack.Children.Add(header);deviceChecks[group.Key]=header;
     var members=new List<CheckBox>();bool first=zones.Count==0;
-    foreach(var zone in group){var check=new CheckBox {Content=zone.Name+(zone.Name.StartsWith("Addressable")?"":(" · "+zone.Count+(zone.Count==1?" LED":" LEDs"))),IsChecked=restore&&settings.Last!=null?settings.Last.Zones.Contains(zone.Key):first,FontSize=11,Margin=new Thickness(16,5,0,3)};zones.Add(zone,check);members.Add(check);stack.Children.Add(check);check.Click+=(s,e)=>{header.IsChecked=members.All(x=>x.IsChecked==true);SelectionChanged();};}
+    foreach(var zone in group){var check=new CheckBox {Content=zone.Name+(zone.Name.StartsWith("Addressable")||zone.Count==0?"":(" · "+zone.Count+(zone.Count==1?" LED":" LEDs"))),IsChecked=restore&&settings.Last!=null?settings.Last.Zones.Contains(zone.Key):first,FontSize=11,Margin=new Thickness(16,5,0,3)};zones.Add(zone,check);members.Add(check);stack.Children.Add(check);check.Click+=(s,e)=>{header.IsChecked=members.All(x=>x.IsChecked==true);SelectionChanged();};}
     header.IsChecked=members.All(x=>x.IsChecked==true);header.Click+=(s,e)=>{foreach(var c in members)c.IsChecked=header.IsChecked==true;SelectionChanged();};
     Find<StackPanel>("Devices").Children.Add(new Border {Background=new SolidColorBrush(Color.FromRgb(32,35,40)),CornerRadius=new CornerRadius(14),Padding=new Thickness(16),Margin=new Thickness(0,0,0,12),Child=stack});
    }
-   Card("GMMK Pro ISO","VIA detected · exact firmware still unverified",false);
+   if(!aura.Zones.Any(z=>z.DeviceName=="GMMK Pro ISO"))Card("GMMK Pro ISO",sdk.Notes.FirstOrDefault(n=>n.StartsWith("Keyboard:")||n.StartsWith("VIA keyboard"))??"Not available for VIA control",false);
    if(!sdk.Devices.Any(d=>d.Type==1))Card("G.Skill DDR5","Not detected by OpenRGB · checking SMBus access",false);
    Card("GPU waterblock","Lighting is connected to a motherboard ARGB header. GPU onboard LEDs are disconnected.",false);Card("Monitor Aura","Direct adapter available for later integration",false);
    SelectionChanged();
   }
-  void SelectionChanged(){foreach(var header in deviceChecks)header.Value.IsChecked=zones.Where(z=>z.Key.DeviceName==header.Key).All(z=>z.Value.IsChecked==true);var sdk=aura as OpenRgbLighting;var chosen=zones.Where(z=>z.Value.IsChecked==true).Select(z=>z.Key).ToArray();Find<RadioButton>("BreatheMode").IsEnabled=sdk!=null&&sdk.Supports(chosen,"Breathing");Find<RadioButton>("CycleMode").IsEnabled=sdk!=null&&sdk.Supports(chosen,"Spectrum Cycle");if((Find<RadioButton>("BreatheMode").IsChecked==true&&!Find<RadioButton>("BreatheMode").IsEnabled)||(Find<RadioButton>("CycleMode").IsChecked==true&&!Find<RadioButton>("CycleMode").IsEnabled))Find<RadioButton>("StaticMode").IsChecked=true;}
+  void SelectionChanged(){foreach(var header in deviceChecks)header.Value.IsChecked=zones.Where(z=>z.Key.DeviceName==header.Key).All(z=>z.Value.IsChecked==true);var sdk=aura as LightingHub;var chosen=zones.Where(z=>z.Value.IsChecked==true).Select(z=>z.Key).ToArray();Find<RadioButton>("BreatheMode").IsEnabled=sdk!=null&&sdk.Supports(chosen,"Breathing");Find<RadioButton>("CycleMode").IsEnabled=sdk!=null&&sdk.Supports(chosen,"Spectrum Cycle");if((Find<RadioButton>("BreatheMode").IsChecked==true&&!Find<RadioButton>("BreatheMode").IsEnabled)||(Find<RadioButton>("CycleMode").IsChecked==true&&!Find<RadioButton>("CycleMode").IsEnabled))Find<RadioButton>("StaticMode").IsChecked=true;}
   async Task Connect(bool restore) {
    if(!await operation.WaitAsync(0))return;
    try {busy=true;Find<Button>("ConnectButton").IsEnabled=false;Disconnect();
     if(Process.GetProcessesByName("SignalRgb").Length>0)throw new IOException("Pause SignalRGB lighting before using OpenRGB.");
-    aura=new OpenRgbLighting();await aura.DiscoverAsync();sessionConnected=true;RenderDevices(restore);
+    aura=new LightingHub();await aura.DiscoverAsync();sessionConnected=true;RenderDevices(restore);
     Find<Button>("ApplyButton").IsEnabled=zones.Count>0;Find<Button>("ConnectButton").Content="Disconnect";
-    State("Your devices, together",zones.Select(z=>z.Key.DeviceName).Distinct().Count()+" lighting devices ready · local OpenRGB backend.");
-    var sdk=(OpenRgbLighting)aura;Find<TextBox>("Diagnostics").Text+="\r\n\r\n"+aura.Firmware+"\r\n"+String.Join("\r\n",sdk.Devices.Select(d=>d.Name+" · "+d.Version+" · "+(d.Allowed?"enabled":"excluded from EmberRGB writes")).ToArray());
+    State("Your devices, together",zones.Select(z=>z.Key.DeviceName).Distinct().Count()+" lighting devices ready · local control.");
+    var sdk=(LightingHub)aura;Find<TextBox>("Diagnostics").Text+="\r\n\r\n"+aura.Firmware+"\r\n"+String.Join("\r\n",sdk.Devices.Select(d=>d.Name+" · "+d.Version+" · "+(d.Allowed?"enabled":"excluded from EmberRGB writes")).ToArray())+"\r\n"+String.Join("\r\n",sdk.Notes);
    }catch(Exception e){Disconnect();State("Backend is unavailable",e.Message);}
    finally{busy=false;Find<Button>("ConnectButton").IsEnabled=true;operation.Release();}
    if(restore && aura!=null){LoadPreset(settings.Last);await Apply(true);}
@@ -112,7 +112,7 @@ namespace EmberRGB {
    try{busy=true;Find<Button>("ApplyButton").IsEnabled=false;if(aura==null)throw new IOException("Connect lighting before applying a colour.");
     var p=ReadPreset();var colour=(Color)ColorConverter.ConvertFromString(p.Colour);double scale=p.Brightness/100.0;
     await aura.ApplyAsync(zones.Where(z=>z.Value.IsChecked==true).Select(z=>z.Key),(byte)Math.Round(colour.R*scale),(byte)Math.Round(colour.G*scale),(byte)Math.Round(colour.B*scale),p.Mode);
-    settings.Last=p;settings.Save();State(restore?"Your lighting is restored":"A little more you.","OpenRGB mode and colour readback matched. No frames are streamed by EmberRGB.");
+    settings.Last=p;settings.Save();State(restore?"Your lighting is restored":"A little more you.","Lighting settings read back correctly. No frames are streamed by EmberRGB.");
    }catch(Exception e){State("Lighting was not applied",e.Message);if(e is IOException || e is ObjectDisposedException)Disconnect();}
    finally{busy=false;Find<Button>("ApplyButton").IsEnabled=aura!=null;operation.Release();}
   }

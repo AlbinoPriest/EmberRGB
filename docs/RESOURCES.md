@@ -26,6 +26,10 @@ Summed working sets were 141.04 MiB. The higher private-byte count is commit and
 
 An earlier normal-rendering visible-window sample with the OpenRGB GUI still open measured 100.37 MiB EmberRGB, 65.87 MiB OpenRGB GUI and 31.25 MiB service working sets. Keeping a second configuration GUI open adds a measurable process cost; it is not required for EmberRGB's SDK use.
 
+## Keyboard increment — 0.2.0
+
+A fresh tray process with both OpenRGB and the exclusive VIA keyboard connection active was measured after a three-second settling period for 30.02 seconds, with no live UI capture. EmberRGB and the OpenRGB service each recorded 0.000 CPU-seconds at the timer's resolution. Working sets were 114.58 MiB and 31.23 MiB respectively (145.81 MiB summed); private bytes were 116.28 MiB and 10.27 MiB. This is another short observation, not a long-duration benchmark or a causal measurement of the adapter's memory overhead. VIA lighting is queried on connection/apply, not periodically.
+
 ## GPU
 
 Three one-second Windows GPU Engine counter samples for EmberRGB returned 0.0% on all reported process engines while idle. That is a narrow observation, not proof of zero GPU use during drawing or interaction. No comparable engine samples were exposed for the OpenRGB service in that query. Screen capture is not part of EmberRGB.
@@ -37,3 +41,4 @@ Visible-window samples taken while the UI inspection/capture tooling was active 
 ## Reproduce
 
 Run `Measure-Resources.ps1 -Seconds 30` without live UI inspection or a profiling/capture overlay. It snapshots process CPU time before and after the window, and working set/private bytes at the end. It does not sample lighting or change any device settings. Test visible, tray, interaction, effect and reconnect workloads separately; use longer repeated runs before making comparative claims. Unattended long-duration measurements and a SignalRGB baseline are still pending.
+

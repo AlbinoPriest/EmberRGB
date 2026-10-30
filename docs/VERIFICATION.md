@@ -22,4 +22,16 @@
 
 ## Not yet verified
 
-Actual sleep/resume, reconnect after USB relocation, unattended restoration at sign-in, clean-machine deployment, hardware retention without OpenRGB running, long-duration stability, monitor visual support, keyboard lighting, physical header names/counts, and Razer configuration. SDK state readback does not prove visible light output.
+Actual sleep/resume, reconnect after USB relocation, unattended restoration at sign-in, clean-machine deployment, hardware retention without OpenRGB running, long-duration stability, monitor visual support, physical header names/counts, and Razer configuration. SDK state readback does not prove visible light output.
+
+## Keyboard increment — 0.2.0
+
+- Read-only queries returned valid RGB Matrix channel 3 values on the installed VIA protocol 11 firmware. The original observed state was effect 31, brightness 222, hue 6 and saturation 128. A sentinel-filled firmware-version query returned a real zero, not an untouched request buffer.
+- Exact PCB revision and firmware build could not be established. Runtime-only VIA control was explicitly approved with that limitation before the first lighting write. No flashing, EEPROM Save, keymap, macro, reset, bootloader or input-interception operation was performed.
+- Solid green was applied using hue 85, saturation 255 and normalized brightness 160. Write acknowledgements and readback matched, with firmware brightness rounding to 159. The user confirmed green keys/side lighting and normal typing.
+- After closing and reopening the raw-HID handle, effect 1, hue 85, saturation 255 and brightness 159 remained. This tests retention after closing the connection, not USB power loss or reboot.
+- Off was acknowledged and read back as effect 0. Reapplying green restored effect 1. Applying the app's current orange colour to the keyboard alone also passed readback and stored its VIA zone identity in the last-applied software preset.
+- The native device list shows the keyboard independently of both DIMMs and the motherboard. Unsupported keyboard effects are disabled for selections containing it.
+- ViaTests covers lighting-only command construction, rejection of unverified effects/speed/save values, strict report/channel framing, write-ack validation and HSV conversion. Existing SDK/direct-Aura checks still pass.
+
+Keyboard per-key zones, additional effects, exact firmware identification and power-cycle persistence remain unverified and are not exposed as supported features.
