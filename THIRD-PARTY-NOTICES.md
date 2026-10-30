@@ -22,7 +22,7 @@ https://github.com/AlbinoPriest/ambientlite
 
 https://github.com/AlbinoPriest/swooshdrop
 
-The interface follows their visual language, including WPF control styling patterns. Their MIT notices are retained in licenses/ambientlite-LICENSE.txt and licenses/swooshdrop-LICENSE.txt. Neither app is bundled or modified.
+The interface follows their visual language, including WPF control styling patterns. Their MIT notices are retained in licenses/ambientlite-LICENSE.txt and licenses/swooshdrop-LICENSE.txt. SwooshDrop is not bundled or modified. EmberRGB 0.5.0 bundles an AmbientLite companion built from its separate feature/local-control branch, commit 97f5b0171fe151ddf84839710b059c226bf9b8a4. AmbientLite/AmbientControlProtocol.cs is copied into the client under its MIT notice. The companion folder contains the AmbientLite MIT LICENSE and retained SwooshDrop-LICENSE.txt. The AmbientLite repository and standalone release remain separate; its main release is not replaced by this preview.
 
 ## PawnIO
 

@@ -2,11 +2,11 @@
 
 A small native Windows lighting app for everyday colours, with the charcoal, warm-white and coral visual language of [AmbientLite](https://github.com/AlbinoPriest/ambientlite) and [SwooshDrop](https://github.com/AlbinoPriest/swooshdrop).
 
-EmberRGB exists to make a handful of RGB controls pleasant to use without a hardware dashboard, accounts, telemetry, analytics or a web runtime. It is a separate project and release. AmbientLite is not modified or bundled.
+EmberRGB exists to make a handful of RGB controls pleasant to use without a hardware dashboard, accounts, telemetry, analytics or a web runtime. It is a separate project and release. The optional AmbientLite integration keeps that app in its own repository while bundling a native companion engine with its MIT notices.
 
 ## Current hardware preview
 
-The current build controls a GMMK Pro ISO through its existing VIA firmware, plus two DDR5 modules and a Z690 Hero through OpenRGB. It includes device and zone selection, a colour wheel, hex entry, curated colours, brightness, named local presets, tray actions and optional start with Windows. This is an incremental Phase 1 preview, not a complete SignalRGB replacement.
+The current build controls a GMMK Pro ISO through its existing VIA firmware, plus two DDR5 modules and a Z690 Hero through OpenRGB. It includes device and zone selection, a colour wheel, hex entry, curated colours, brightness, named local presets, tray actions and optional start with Windows. This remains an incremental hardware preview, not a complete SignalRGB replacement.
 
 | Device | Observed result on the test PC |
 |---|---|
@@ -27,6 +27,10 @@ The first Phase 2 increment adds a separate Mouse page for the wireless Razer Vi
 2. For RGB RAM, install the official signed [PawnIO](https://pawnio.eu/) driver. OpenRGB needs the appropriate elevated hardware access; the test PC uses OpenRGB's existing Windows service.
 3. Keep the SDK listening locally on `127.0.0.1:6742`. Pause competing lighting software. EmberRGB does not start another OpenRGB process or stop services automatically.
 4. Run `EmberRGB.exe`. It connects automatically without changing lighting. Select devices, choose a colour and press **Apply colour**. Use **Refresh devices** after releasing access or reconnecting hardware.
+
+## Sidebar and ambient lighting
+
+The sidebar groups **Device lighting**, **Ambient lighting**, **Mouse** and **Preferences**. Ambient lighting controls the existing AmbientLite screen-sync/static engine from EmberRGB, including colour, brightness, smoothing, refresh rate, display/strip setup and startup/closing choices. No second capture pipeline is created. The full ZIP includes the companion; keep its folder beside EmberRGB.exe. AmbientLite remains independently usable. See [integration architecture, controls and limitations](docs/AMBIENT-INTEGRATION.md).
 
 ## Everyday controls
 

@@ -45,7 +45,19 @@ Summed working sets: 139.62 MiB, with shared pages potentially counted twice. Th
 
 Three one-second Windows GPU Engine counter samples for EmberRGB returned 0.0% on all reported process engines while idle. That is a narrow observation, not proof of zero GPU use during drawing or interaction. No comparable engine samples were exposed for the OpenRGB service in that query. Screen capture is not part of EmberRGB.
 
-## Measurement interference
+## Integrated ambient preview — 0.5.0
+
+Fresh visible EmberRGB and hidden AmbientLite companion, existing OpenRGB service, four-second settling period, then 30.01–30.02 seconds without UI inspection attached. AmbientLite was running GPU screen sync on DISPLAY2 with the original 71-LED layout, target 20 fps, brightness 100% and smoothing 45%; the desktop was mostly static. The engine still reported running screen sync and an advancing screen-frame counter after the sample. This is not a video/game or interaction benchmark.
+
+| Process | CPU-seconds | Average CPU, whole machine | Working set | Private bytes |
+|---|---:|---:|---:|---:|
+| EmberRGB | 0.2969 | 0.0412% | 122.24 MiB | 118.23 MiB |
+| AmbientLite companion | 0.1875 | 0.0260% | 134.41 MiB | 196.89 MiB |
+| Existing OpenRGB service | 0.000 at timer resolution | 0.0000% | 24.58 MiB | 10.27 MiB |
+
+Summed working sets: 281.23 MiB, potentially double-counting shared pages. Combined CPU was approximately 0.0672% of this 24-logical-processor machine in this narrow sample. No savings relative to separate app launches or SignalRGB are established. AmbientLite still initializes WPF internally; only its window/tray are hidden. GPU use was not measured for this integrated sample. Measure active content, effects, reconnect and long-duration workloads separately.
+
+## UI inspection interference
 
 Visible-window samples taken while the UI inspection/capture tooling was active consumed approximately 19–20 CPU-seconds per 30 seconds. This occurred with forced software rendering and normal rendering. A fresh normal-rendering process with the same SDK connection, measured without attaching that tooling, consumed 0.375 CPU-seconds. The high samples are retained here as a tooling/interference limitation, not presented as ordinary idle usage. No single cause beyond the differing inspection conditions has been proven. Software rendering is available only as an explicit diagnostic flag, not the default.
 

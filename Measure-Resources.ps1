@@ -1,7 +1,7 @@
 param([int]$Seconds = 30)
 $ErrorActionPreference = 'Stop'
 if ($Seconds -lt 5 -or $Seconds -gt 60) { throw 'Use a measurement window between 5 and 60 seconds.' }
-$entries = foreach ($process in Get-Process EmberRGB,OpenRGB -ErrorAction SilentlyContinue) {
+$entries = foreach ($process in Get-Process EmberRGB,OpenRGB,AmbientLite -ErrorAction SilentlyContinue) {
  try { [pscustomobject]@{ Id=$process.Id; Name=$process.ProcessName; Cpu=$process.TotalProcessorTime.TotalSeconds } } catch { Write-Warning "Cannot measure process $($process.Id)." }
 }
 $watch = [Diagnostics.Stopwatch]::StartNew()

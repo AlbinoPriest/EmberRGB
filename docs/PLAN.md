@@ -14,4 +14,6 @@
 2. **Validate daily use.** User confirmation of normal movement/clicks, actual polling frequency, charging transitions, all exposed polling rates, sleep/wake, receiver reconnect, full Razer-service-off operation and power-cycle retention. Reconnect invalidates cached state and requires Refresh; no automatic mouse restoration.
 3. **Onboard stage editing.** Verify stage numbering, active-stage semantics, storage effects and restoration before enabling writes. Keep existing stage table read-only until then. Investigate power-saving threshold semantics separately; do not equate a reported low-battery threshold with every Synapse power-saving feature.
 
-Phase 3 AmbientLite integration remains deferred. AmbientLite remains independent and unchanged.
+## Phase 3 — unified controls (0.5.0)
+
+Implemented a persistent sidebar and optional Ambient lighting page, using a versioned same-user local pipe to the independent AmbientLite engine. The complete preview bundles the companion with its MIT notices. Verify the lifecycle, startup and recovery limits in AMBIENT-INTEGRATION.md. Screen-reactive output to other RGB controllers is a later subscription feature and must reuse this engine rather than duplicate capture.

@@ -17,6 +17,7 @@ namespace EmberRGB {
   [DataMember] public List<LightingPreset> Presets=new List<LightingPreset>();
   [DataMember] public LightingPreset Last;
   [DataMember] public bool Restore;
+  [DataMember] public bool AmbientOnLaunch;
   public static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EmberRGB");
   public static readonly string FileName=Path.Combine(Folder,"settings.json");
   public static string Warning;

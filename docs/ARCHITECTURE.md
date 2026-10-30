@@ -36,3 +36,7 @@ References: [SDK](https://openrgb.org/sdk.html), [SMBus setup](https://github.co
 ## Mouse configuration
 
 Phase 2 uses an in-process Windows HID feature-report adapter for the verified wireless Viper V3 Pro, independently of OpenRGB. Native reads/writes succeeded with the existing Windows driver and no input stream or additional service. Handles close after manual refresh/apply. Known Synapse configuration clients block access; shared HID access cannot guarantee exclusion of arbitrary clients. Protocol commands derived from GPL-2.0-or-later OpenRazer retain attribution under the existing project license. See [mouse architecture, supported features and limitations](MOUSE.md).
+
+## Unified controls and companion engine
+
+The 0.5.0 sidebar adds Ambient lighting through a versioned same-user named pipe. AmbientLite remains a separate native process/repository and the sole owner of its strip and capture pipeline. The full package bundles a pinned MIT companion with retained notices. Hidden companion mode still initializes WPF; no memory savings or headless runtime is claimed. See [integration design and limits](AMBIENT-INTEGRATION.md).

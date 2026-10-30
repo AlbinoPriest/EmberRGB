@@ -1,0 +1,37 @@
+# AmbientLite integration — 0.5.0 preview
+
+One EmberRGB interface, with independent native lighting engines. The sidebar contains Device lighting, Ambient lighting, Mouse and Preferences. AmbientLite remains a separate repository, standalone app and release; its capture/strip code is not merged into EmberRGB.
+
+## Why this architecture
+
+Both projects use WPF/.NET Framework. A small named-pipe interface lets EmberRGB control AmbientLite's existing worker without duplicating capture, the USB strip writer or settings storage. It adds no browser runtime, service, driver, account, TCP port or analytics. The companion can be hidden without another tray icon, while AmbientLite can still run independently.
+
+The tradeoff is two native processes and two initialized WPF interfaces. This increment does not extract a headless core or promise a memory reduction. A later shared-core extraction could reduce that cost, but would require refactoring the mature capture, shutdown and device-lifecycle code. Combined measurements are recorded separately; unchanged capture code is not proof of identical performance.
+
+## Everyday flow
+
+Open Ambient lighting to read an already running compatible AmbientLite. If it is absent, Connect AmbientLite launches the bundled companion using its saved startup choices. If the installed 0.3.2 instance is running without the control endpoint, an explicit Connect requests its normal shutdown through its existing local exit event, then launches the companion. It never force-kills the strip owner or runs two capture workers. Unsupported older builds may need to be closed once manually. The installed executable is not overwritten.
+
+Screen sync and static colour, colour wheel/palette/hex, brightness, smoothing and refresh rate are controlled here. Changes preview until Apply. Start applies a valid draft before starting; Pause retains the current physical colour. Turn off stops and blacks out the strip. Display, top/side LED counts, direction and capture method are tucked into the setup expander and require paused lighting. Startup and off-on-exit choices remain AmbientLite preferences. A dim-blue Test strip and Open standalone window are available there too.
+
+Launch AmbientLite with EmberRGB is an opt-in EmberRGB preference. Existing Windows startup entries are not changed automatically. For one Windows startup entry, explicitly turn off AmbientLite's Windows startup option, enable this launch preference, and enable EmberRGB's Start with Windows in Preferences. Actual Windows sign-in testing is still pending.
+
+Closing EmberRGB's window keeps the tray and lighting running. Quitting EmberRGB requests a normal exit only for a companion it launched, after checking its process ID. A separately launched AmbientLite is left running. AmbientLite's own off-on-exit choice is respected. A crash/force termination may leave the companion running; a subsequent front end can attach to it. Unresponsive exit is not force-killed.
+
+## Protocol, compatibility and ownership
+
+The canonical MIT-licensed framing/schema is copied from AmbientLite's AmbientControlProtocol.cs. Same-user, local-only named pipe; protected user DACL and network-SID denial; 16 KiB bounded JSON messages; request/reply version 1; asynchronous idle wait and bounded I/O. No arbitrary process/file/HID commands are exposed. A settings fingerprint rejects overwriting a draft when another front end changed the engine settings. Mutations are never replayed automatically after a timeout; refresh before repeating them. Incompatible versions fail with an update message. The UI can disconnect while an already dispatched command finishes.
+
+AmbientLite owns the Robobloq strip. EmberRGB/OpenRGB continue excluding it from RGB writes. The existing engine parks capture in static mode and reuses it when screen mode resumes. No second screen capture is introduced. This preview controls the monitor strip; screen-reactive output to the keyboard/RAM/motherboard is not implemented. That later feature should reuse colour output from this worker over a separately versioned frame subscription.
+
+## Packaging and source
+
+The complete ZIP includes AmbientLite/AmbientLite.exe, its README/docs, MIT license and retained SwooshDrop notice. `installed.marker` selects the existing `%LOCALAPPDATA%\AmbientLite\settings.txt`; no settings are imported or rewritten behind the running engine. Keep the extracted companion folder beside EmberRGB.exe. Build-Companion.ps1 fetches and builds pinned AmbientLite commit `97f5b0171fe151ddf84839710b059c226bf9b8a4` from its separate `feature/local-control` branch. Fetching is build-time only; the delivered apps work offline. Package.ps1 checks that the client and companion protocol sources match and runs control regression tests. For a local companion checkout, pass `-AmbientLiteDirectory <path>`.
+
+The AmbientLite branch is intentionally separate from its existing main release. Its [local control documentation](https://github.com/AlbinoPriest/ambientlite/blob/feature/local-control/docs/LOCAL-CONTROL.md) describes the API and lifecycle.
+
+## Verification and remaining limits
+
+AmbientLite's framing/bounds/version/disconnected-client checks and its existing shutdown/session/100 capture-mode round-trip tests pass, alongside EmberRGB's SDK/Aura/VIA/mouse tests. The native sidebar and ambient page were visually inspected. Actual-device tests read the original 71-LED layout and running screen mode, applied static Blue hour at 35%, paused/resumed the worker and restored screen mode at 100%, 20 fps, 45% smoothing and the original layout/direction/colour. Initial visual confirmation was inconclusive; the user subsequently confirmed a manual change worked. Software state/readback is distinguished from physical observation.
+
+Full sign-in/sleep/reconnect recovery, long-duration capture stability, cross-DPI/minimum-window coverage and screen-reactive output to additional RGB devices remain future work. No mouse settings or fan/thermal controls changed in this increment.

@@ -19,6 +19,7 @@ namespace EmberRGB {
   readonly List<Button> colourButtons = new List<Button>();
 
   void ConfigureUx() {
+   Find<Button>("QuitApp").Click+=(s,e)=>Quit();
    Find<Button>("OffButton").Click += async (s, e) => await ApplyOff();
    Find<Button>("SelectAll").Click += (s, e) => SelectDevices(true);
    Find<Button>("SelectNone").Click += (s, e) => SelectDevices(false);
@@ -44,6 +45,7 @@ namespace EmberRGB {
    }
   }
   void Page(bool preferences) {
+   HideAmbient();
    Find<ScrollViewer>("MousePage").Visibility=Visibility.Collapsed;
    Find<Border>("MouseApplyBar").Visibility=Visibility.Collapsed;
    Find<Border>("LightingStatus").Visibility=Visibility.Visible;
