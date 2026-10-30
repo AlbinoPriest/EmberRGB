@@ -67,7 +67,7 @@ namespace EmberRGB {
   }
   void DraftChanged() {
    if (!uxReady || uxSync) return;
-   dirty = true; draftOff = false;
+   CancelRestore();dirty = true; draftOff = false;
    if (activePreset != null) { activePreset = null; RefreshPresets(); }
    SelectionChanged();
    State("Previewing changes", "Your lights stay as they are until you apply.");
@@ -145,7 +145,8 @@ namespace EmberRGB {
    Find<TextBlock>("DraftHint").Text = names.Length == 0 ? "Select a device on the left." : dirty ? "Changes are ready to apply." : "Colours change only when you apply them.";
    UpdateTrayQuick();
   }
-  async Task Connect(bool restore) {
+  async Task Connect(bool restore,bool automatic=false) {
+   if(restore){await RestoreSavedLighting();return;}if(!automatic)CancelRestore();
    if (!await operation.WaitAsync(0)) return;
    ICollection<string> selection = aura == null ? settings.Last == null ? null : settings.Last.Zones : zones.Where(z => z.Value.IsChecked == true).Select(z => z.Key.Key).ToList();
    bool wasDirty = dirty;
@@ -159,10 +160,10 @@ namespace EmberRGB {
     Find<TextBox>("Diagnostics").Text = aura.Firmware + "\r\n\r\n" + String.Join("\r\n", hub.Devices.Select(d => d.Name + " · " + d.Version + " · " + (d.Allowed ? "enabled" : "excluded from writes")).ToArray()) + "\r\n" + String.Join("\r\n", hub.Notes) + "\r\n\r\nConfigured header sizes do not confirm attached LED counts. The GPU waterblock uses a motherboard header. Monitor Aura support is still separate.";
    } catch (Exception e) { uxSync = false; Disconnect(); State("Couldn't connect to lighting", e.GetBaseException().Message); }
    finally { busy = false; SelectionChanged(); operation.Release(); }
-   if (restore && aura != null) { LoadPreset(settings.Last); await Apply(true); }
+
   }
   void Disconnect() { if (aura != null) { aura.Dispose(); aura = null; } zones.Clear(); deviceChecks.Clear(); EmptyDevices(); SelectionChanged(); if (tray != null) tray.Text = "EmberRGB · Disconnected"; }
-  void ReleaseLighting() { if (busy) return; sessionConnected = false; reconnect.Stop(); Disconnect(); State("Lighting access released", "You can open VIA now. Refresh devices to reconnect."); }
+  void ReleaseLighting() { if (busy) return;CancelRestore(); sessionConnected = false; reconnect.Stop(); Disconnect(); State("Lighting access released", "You can open VIA now. Refresh devices to reconnect."); }
   LightingPreset ReadPreset() {
    bool needsColour = !draftOff && Find<RadioButton>("CycleMode").IsChecked != true;
    if (!ValidColour() && needsColour) throw new ArgumentException("Enter a hex colour such as #F39485.");
@@ -171,6 +172,7 @@ namespace EmberRGB {
    return new LightingPreset { Name = Find<TextBox>("PresetName").Text.Trim(), Colour = (ValidColour() ? Find<TextBox>("Hex").Text.Trim() : lastValidColour).ToUpperInvariant(), Brightness = (int)Find<Slider>("Brightness").Value, Mode = draftOff ? 0 : Find<RadioButton>("BreatheMode").IsChecked == true ? 2 : Find<RadioButton>("CycleMode").IsChecked == true ? 4 : 1, Zones = selected };
   }
   async Task Apply(bool restore) {
+   CancelRestore();
    if (!await operation.WaitAsync(0)) return;
    try {
     if (aura == null) throw new ArgumentException("Refresh devices to connect your lighting.");
@@ -184,6 +186,7 @@ namespace EmberRGB {
    finally { busy = false; SelectionChanged(); operation.Release(); }
   }
   async Task ApplyOff() {
+   CancelRestore();
    if (!await operation.WaitAsync(0)) return;
    try {
     if (aura == null) throw new ArgumentException("Refresh devices to connect your lighting.");

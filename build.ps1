@@ -26,3 +26,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Startup preference checks could not build' }
 
 & (Join-Path $framework 'csc.exe') /nologo /optimize+ /platform:x64 /target:exe ('/reference:'+(Join-Path $framework 'System.Runtime.Serialization.dll')) ('/out:'+(Join-Path $OutputDirectory 'StartupRegistrationTests.exe')) (Join-Path $PSScriptRoot 'src\StartupRegistration.cs') (Join-Path $PSScriptRoot 'src\Settings.cs') (Join-Path $PSScriptRoot 'tests\StartupRegistrationTests.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Startup shortcut checks could not build' }
+
+& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:LightingRestoreTests ('/out:'+(Join-Path $OutputDirectory 'LightingRestoreTests.exe')) @refs @source (Join-Path $PSScriptRoot 'tests\LightingRestoreTests.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Lighting restoration checks could not build' }
