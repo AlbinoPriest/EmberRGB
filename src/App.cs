@@ -51,22 +51,18 @@ namespace EmberRGB {
    RefreshPresets();
    if(settings.Last!=null) LoadPreset(settings.Last);Preview();
    tray=new Forms.NotifyIcon { Text="EmberRGB · Lighting",Icon=AppIcon.TrayIcon(),Visible=true };
-   var menu=new Forms.ContextMenuStrip();menu.Items.Add("Open EmberRGB",null,(s,e)=>Show());
-   menu.Items.Add("Apply last lighting",null,async(s,e)=>await OnUi(async()=>{if(settings.Last!=null){if(aura==null)await Connect(false);LoadPreset(settings.Last);await Apply(false);}}));
-   menu.Items.Add("Lights off (selected zones)",null,async(s,e)=>await OnUi(async()=>{await ApplyOff();}));
-   menu.Items.Add("Release lighting access",null,(s,e)=>window.Dispatcher.BeginInvoke(new Action(ReleaseLighting)));
-   menu.Items.Add(new Forms.ToolStripSeparator());menu.Items.Add("Quit",null,(s,e)=>window.Dispatcher.BeginInvoke(new Action(()=>Quit())));tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>Show();
+   SetupTrayQuick();
    window.Closing+=(s,e)=>{if(!quitting){e.Cancel=true;window.Hide();}};
    window.SourceInitialized+=(s,e)=>{var handle=new WindowInteropHelper(window).Handle;NativeChrome.Apply(handle);HwndSource.FromHwnd(handle).AddHook(Message);};
    reconnect.Tick+=async(s,e)=>{reconnect.Stop();if(!operation.Wait(0)){reconnect.Start();return;}operation.Release();await Scan();if(sessionConnected && settings.Restore && settings.Last!=null)await Connect(true);};
-   window.Loaded+=async(s,e)=>{await Scan();if(Settings.Warning!=null)State("Settings need attention",Settings.Warning);if(settings.Restore && settings.Last!=null){sessionConnected=true;await Connect(true);}else if(connect)await Connect(false);if(settings.AmbientOnLaunch)await RefreshAmbient(true);if(hidden)window.Hide();};
+   window.Loaded+=async(s,e)=>{await Scan();if(Settings.Warning!=null)State("Settings need attention",Settings.Warning);if(settings.Restore && settings.Last!=null){sessionConnected=true;await Connect(true);}else if(connect)await Connect(false);if(settings.AmbientOnLaunch)await RefreshAmbient(true);if(hidden)window.Hide();if(Environment.GetCommandLineArgs().Contains("--quick-access"))OpenTrayQuick();};
    uxReady=true; SelectionChanged(); window.Show();application.Run();
   }
   async Task OnUi(Func<Task> action) {await window.Dispatcher.InvokeAsync(action).Task.Unwrap();}
-  void Show() {window.Dispatcher.BeginInvoke(new Action(()=>{window.Show();window.WindowState=WindowState.Normal;window.Activate();}));}
-  void State(string title,string detail){Find<TextBlock>("StateTitle").Text=title;Find<TextBlock>("StateDetail").Text=detail;tray.Text="EmberRGB · "+(aura!=null?"Connected":"Lighting released");}
+  void Show() {window.Dispatcher.BeginInvoke(new Action(()=>{HideTrayQuick();window.Show();window.WindowState=WindowState.Normal;window.Activate();}));}
+  void State(string title,string detail){Find<TextBlock>("StateTitle").Text=title;Find<TextBlock>("StateDetail").Text=detail;tray.Text="EmberRGB · "+(aura!=null?"Connected":"Lighting released");UpdateTrayQuick();}
   void SaveSettings(){try{settings.Save();}catch(Exception e){State("Settings could not be saved",e.Message);}}
   IntPtr Message(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled){if(msg==0x219 || (msg==0x218 && (wParam.ToInt32()==4||wParam.ToInt32()==7||wParam.ToInt32()==18)))InvalidateMouse();if(msg==0x218 && wParam.ToInt32()==4){reconnect.Stop();Disconnect();}else if(msg==0x219 || (msg==0x218 && (wParam.ToInt32()==7||wParam.ToInt32()==18))){reconnect.Stop();reconnect.Start();}return IntPtr.Zero;}
-  async void Quit(){if(quitting)return;if(busy){State("Finishing a device command","Wait a moment, then choose Quit again.");return;}quitting=true;reconnect.Stop();Disconnect();await CloseAmbientOwned();tray.Visible=false;tray.Dispose();window.Close();Application.Current.Shutdown();}
+  async void Quit(){if(quitting)return;if(busy){State("Finishing a device command","Wait a moment, then choose Quit again.");return;}quitting=true;HideTrayQuick();reconnect.Stop();Disconnect();await CloseAmbientOwned();tray.Visible=false;tray.Dispose();window.Close();Application.Current.Shutdown();}
  }
 }

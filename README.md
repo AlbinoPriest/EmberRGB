@@ -34,6 +34,10 @@ The sidebar groups **Device lighting**, **Ambient lighting**, **Mouse** and **Pr
 
 ## Everyday controls
 
+Right-click the EmberRGB tray icon for **Quick access**: brightness and Apply/Off for the current device selection, up to six saved preset buttons, ambient brightness/Apply/Pause/Start, and Open/Quit. Preset buttons apply immediately to their saved device selection; brightness sliders edit the same draft as the main window and wait for Apply. Opening the panel makes one bounded read of an existing AmbientLite connection; it does not start another engine or apply lighting. Single left-click also opens the panel; double-click opens the main app. Escape, the close button or clicking elsewhere dismisses the panel. The main window also has a Quick access button.
+
+The popup is created lazily and reused, with no continuous polling. `--quick-access` opens it after initialization (combine with `--tray` to keep the main window hidden). Visual tray-click and cross-DPI verification for this increment remains pending; the real view's construction, bindings and hidden layout are exercised without showing windows by `TrayQuickTests`.
+
 - One card selects each device. **All** and **Clear** change the selection together; the action card names the targets before applying anything.
 - The motherboard's **Choose zones** expander exposes Polymo/ARGB selection. Single-zone devices do not repeat a second checkbox. Detailed controller names and firmware information live in Preferences.
 - The bottom **Apply colour** / **Turn off** controls stay visible while device/zone lists scroll. Colour and brightness edits are previews; they do not write to hardware until Apply.

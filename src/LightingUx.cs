@@ -143,6 +143,7 @@ namespace EmberRGB {
    Find<StackPanel>("Devices").IsEnabled = !busy; Find<Button>("ConnectButton").IsEnabled = !busy;
    Find<Button>("ApplyButton").Content = busy ? "Applying…" : draftOff ? "Turn off" : cycling || Find<RadioButton>("BreatheMode").IsChecked == true ? "Apply effect" : "Apply colour";
    Find<TextBlock>("DraftHint").Text = names.Length == 0 ? "Select a device on the left." : dirty ? "Changes are ready to apply." : "Colours change only when you apply them.";
+   UpdateTrayQuick();
   }
   async Task Connect(bool restore) {
    if (!await operation.WaitAsync(0)) return;

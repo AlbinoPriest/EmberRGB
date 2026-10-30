@@ -50,6 +50,7 @@ namespace EmberRGB {
    Find<Button>("AmbientToggle").Content=ambient!=null&&ambient.Running?"Pause":changed?"Apply & start":"Start lighting";Find<TextBlock>("AmbientSummary").Text=ambient==null?"AmbientLite is not connected":ambient.Running?"Monitor strip is running":"Monitor strip is paused";Find<TextBlock>("AmbientHint").Text=ambient==null?"Connect to read your saved settings.":hint;
    bool solid=Find<RadioButton>("AmbientStatic").IsChecked==true;Find<Grid>("AmbientColourControls").Visibility=solid?Visibility.Visible:Visibility.Collapsed;Find<StackPanel>("AmbientScreenControls").Visibility=solid?Visibility.Collapsed:Visibility.Visible;
    foreach(string name in new[]{"AmbientBrightness","AmbientSmoothing","AmbientRate"})Find<TextBlock>(name+"Label").Text=((int)Find<Slider>(name).Value)+(name=="AmbientRate"?" fps":"%");
+   UpdateTrayQuick();
    Color colour;try{colour=(Color)ColorConverter.ConvertFromString(Find<TextBox>("AmbientHex").Text);ambientWheel.SetColour(colour);}catch{}
   }
   void RenderAmbient(Reply reply,bool fill=true){if(!reply.Ok)throw new IOException(reply.Error??"AmbientLite could not complete that command.");ambient=reply;ambientSync=true;Find<TextBlock>("AmbientTitle").Text=reply.Title;Find<TextBlock>("AmbientDetail").Text=reply.Detail;Find<Button>("AmbientConnect").Content="Refresh";

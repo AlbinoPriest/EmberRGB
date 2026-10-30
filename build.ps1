@@ -14,3 +14,6 @@ foreach ($test in @('Discover','ProbeAura','ProtocolTests','ProbeVia','ProbeMoni
  & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe ('/out:'+(Join-Path $OutputDirectory ($test+'.exe'))) @files
  if ($LASTEXITCODE -ne 0) { throw "Build failed: $test" }
 }
+
+& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:TrayQuickTests ('/out:'+(Join-Path $OutputDirectory 'TrayQuickTests.exe')) ('/resource:'+(Join-Path $PSScriptRoot 'src\MainWindow.xaml')+',Ember.UI') @refs @source (Join-Path $PSScriptRoot 'tests\TrayQuickTests.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Tray construction check build failed' }
