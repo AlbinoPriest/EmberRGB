@@ -44,11 +44,13 @@ namespace EmberRGB {
    }
   }
   void Page(bool preferences) {
+   Find<ScrollViewer>("MousePage").Visibility=Visibility.Collapsed;
+   Find<Border>("MouseApplyBar").Visibility=Visibility.Collapsed;
+   Find<Border>("LightingStatus").Visibility=Visibility.Visible;
    Find<Grid>("LightingPage").Visibility = preferences ? Visibility.Collapsed : Visibility.Visible;
    Find<ScrollViewer>("SettingsPage").Visibility = preferences ? Visibility.Visible : Visibility.Collapsed;
    Find<Border>("ApplyBar").Visibility = preferences ? Visibility.Collapsed : Visibility.Visible;
-   Find<Button>("SettingsNav").Visibility = preferences ? Visibility.Collapsed : Visibility.Visible;
-   Find<Button>("LightingNav").Visibility = preferences ? Visibility.Visible : Visibility.Collapsed;
+   Navigation(preferences?"SettingsNav":"LightingNav");
    Find<TextBlock>("PageTitle").Text = preferences ? "Set things up your way." : "Your lighting, made simple.";
   }
   bool ValidColour() { return Regex.IsMatch(Find<TextBox>("Hex").Text.Trim(), "^#[0-9A-Fa-f]{6}$"); }

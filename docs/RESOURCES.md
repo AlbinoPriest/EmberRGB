@@ -30,7 +30,18 @@ An earlier normal-rendering visible-window sample with the OpenRGB GUI still ope
 
 A fresh tray process with both OpenRGB and the exclusive VIA keyboard connection active was measured after a three-second settling period for 30.02 seconds, with no live UI capture. EmberRGB and the OpenRGB service each recorded 0.000 CPU-seconds at the timer's resolution. Working sets were 114.58 MiB and 31.23 MiB respectively (145.81 MiB summed); private bytes were 116.28 MiB and 10.27 MiB. This is another short observation, not a long-duration benchmark or a causal measurement of the adapter's memory overhead. VIA lighting is queried on connection/apply, not periodically.
 
-## GPU
+## First mouse preview — 0.4.0 tray baseline
+
+Fresh normal-rendering process launched with `--tray`, SDK/VIA lighting connected, three seconds to settle, no UI capture attached, then a 30.01-second sample. Mouse UI is allocated but the Mouse page has not been opened in this sample; this is a tray baseline, not an interaction or mouse-configuration workload.
+
+| Process | CPU-seconds | Working set | Private bytes |
+|---|---:|---:|---:|
+| EmberRGB | 0.000 at timer resolution | 114.02 MiB | 113.87 MiB |
+| Existing OpenRGB service | 0.000 at timer resolution | 25.60 MiB | 10.27 MiB |
+
+Summed working sets: 139.62 MiB, with shared pages potentially counted twice. This short sample does not establish savings relative to previous builds or SignalRGB. Mouse feature reports are exchanged only during manual page refresh/apply; there is no mouse polling timer. Mouse interaction, GPU cost and long-duration battery/resource effects have not been benchmarked.
+
+## GPU observations from the RGB preview
 
 Three one-second Windows GPU Engine counter samples for EmberRGB returned 0.0% on all reported process engines while idle. That is a narrow observation, not proof of zero GPU use during drawing or interaction. No comparable engine samples were exposed for the OpenRGB service in that query. Screen capture is not part of EmberRGB.
 

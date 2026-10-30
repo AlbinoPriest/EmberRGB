@@ -8,4 +8,10 @@
 6. **Integrate monitor Aura.** The PG34WCDN three-LED direct adapter needs a completed physical colour/persistence check and clear ownership rules alongside OpenRGB. Avoid broad model claims based only on similar USB packets.
 7. **Release readiness.** Measure the complete backend plus interface in visible, tray, effect and reconnect states. Verify a clean Windows installation/build. Decide installer/service packaging and signing using measured costs and licensing requirements.
 
-Phase 2 mouse configuration and Phase 3 AmbientLite integration are deferred. AmbientLite remains independent and unchanged.
+## Phase 2 — first mouse increment (0.4.0)
+
+1. **Wireless access and basic configuration — implemented.** Verified 1532:00C1 interface 0, 91-byte feature reports through built-in Windows HID access. Native Mouse page reads battery, charging, firmware, current DPI, stage table, extended polling, sleep and low-battery threshold. DPI, polling and sleep writes have readback and connection-retention tests; defaults were restored after tests.
+2. **Validate daily use.** User confirmation of normal movement/clicks, actual polling frequency, charging transitions, all exposed polling rates, sleep/wake, receiver reconnect, full Razer-service-off operation and power-cycle retention. Reconnect invalidates cached state and requires Refresh; no automatic mouse restoration.
+3. **Onboard stage editing.** Verify stage numbering, active-stage semantics, storage effects and restoration before enabling writes. Keep existing stage table read-only until then. Investigate power-saving threshold semantics separately; do not equate a reported low-battery threshold with every Synapse power-saving feature.
+
+Phase 3 AmbientLite integration remains deferred. AmbientLite remains independent and unchanged.

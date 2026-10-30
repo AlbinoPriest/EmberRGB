@@ -19,7 +19,7 @@ The current build controls a GMMK Pro ISO through its existing VIA firmware, plu
 | Robobloq monitor strip | Detected by OpenRGB. Excluded from EmberRGB writes because AmbientLite owns this lighting use case. |
 | Stream Deck MK.2 | Detected by OpenRGB and excluded from EmberRGB writes. |
 
-The Razer mouse is Phase 2 and is not configured by this build.
+The first Phase 2 increment adds a separate Mouse page for the wireless Razer Viper V3 Pro (1532:00C1): battery/charging status, current X/Y DPI, polling rate and sleep timer. It reads the onboard DPI stages and low-battery threshold; those two settings are read-only for now. See [mouse support and verification](docs/MOUSE.md).
 
 ## Run
 
@@ -36,7 +36,15 @@ The Razer mouse is Phase 2 and is not configured by this build.
 - Named colour choices and saved presets stay on the main screen. Loading a preset restores its preview and device selection, then waits for Apply. Saving opens a small name dialog; an existing name shows **Update preset** and an overwrite notice.
 - Unsupported effects are hidden for the current selection. Colour cycle explains its own palette and disables controls it does not use.
 - Invalid hex input shows an inline hint and disables Apply, while keeping the hardware connection available.
-- **Preferences → Release lighting access** releases the keyboard for VIA. **Back to lighting** returns to the main controls. Ctrl+Enter applies; Ctrl+S opens Save preset.
+- **Preferences → Release lighting access** releases the keyboard for VIA. The **Lighting** and **Mouse** tabs switch between controls. Ctrl+Enter applies lighting; Ctrl+S opens Save preset.
+
+## Mouse controls
+
+Open **Mouse** to read the wireless Viper V3 Pro. Close Synapse's configuration app first. Edit DPI (linked axes by default), select a polling rate or change sleep time, then press **Apply settings**. Unchanged settings are not rewritten. **Refresh mouse** discards the draft and reads current settings and battery status. Battery is a device-reported estimate, refreshed manually.
+
+The mouse adapter uses Windows' existing HID feature-report interface. It needs neither OpenRGB/PawnIO nor a new service, driver, input hook or Synapse SDK. Mouse settings remain available if RGB discovery fails. Handles close after each read/apply operation. Nothing continuously polls or rewrites the mouse in the background, and lighting restoration does not apply mouse settings.
+
+DPI, polling rate and sleep writes passed acknowledgements/readback on the actual receiver and remained readable by a separate process after the original control handles closed. Current DPI also remained after EmberRGB exited. These checks do not establish power-cycle persistence, actual report frequency under load, charging transitions, or long-duration stability. Razer Central/Game Manager services remained running during these tests; the Synapse configuration app was absent. A full Razer-service-off test is still pending.
 
 The SDK connection uses only loopback. The OpenRGB GUI can be closed while its service remains active. Do not edit lighting from multiple SDK clients at once. Disconnecting EmberRGB releases its SDK connection and its keyboard raw-HID handle; OpenRGB continues to own its hardware controllers.
 
@@ -62,12 +70,16 @@ Windows x64 and .NET Framework 4.8 are the intended runtime. The build uses the 
 .\build.ps1
 .\bin\SdkTests.exe
 .\bin\ProtocolTests.exe
+.\bin\ViaTests.exe
+.\bin\MouseTests.exe
 .\bin\SdkProbe.exe
 ```
 
 The SDK probe defaults to read-only discovery. `--green`, `--coral` and `--headers` explicitly change the enabled controllers. Do not run them while other clients are changing lighting. `ProbeVia` only queries protocol/version values. `ViaProbe` also reads lighting values; `--green` and `--off` explicitly change keyboard runtime lighting and require EmberRGB/VIA to release its raw-HID interface. `ViaTests` checks packet allowlists, response validation and HSV conversion without hardware writes. Direct Aura prototypes are research tools and must not run against devices owned by OpenRGB.
 
 See [architecture](docs/ARCHITECTURE.md), [implementation plan](docs/PLAN.md), [verification](docs/VERIFICATION.md) and [resource measurements](docs/RESOURCES.md).
+
+`MouseProbe` reads mouse settings without changing them. `MouseHardwareTest --test-and-restore` is an explicit hardware test: it briefly changes DPI, polling and sleep, verifies via an independent process, and attempts to restore each original value in a finally block. It records the original settings in `%TEMP%\EmberRGB-mouse-test-original.txt`. Do not run it alongside another configuration client; an unplug or process termination can prevent restoration.
 
 ## Licensing
 

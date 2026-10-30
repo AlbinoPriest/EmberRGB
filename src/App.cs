@@ -34,7 +34,7 @@ namespace EmberRGB {
   void Run(bool hidden,bool connect) {
    settings=Settings.Load();var application=new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
    using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI")) window=(Window)XamlReader.Load(xaml);
-   application.MainWindow=window; window.Icon=AppIcon.WindowIcon(); ConfigureUx();
+   application.MainWindow=window; window.Icon=AppIcon.WindowIcon(); ConfigureUx(); ConfigureMouse();
    wheel=new ColourWheel();Find<ContentControl>("WheelHost").Content=wheel;
    wheel.ColourChanged+=c=>Find<TextBox>("Hex").Text="#"+c.R.ToString("X2")+c.G.ToString("X2")+c.B.ToString("X2");
    Find<TextBox>("Hex").TextChanged+=(s,e)=>Preview();
@@ -66,7 +66,7 @@ namespace EmberRGB {
   void Show() {window.Dispatcher.BeginInvoke(new Action(()=>{window.Show();window.WindowState=WindowState.Normal;window.Activate();}));}
   void State(string title,string detail){Find<TextBlock>("StateTitle").Text=title;Find<TextBlock>("StateDetail").Text=detail;tray.Text="EmberRGB · "+(aura!=null?"Connected":"Lighting released");}
   void SaveSettings(){try{settings.Save();}catch(Exception e){State("Settings could not be saved",e.Message);}}
-  IntPtr Message(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled){if(msg==0x218 && wParam.ToInt32()==4){reconnect.Stop();Disconnect();}else if(msg==0x219 || (msg==0x218 && (wParam.ToInt32()==7||wParam.ToInt32()==18))){reconnect.Stop();reconnect.Start();}return IntPtr.Zero;}
-  void Quit(){if(busy){State("Finishing a lighting command","Wait a moment, then choose Quit again.");return;}quitting=true;reconnect.Stop();Disconnect();tray.Visible=false;tray.Dispose();window.Close();Application.Current.Shutdown();}
+  IntPtr Message(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled){if(msg==0x219 || (msg==0x218 && (wParam.ToInt32()==4||wParam.ToInt32()==7||wParam.ToInt32()==18)))InvalidateMouse();if(msg==0x218 && wParam.ToInt32()==4){reconnect.Stop();Disconnect();}else if(msg==0x219 || (msg==0x218 && (wParam.ToInt32()==7||wParam.ToInt32()==18))){reconnect.Stop();reconnect.Start();}return IntPtr.Zero;}
+  void Quit(){if(busy){State("Finishing a device command","Wait a moment, then choose Quit again.");return;}quitting=true;reconnect.Stop();Disconnect();tray.Visible=false;tray.Dispose();window.Close();Application.Current.Shutdown();}
  }
 }

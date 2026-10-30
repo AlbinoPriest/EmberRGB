@@ -32,3 +32,7 @@ PawnIO is a persistent kernel driver used by OpenRGB for motherboard SMBus RAM a
 Do not add a second service merely to wrap OpenRGB. Do not let a direct adapter and OpenRGB own the same controller. The VIA handle is released by Disconnect or Quit; close VIA's configurator before connecting it. The monitor adapter can be integrated later only with explicit ownership coordination. AmbientLite's Robobloq strip remains excluded from EmberRGB writes. Optional AmbientLite integration belongs to Phase 3 and must reuse its colour output rather than create another capture pipeline.
 
 References: [SDK](https://openrgb.org/sdk.html), [SMBus setup](https://github.com/CalcProgrammer1/OpenRGB/blob/master/Documentation/SMBusAccess.md), [PawnIO](https://pawnio.eu/).
+
+## Mouse configuration
+
+Phase 2 uses an in-process Windows HID feature-report adapter for the verified wireless Viper V3 Pro, independently of OpenRGB. Native reads/writes succeeded with the existing Windows driver and no input stream or additional service. Handles close after manual refresh/apply. Known Synapse configuration clients block access; shared HID access cannot guarantee exclusion of arbitrary clients. Protocol commands derived from GPL-2.0-or-later OpenRazer retain attribution under the existing project license. See [mouse architecture, supported features and limitations](MOUSE.md).

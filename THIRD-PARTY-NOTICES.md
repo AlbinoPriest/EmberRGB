@@ -1,5 +1,11 @@
 # Third-party notices
 
+## OpenRazer mouse protocol
+
+Source: https://github.com/openrazer/openrazer — inspected commit `477f4d6d3ab7e9deb6310d5bd3742560c5cbe80d` (2026-10-30).
+
+The Windows mouse adapter follows the report layout, checksum and model-specific commands in `driver/razercommon.h`, `razercommon.c`, `razerchromacommon.c` and `razermouse_driver.c`. Copyright (c) 2015 Tim Theede, Terri Cain and OpenRazer contributors; GPL-2.0-or-later. Source attribution is retained in RazerMouse.cs and the GPL text is included in LICENSE. No OpenRazer Linux driver, daemon or Python dependency is bundled. Windows transport uses built-in HID APIs.
+
 ## OpenRGB
 
 Project: https://openrgb.org/ — source: https://github.com/CalcProgrammer1/OpenRGB
