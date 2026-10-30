@@ -110,3 +110,5 @@ GPL-2.0-or-later. OpenRGB packet structures and the direct Aura research adapter
 App traffic can start automatically after one-time setup in Preferences → Sensor settings. Its protected helper runs on demand through Task Scheduler, without a service or repeated UAC prompts. See [setup, privacy and removal](docs/APP-NETWORK.md).
 
 Lighting and ambient controls now apply live; mouse polling saves on selection, and DPI/sleep fields save on Enter or leaving the field. The sidebar hamburger remembers expanded/collapsed navigation. See [live controls and independent device colours](docs/LIVE-CONTROLS.md).
+
+0.11.1 corrects live-edit validation/status feedback and shows the installed version in Preferences.

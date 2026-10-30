@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -23,6 +23,7 @@ namespace EmberRGB {
   readonly Dictionary<string,Entry> edits=new Dictionary<string,Entry>();long order;
   public bool HasChanges {get{return edits.Count>0;}}
   public void Clear(){edits.Clear();}
+  public void Remove(IEnumerable<string> targets){foreach(string key in targets)edits.Remove(key);}
   public void Enqueue(LightingPreset preset){var entry=new Entry{Order=++order,Preset=LightingStateMemory.Copy(preset,preset.Zones)};foreach(string key in entry.Preset.Zones)edits[key]=entry;}
   public List<LightingPreset> Take(){var result=edits.GroupBy(p=>p.Value).OrderBy(g=>g.Key.Order).Select(g=>LightingStateMemory.Copy(g.Key.Preset,g.Select(p=>p.Key))).ToList();edits.Clear();return result;}
  }
@@ -46,7 +47,7 @@ namespace EmberRGB {
   void CancelLiveLighting(){liveLightingTimer.Stop();liveLightingEdits.Clear();}
   void QueueLiveLighting(){
    if(!uxReady||uxSync||quitting||liveLightingClosing||aura==null||Find<ScrollViewer>("LightingScroll").Visibility!=Visibility.Visible)return;
-   try{liveLightingEdits.Enqueue(ReadPreset());liveLightingTimer.Start();}catch(ArgumentException){}
+   try{liveLightingEdits.Enqueue(ReadPreset());liveLightingTimer.Start();}catch(ArgumentException){liveLightingEdits.Remove(zones.Where(z=>z.Value.IsChecked==true).Select(z=>z.Key.Key));if(!liveLightingEdits.HasChanges)liveLightingTimer.Stop();}
   }
   async Task FlushLiveLighting(){
    liveLightingTimer.Stop();if(quitting||aura==null){liveLightingEdits.Clear();return;}

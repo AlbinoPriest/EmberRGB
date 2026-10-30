@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -20,6 +20,7 @@ namespace EmberRGB {
 
   void ConfigureUx() {
    ConfigureLiveLighting();
+   Find<TextBlock>("AppVersion").Text="EmberRGB "+System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
    Find<Button>("QuitApp").Click+=(s,e)=>Quit();
    Find<Button>("OffButton").Click += async (s, e) => await ApplyOff();
    Find<Button>("SelectAll").Click += (s, e) => SelectDevices(true);
@@ -70,8 +71,11 @@ namespace EmberRGB {
    if (!uxReady || uxSync) return;
    CancelRestore();dirty = true; draftOff = false;
    if (activePreset != null) { activePreset = null; RefreshPresets(); }
-   SelectionChanged();
-   State("Updating lighting", "Changes apply live to the selected devices.");QueueLiveLighting();
+   QueueLiveLighting();SelectionChanged();
+   if(aura==null)State("Lighting disconnected","Refresh devices to connect your lighting.");
+   else if(!zones.Any(z=>z.Value.IsChecked==true))State("Choose devices","Select the devices you want to change.");
+   else if(!ValidColour()&&Find<RadioButton>("CycleMode").IsChecked!=true)State("Finish your colour","Enter a full hex colour, such as #F39485.");
+   else if(liveLightingWriting||liveLightingEdits.HasChanges)State("Updating lighting","Changes apply live to the selected devices.");
   }
   static string FriendlyName(string name) {
    if (name == "GMMK Pro ISO") return "Keyboard";
@@ -143,7 +147,7 @@ namespace EmberRGB {
    Find<Button>("SavePreset").IsEnabled = ready && (ValidColour() || !needsColour); Find<Button>("SelectAll").IsEnabled = total > 0 && (!busy||liveLightingWriting); Find<Button>("SelectNone").IsEnabled = names.Length > 0 && (!busy||liveLightingWriting);
    Find<StackPanel>("Devices").IsEnabled = !busy||liveLightingWriting; Find<Button>("ConnectButton").IsEnabled = !busy;
    Find<Button>("ApplyButton").Content = busy ? "Applying…" : draftOff ? "Turn off" : cycling || Find<RadioButton>("BreatheMode").IsChecked == true ? "Apply effect" : "Apply colour";
-   Find<TextBlock>("DraftHint").Text = names.Length == 0 ? "Select a device on the left." : dirty ? "Updating selected devices…" : "Changes apply live to the selected devices.";
+   Find<TextBlock>("DraftHint").Text = names.Length == 0 ? "Select a device on the left." : aura==null ? "Refresh devices to connect lighting." : !ValidColour()&&needsColour ? "Enter a full hex colour, such as #F39485." : liveLightingWriting||liveLightingEdits.HasChanges ? "Updating selected devices…" : "Changes apply live to the selected devices.";
    UpdateTrayQuick();
   }
   async Task Connect(bool restore,bool automatic=false) {
@@ -237,7 +241,7 @@ namespace EmberRGB {
     content.Children.Add(new TextBlock { Text = preset.Name, FontSize = 11 });
     var button = new Button { Content = content, Padding = new Thickness(11, 7, 11, 7), Margin = new Thickness(0, 0, 8, 5), BorderBrush = activePreset == preset.Name ? new SolidColorBrush(Color.FromRgb(243, 148, 133)) : new SolidColorBrush(Color.FromRgb(70, 75, 83)) };
     System.Windows.Automation.AutomationProperties.SetName(button, "Load preset " + preset.Name);
-    button.Click += (s, e) => { LoadPreset(preset);CancelRestore();QueueLiveLighting();State(preset.Name + " selected", "Updating its saved devices."); }; panel.Children.Add(button);
+    button.Click += (s, e) => { LoadPreset(preset);CancelRestore();QueueLiveLighting();SelectionChanged();State(preset.Name + " selected",liveLightingEdits.HasChanges||liveLightingWriting?"Updating its saved devices.":aura==null?"Refresh devices to connect your lighting.":"No saved targets are connected. Refresh devices when they are available."); }; panel.Children.Add(button);
    }
   }
  }

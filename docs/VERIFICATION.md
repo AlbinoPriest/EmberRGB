@@ -203,3 +203,10 @@ On the installed build, dragging the wheel changed Memory 1 from its original RG
 AmbientLite readback confirmed live brightness 50%, a live switch to Static and restoration to Screen sync at 100%, with the strip running throughout. No Apply command was clicked. The awake Viper V3 Pro confirmed automatic 1000 → 2000 → 1000 Hz polling through separate readback; its 800/800 DPI and three-minute sleep timer were retained. Numeric field commits are covered by isolated tests; no physical DPI/sleep changes or full Windows reboot were performed for this update.
 
 The independent review checked queue isolation and Quit draining. Quit disables new main-window edits, hides quick controls, cancels delayed restoration, drains committed queues and persists successful RGB state before releasing access. No new UAC prompt, service, driver, capture pipeline or cooling control was added.
+
+
+## UX audit — 0.11.1
+
+Reviewed the running dashboard, CPU details, System specs and device lighting at the user's current window size. Corrected misleading “Updating” feedback when no valid command can be queued. Invalid hex input now removes older unsent edits for the currently selected zones while preserving captured edits for other zones; an in-flight hardware command cannot be recalled. Regression checks verify pending-edit cancellation, target isolation and validation messages, without hardware writes. Preferences displays the assembly version to identify the installed build. Current compact/wide fixtures and the full package checks remain required.
+
+Remaining UX priorities: saved-colour previews and a mixed-selection indication; clearer sensor/helper connection status and recovery actions; preset rename/delete management; and graph time/scale labels. These are recommendations, not shipped features in this audit.
