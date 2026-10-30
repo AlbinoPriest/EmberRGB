@@ -19,9 +19,16 @@ namespace EmberRGB {
   [DataMember] public bool Restore;
   [DataMember] public bool AmbientOnLaunch=true;
   [DataMember] public bool AmbientLaunchConfigured=true;
+  [DataMember] public bool ShowDashboardOnStartup=true;
+  [DataMember] public int MonitorSeconds=1;
+  [DataMember] public string CpuFanSensor,GpuFanSensor,WindowScreen;
+  [DataMember] public double WindowLeft=0.5,WindowTop=0.5,WindowWidth=1240,WindowHeight=800;
+  [DataMember] public bool WindowMaximized;
+  [OnDeserializing] void MonitoringDefaults(StreamingContext context){ShowDashboardOnStartup=true;MonitorSeconds=1;WindowLeft=0.5;WindowTop=0.5;WindowWidth=1240;WindowHeight=800;}
   [OnDeserialized] void UpgradeAmbientLaunch(StreamingContext context){
    // Older previews did not record an explicit choice. The unified app now
    // connects its companion by default; a saved choice in this version wins.
+   if(MonitorSeconds!=1&&MonitorSeconds!=2&&MonitorSeconds!=5)MonitorSeconds=1;
    if(!AmbientLaunchConfigured){AmbientOnLaunch=true;AmbientLaunchConfigured=true;}
   }
   public static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EmberRGB");

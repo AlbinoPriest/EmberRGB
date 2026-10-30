@@ -45,7 +45,7 @@ namespace EmberRGB {
    }
   }
   void Page(bool preferences) {
-   HideAmbient();
+   HideMonitoring();HideAmbient();
    Find<ScrollViewer>("MousePage").Visibility=Visibility.Collapsed;
    Find<Border>("MouseApplyBar").Visibility=Visibility.Collapsed;
    Find<Border>("LightingStatus").Visibility=Visibility.Visible;

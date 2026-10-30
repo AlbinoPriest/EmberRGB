@@ -65,3 +65,13 @@ Visible-window samples taken while the UI inspection/capture tooling was active 
 
 Run `Measure-Resources.ps1 -Seconds 30` without live UI inspection or a profiling/capture overlay. It snapshots process CPU time before and after the window, and working set/private bytes at the end. It does not sample lighting or change any device settings. Test visible, tray, interaction, effect and reconnect workloads separately; use longer repeated runs before making comparative claims. Unattended long-duration measurements and a SignalRGB baseline are still pending.
 
+
+## Monitoring landing page — 0.6.0 first measurement
+
+CAM baseline on 2026-10-30: eight CAM-owned processes including CAMService, its five Electron processes and two cam_helper processes. A 30.162-second Windows raw-performance-counter sample measured **0.7081% whole-machine CPU**, **750.16 MiB summed working set**, **336.84 MiB private working set** and **711.17 MiB private commit**. Window state and user workload were unchanged but uncontrolled; no UI capture tool was attached. An earlier conversational estimate of 810 MiB was an arithmetic error; 750.16 MiB is the sum of the recorded rows. Raw results are retained separately as outputs/cam-baseline-2026-10-30.json.
+
+The already-running HWiNFO64 process measured 0.2417% CPU, 42.32 MiB working set and 37.84 MiB private working set in that window. EmberRGB measured 0.0000% CPU and 120.06 MiB working set before adding monitoring. HWiNFO also serves Stream Deck and is retained; its cost must not disappear from a full-system comparison.
+
+A separate first dashboard workload initialized the production main XAML, sidebar/control pages and Monitoring UI, then sampled real Windows/HWiNFO data and rendered the full 1240 x 760 surface to an offscreen bitmap once per second. After warmup, 30 frames over 30.81 seconds consumed 0.4688 CPU-seconds (**0.0634% of the 24-logical-processor machine**), averaging **80.14 MiB working set** and **74.90 MiB private commit**. This diagnostic has no tray icon, lighting connection or ambient companion; offscreen bitmap rendering also differs from visible GPU-composited rendering. It is evidence that the dashboard approach is inexpensive, not a matched comparison or a full-app resource claim. Initial live reads returned plausible CPU-package temperature, RTX 4080 temperature/load/clock and CPU-header RPM. Physical fan mapping was not changed.
+
+A complete, visible production-app comparison with CAM at equivalent refresh settings remains pending. GPU utilization was not measured. No CAM services or startup entries were modified during these checks.

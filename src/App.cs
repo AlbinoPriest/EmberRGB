@@ -27,15 +27,15 @@ namespace EmberRGB {
   T Find<T>(string name) where T:class {return window.FindName(name) as T;}
   [STAThread] public static void Main(string[] args) {
    if(args.Contains("--software-rendering"))RenderOptions.ProcessRenderMode=RenderMode.SoftwareOnly; bool created; using(var single=new Mutex(true,"Local\\EmberRGB",out created)) {
-    if(!created) {if(args.Contains("--tray"))return;if(AppActivation.RequestShow())return;MessageBox.Show("EmberRGB is already running. Open it from the tray.","EmberRGB");return;}
-    StartupLog.Write("Starting "+Assembly.GetExecutingAssembly().Location+"; tray="+args.Contains("--tray")); try {new App().Run(args.Contains("--tray"),!args.Contains("--disconnected"));}catch(Exception e) {StartupLog.Write("Startup failed: "+e);if(!args.Contains("--tray"))MessageBox.Show(e.Message,"EmberRGB could not start");}
+    if(!created) {if(args.Contains("--tray")||args.Contains("--startup"))return;if(AppActivation.RequestShow())return;MessageBox.Show("EmberRGB is already running. Open it from the tray.","EmberRGB");return;}
+    StartupLog.Write("Starting "+Assembly.GetExecutingAssembly().Location+"; tray="+args.Contains("--tray")); try {new App().Run(args.Contains("--tray"),!args.Contains("--disconnected"),args.Contains("--startup"));}catch(Exception e) {StartupLog.Write("Startup failed: "+e);if(!args.Contains("--tray")&&!args.Contains("--startup"))MessageBox.Show(e.Message,"EmberRGB could not start");}
    }
   }
-  void Run(bool hidden,bool connect) {
-   settings=Settings.Load();var application=new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+  void Run(bool hidden,bool connect,bool startup=false) {
+   settings=Settings.Load();hidden=hidden||(startup&&!settings.ShowDashboardOnStartup);var application=new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
    using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI")) window=(Window)XamlReader.Load(xaml);
    activation=new AppActivation(Show);window.Closed+=(s,e)=>activation.Dispose();
-   application.MainWindow=window; window.Icon=AppIcon.WindowIcon(); ConfigureUx(); ConfigureMouse(); ConfigureAmbient();
+   application.MainWindow=window; window.Icon=AppIcon.WindowIcon(); ConfigureUx(); ConfigureMouse(); ConfigureAmbient();ConfigureMonitoring();
    wheel=new ColourWheel();Find<ContentControl>("WheelHost").Content=wheel;
    wheel.ColourChanged+=c=>Find<TextBox>("Hex").Text="#"+c.R.ToString("X2")+c.G.ToString("X2")+c.B.ToString("X2");
    Find<TextBox>("Hex").TextChanged+=(s,e)=>Preview();
@@ -57,13 +57,13 @@ namespace EmberRGB {
    window.SourceInitialized+=(s,e)=>{var handle=new WindowInteropHelper(window).Handle;NativeChrome.Apply(handle);HwndSource.FromHwnd(handle).AddHook(Message);};
    reconnect.Tick+=async(s,e)=>{reconnect.Stop();if(!operation.Wait(0)){reconnect.Start();return;}operation.Release();await Scan();if(sessionConnected && settings.Restore && settings.Last!=null)await Connect(true);};
    window.Loaded+=async(s,e)=>{await Scan();if(Settings.Warning!=null)State("Settings need attention",Settings.Warning);if(settings.Restore && settings.Last!=null){sessionConnected=true;var restoring=RestoreSavedLighting();if(settings.AmbientOnLaunch)await RefreshAmbient(true,true);await restoring;}else if(connect)await Connect(false);if(settings.AmbientOnLaunch&&ambient==null)await RefreshAmbient(true,true);StartupLog.Write("Startup complete; RGB="+(aura!=null)+"; ambient="+(ambient!=null));if(hidden&&!showRequested)window.Hide();window.Opacity=1;window.ShowActivated=true;window.ShowInTaskbar=true;if(Environment.GetCommandLineArgs().Contains("--quick-access"))OpenTrayQuick();};
-   uxReady=true; SelectionChanged();if(hidden){window.Opacity=0;window.ShowActivated=false;window.ShowInTaskbar=false;}window.Show();application.Run();
+   uxReady=true; SelectionChanged();MonitoringPage();if(startup)window.ShowActivated=false;if(hidden){window.Opacity=0;window.ShowActivated=false;window.ShowInTaskbar=false;}window.Show();application.Run();
   }
   async Task OnUi(Func<Task> action) {await window.Dispatcher.InvokeAsync(action).Task.Unwrap();}
   void Show() {window.Dispatcher.BeginInvoke(new Action(()=>{if(quitting)return;showRequested=true;HideTrayQuick();window.Opacity=1;window.ShowActivated=true;window.ShowInTaskbar=true;window.Show();window.WindowState=WindowState.Normal;window.Activate();}));}
   void State(string title,string detail){Find<TextBlock>("StateTitle").Text=title;Find<TextBlock>("StateDetail").Text=detail;tray.Text="EmberRGB · "+(aura!=null?"Connected":"Lighting released");UpdateTrayQuick();}
   void SaveSettings(){try{settings.Save();}catch(Exception e){State("Settings could not be saved",e.Message);}}
   IntPtr Message(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled){if(msg==0x219 || (msg==0x218 && (wParam.ToInt32()==4||wParam.ToInt32()==7||wParam.ToInt32()==18)))InvalidateMouse();if(msg==0x218 && wParam.ToInt32()==4){CancelRestore();reconnect.Stop();Disconnect();}else if(msg==0x219 || (msg==0x218 && (wParam.ToInt32()==7||wParam.ToInt32()==18))){reconnect.Stop();reconnect.Start();}return IntPtr.Zero;}
-  async void Quit(){if(quitting)return;if(busy){State("Finishing a device command","Wait a moment, then choose Quit again.");return;}quitting=true;HideTrayQuick();reconnect.Stop();Disconnect();await CloseAmbientOwned();tray.Visible=false;tray.Dispose();window.Close();Application.Current.Shutdown();}
+  async void Quit(){if(quitting)return;if(busy){State("Finishing a device command","Wait a moment, then choose Quit again.");return;}quitting=true;monitorTimer.Stop();placementTimer.Stop();HideTrayQuick();reconnect.Stop();Disconnect();await CloseAmbientOwned();tray.Visible=false;tray.Dispose();window.Close();Application.Current.Shutdown();}
  }
 }

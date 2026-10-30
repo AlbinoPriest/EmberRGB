@@ -1,0 +1,29 @@
+# Monitoring dashboard — 0.6.0 preview
+
+Monitoring is EmberRGB's landing page. Device lighting, Ambient lighting, Mouse and Preferences remain in the sidebar. The cards follow the useful layout of CAM's monitoring page with EmberRGB's existing charcoal/coral style; no CAM assets or implementation are copied.
+
+## Read-only data sources
+
+- CPU load: Windows GetSystemTimes deltas across all logical processors. This is time-based utilization, which can differ from frequency-weighted Task Manager CPU utility.
+- Physical memory: Windows GlobalMemoryStatusEx.
+- Temperature, GPU load, clock and fan readings: the existing HWiNFO64 shared-memory v2 feed, opened read-only by the current user. Tested on this PC with sensor strides 392 bytes and reading strides 460 bytes. Older v2 base strides are bounds-checked as well. CPU temperature is CPU Package; CPU clock is the average of reported core clocks, rather than the fastest core. The CPU fan defaults to the motherboard CPU-header RPM sensor.
+- The RTX 4080 uses a waterblock, so its onboard fan value is not treated as waterblock cooling speed. GPU cooling is initially unassigned. Sensor settings lets the user select a verified RPM source for either fan field, using stable sensor-instance/reading IDs. No cooling control commands exist in this module.
+- Network: byte deltas summed across active Ethernet/Wi-Fi adapters, excluding descriptions containing virtual. VPN/bridged arrangements can require further validation; adapter resets/new interfaces warm up before rates are shown.
+- Storage: used/total space on ready fixed volumes, refreshed every 30 seconds.
+- Top processes: CPU deltas normalized across the whole machine and working set, sampled every 3 seconds. Sort by CPU or memory. Protected/exited processes can be omitted; CPU is unavailable until a second sample. No per-process GPU/network tracing or kernel event collection is enabled in this preview.
+
+There is one background sampler at a time. Refresh defaults to one second, with 2/5-second choices. Sampling stops while the window is hidden/minimized or another sidebar page is open. There is no continuously animated gauge. RGB and mouse input/configuration are independent of monitoring.
+
+## Existing sensor engine and licensing
+
+HWiNFO already runs on this PC for a Stream Deck plugin, with its own HWiNFO scheduled startup task. This preview reuses its published shared-memory feed and does not bundle, restart, reconfigure or bypass HWiNFO. Sensor table signature/version, counts, strides, bounds, indices, timestamps and finite readings are checked. Missing/stale/inaccessible data becomes unavailable instead of retaining old temperatures. CPU, RAM, network, disk and process monitoring keep working without the feed.
+
+HWiNFO non-Pro shared memory is limited to 12 hours per session. That limit is not bypassed. License information: https://www.hwinfo.com/licenses/ . HWiNFO's separate embeddable SDK has its own commercial terms: https://www.hwinfo.com/sdk/ . No SDK DLL or third-party sensor code is included. A future independent sensor provider would need separate hardware, driver, attribution and resource validation; LibreHardwareMonitor is a candidate, not a dependency of this build.
+
+## Startup and monitor placement
+
+The per-user Startup shortcut now passes --startup. This shows Monitoring at sign-in by default; --tray remains an explicitly hidden launch. The dashboard's Sensor settings includes Show Monitoring when Windows starts and a screen selector. Window size, relative position, screen and maximized state are saved after a one-second debounce. A disconnected preferred screen falls back to the main screen. Mixed-DPI and actual reboot placement still require verification. The requested screen on this PC is the left 2560 x 1440 display, DISPLAY1. Existing HWiNFO startup is untouched.
+
+## Measurements and release limits
+
+See RESOURCES.md. CAM was not stopped, uninstalled or disabled. The new dashboard has been tested with real read-only sensor values and rendered offscreen, but not yet through a matched, visible-window comparison on the selected display. Do not interpret the prototype workload as a measurement of the complete production EmberRGB + AmbientLite + OpenRGB stack. A full sign-in, sleep/wake, sensor-feed outage and visible-dashboard resource check remain required before replacing CAM for daily monitoring.

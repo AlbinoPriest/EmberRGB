@@ -12,6 +12,8 @@ class StartupSettingsTests {
   s=Read("{\"Presets\":[],\"AmbientOnLaunch\":false,\"AmbientLaunchConfigured\":true,\"Restore\":false}");Check(!s.AmbientOnLaunch&&s.AmbientLaunchConfigured&&!s.Restore,"Explicit opt-out remains off");
   s=Read("{\"Presets\":[],\"AmbientOnLaunch\":true,\"AmbientLaunchConfigured\":true}");Check(s.AmbientOnLaunch,"Explicit opt-in remains on");
   using(var stream=new MemoryStream()){s.AmbientOnLaunch=false;new DataContractJsonSerializer(typeof(Settings)).WriteObject(stream,s);stream.Position=0;s=(Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(stream);Check(!s.AmbientOnLaunch&&s.AmbientLaunchConfigured,"User's later opt-out survives serialization/restart");}
+  s=Read("{\"Presets\":[]}");Check(s.ShowDashboardOnStartup&&s.MonitorSeconds==1&&s.WindowWidth==1240,"Legacy settings get dashboard defaults");
+  s=Read("{\"Presets\":[],\"ShowDashboardOnStartup\":false,\"MonitorSeconds\":5,\"WindowScreen\":\"display-test\",\"WindowLeft\":0.7}");Check(!s.ShowDashboardOnStartup&&s.MonitorSeconds==5&&s.WindowScreen=="display-test"&&s.WindowLeft==0.7,"Explicit dashboard startup and placement choices survive loading");
   Console.WriteLine("PASS: automatic companion defaults, legacy migration and explicit startup opt-out persistence; user settings not accessed.");return 0;
  }catch(Exception e){Console.Error.WriteLine(e);return 1;}}
 }

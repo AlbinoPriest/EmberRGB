@@ -20,7 +20,7 @@ namespace EmberRGB {
   public static void WriteShortcut(string path,string executable){
    Directory.CreateDirectory(Path.GetDirectoryName(path));object shell=null,shortcut=null;
    try{shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));shortcut=shell.GetType().InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{path});
-    foreach(var pair in new[]{new[]{"TargetPath",Path.GetFullPath(executable)},new[]{"Arguments","--tray"},new[]{"WorkingDirectory",Path.GetDirectoryName(Path.GetFullPath(executable))},new[]{"Description","Start EmberRGB quietly at sign-in"},new[]{"IconLocation",Path.GetFullPath(executable)+",0"}})shortcut.GetType().InvokeMember(pair[0],BindingFlags.SetProperty,null,shortcut,new object[]{pair[1]});
+    foreach(var pair in new[]{new[]{"TargetPath",Path.GetFullPath(executable)},new[]{"Arguments","--startup"},new[]{"WorkingDirectory",Path.GetDirectoryName(Path.GetFullPath(executable))},new[]{"Description","Start EmberRGB at sign-in"},new[]{"IconLocation",Path.GetFullPath(executable)+",0"}})shortcut.GetType().InvokeMember(pair[0],BindingFlags.SetProperty,null,shortcut,new object[]{pair[1]});
     shortcut.GetType().InvokeMember("Save",BindingFlags.InvokeMethod,null,shortcut,null);
    }finally{if(shortcut!=null)Marshal.FinalReleaseComObject(shortcut);if(shell!=null)Marshal.FinalReleaseComObject(shell);}
   }

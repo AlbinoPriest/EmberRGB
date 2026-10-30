@@ -16,7 +16,7 @@ namespace EmberRGB {
   readonly Dictionary<int,RadioButton> mouseRates=new Dictionary<int,RadioButton>();
   void ConfigureMouse() {
    Find<Button>("MouseNav").Click+=async(s,e)=>{
-    HideAmbient();
+    HideMonitoring();HideAmbient();
     Find<Grid>("LightingPage").Visibility=Visibility.Collapsed;
     Find<ScrollViewer>("SettingsPage").Visibility=Visibility.Collapsed;
     Find<Border>("LightingStatus").Visibility=Visibility.Collapsed;
@@ -38,8 +38,8 @@ namespace EmberRGB {
    Find<CheckBox>("MouseLinkDpi").Click+=(s,e)=>{bool linked=Find<CheckBox>("MouseLinkDpi").IsChecked==true;Find<TextBox>("MouseDpiY").IsEnabled=!linked;if(linked)Find<TextBox>("MouseDpiY").Text=Find<TextBox>("MouseDpiX").Text;MouseDraft();};
   }
   void Navigation(string active) {
-   foreach(string name in new[]{"LightingNav","AmbientNav","MouseNav","SettingsNav"})Find<Button>(name).Background=name==active?new SolidColorBrush(Color.FromRgb(65,50,54)):Brushes.Transparent;
-   Find<TextBlock>("PageHeading").Text=active=="LightingNav"?"Device lighting":active=="AmbientNav"?"Ambient lighting":active=="MouseNav"?"Mouse":"Preferences";
+   foreach(string name in new[]{"MonitoringNav","LightingNav","AmbientNav","MouseNav","SettingsNav"})Find<Button>(name).Background=name==active?new SolidColorBrush(Color.FromRgb(65,50,54)):Brushes.Transparent;
+   Find<TextBlock>("PageHeading").Text=active=="MonitoringNav"?"Monitoring":active=="LightingNav"?"Device lighting":active=="AmbientNav"?"Ambient lighting":active=="MouseNav"?"Mouse":"Preferences";
   }
   bool MouseValues(out int x,out int y,out int hz,out int idle) {
    x=y=hz=idle=0;decimal minutes;

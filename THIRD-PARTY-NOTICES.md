@@ -37,3 +37,7 @@ Source: https://github.com/qmk/qmk_firmware/tree/0.19.0/quantum
 The keyboard adapter follows QMK quantum/via.h, quantum/via.c and RGB Matrix definitions. Copyright 2019 Jason Williams (Wilba) and QMK contributors; GPL-2.0-or-later. The license text is included in LICENSE, and adapter source retains attribution. The installed keyboard reports protocol 11; the 0.19.0 source is a matching protocol reference, not an identification of the installed firmware build.
 
 The official VIA keyboard definitions were inspected to distinguish legacy lighting-disabled definitions from the v3 RGB Matrix menu: https://github.com/the-via/keyboards/tree/master/v3/gmmk/pro . No layout/definition JSON or configurator code is bundled. No QMK firmware image is distributed or flashed.
+
+## HWiNFO monitoring interface
+
+https://www.hwinfo.com/ — shared-memory interface only. HWiNFO is separately installed and is not bundled, reconfigured or restarted by EmberRGB. The monitoring adapter is an independent read-only parser of the shared-memory v2 layout; no HWiNFO SDK binaries or Stream Deck plugin source are included. HWiNFO's non-Pro 12-hour shared-memory limit is respected. See https://www.hwinfo.com/licenses/ and docs/MONITORING.md. NZXT CAM is a layout/functionality reference only; its assets and implementation are not distributed.

@@ -29,3 +29,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Startup shortcut checks could not build' }
 
 & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:LightingRestoreTests ('/out:'+(Join-Path $OutputDirectory 'LightingRestoreTests.exe')) @refs @source (Join-Path $PSScriptRoot 'tests\LightingRestoreTests.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Lighting restoration checks could not build' }
+
+& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:MonitoringTests ('/out:'+(Join-Path $OutputDirectory 'MonitoringTests.exe')) ('/resource:'+(Join-Path $PSScriptRoot 'src\MainWindow.xaml')+',Ember.UI') @refs @source (Join-Path $PSScriptRoot 'tests\MonitoringTests.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Monitoring checks could not build' }
