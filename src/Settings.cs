@@ -1,0 +1,41 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text.RegularExpressions;
+
+namespace EmberRGB {
+ [DataContract] public sealed class LightingPreset {
+  [DataMember] public string Name;
+  [DataMember] public string Colour;
+  [DataMember] public int Brightness;
+  [DataMember] public int Mode;
+  [DataMember] public List<string> Zones=new List<string>();
+ }
+ [DataContract] public sealed class Settings {
+  [DataMember] public List<LightingPreset> Presets=new List<LightingPreset>();
+  [DataMember] public LightingPreset Last;
+  [DataMember] public bool Restore;
+  public static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EmberRGB");
+  public static readonly string FileName=Path.Combine(Folder,"settings.json");
+  public static string Warning;
+  public static Settings Load() {
+   if(!File.Exists(FileName)) return new Settings();
+   try { using(var f=File.OpenRead(FileName)) {
+    if(f.Length>1024*1024) throw new InvalidDataException("Settings file is too large.");
+    var s=(Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(f);
+    if(s==null || s.Presets==null || s.Presets.Count>100) throw new InvalidDataException("Invalid presets.");
+    foreach(var p in s.Presets) Validate(p);if(s.Last!=null) Validate(s.Last);return s;
+   }}catch(Exception e) { Warning="Saved settings could not be read. The original file is retained: "+e.Message;return new Settings(); }
+  }
+  static void Validate(LightingPreset p) {
+   if(p==null || p.Name==null || p.Name.Length>80 || p.Colour==null || !Regex.IsMatch(p.Colour,"^#[0-9a-fA-F]{6}$") || p.Brightness<0 || p.Brightness>100 || (p.Mode!=0 && p.Mode!=1 && p.Mode!=2 && p.Mode!=4) || p.Zones==null || p.Zones.Count>128 || p.Zones.Exists(z=>z==null||z.Length>256)) throw new InvalidDataException("Invalid saved lighting values.");
+  }
+  public void Save() {
+   Directory.CreateDirectory(Folder);string temp=FileName+".tmp";
+   using(var f=File.Create(temp)) new DataContractJsonSerializer(typeof(Settings)).WriteObject(f,this);
+   if(File.Exists(FileName)) File.Replace(temp,FileName,FileName+".bak"); else File.Move(temp,FileName);
+  }
+ }
+}

@@ -1,0 +1,39 @@
+# Resource observations — 2026-10-30
+
+These are short measurements on the actual test PC, not a comparison with SignalRGB or a promise about other systems. CPU is normalized across 24 logical processors. Working set includes resident shared pages and must not be read as unique physical memory. Private bytes are process commit, not resident memory.
+
+## Normal rendering, SDK connected, no live UI inspection
+
+30.03-second window, fresh process with startup included, Static lighting held by the devices:
+
+| Process | CPU-seconds | Average CPU, whole machine | Working set | Private bytes |
+|---|---:|---:|---:|---:|
+| EmberRGB | 0.375 | 0.052% | 113.01 MiB | 114.46 MiB |
+| Existing OpenRGB service | 0.000 at timer resolution | 0.000% | 31.22 MiB | 10.26 MiB |
+
+The separate OpenRGB GUI was closed before this run; the service remained active. Summed working sets were approximately 144.23 MiB, which double-counts shared pages. The executable was approximately 84 KiB before final packaging; Windows' WPF/.NET runtime accounts for much of the process footprint.
+
+## Tray, SDK connected, no live UI inspection
+
+A separate fresh process was launched with `--tray --connect`, allowed three seconds to settle, then measured for 30.02 seconds:
+
+| Process | CPU-seconds | Average CPU, whole machine | Working set | Private bytes |
+|---|---:|---:|---:|---:|
+| EmberRGB | 0.000 at timer resolution | 0.000% | 109.82 MiB | 115.87 MiB |
+| Existing OpenRGB service | 0.000 at timer resolution | 0.000% | 31.22 MiB | 10.26 MiB |
+
+Summed working sets were 141.04 MiB. The higher private-byte count is commit and does not imply all those bytes are resident. These measurements do not establish long-duration idle, effect, sleep or reconnect costs.
+
+An earlier normal-rendering visible-window sample with the OpenRGB GUI still open measured 100.37 MiB EmberRGB, 65.87 MiB OpenRGB GUI and 31.25 MiB service working sets. Keeping a second configuration GUI open adds a measurable process cost; it is not required for EmberRGB's SDK use.
+
+## GPU
+
+Three one-second Windows GPU Engine counter samples for EmberRGB returned 0.0% on all reported process engines while idle. That is a narrow observation, not proof of zero GPU use during drawing or interaction. No comparable engine samples were exposed for the OpenRGB service in that query. Screen capture is not part of EmberRGB.
+
+## Measurement interference
+
+Visible-window samples taken while the UI inspection/capture tooling was active consumed approximately 19–20 CPU-seconds per 30 seconds. This occurred with forced software rendering and normal rendering. A fresh normal-rendering process with the same SDK connection, measured without attaching that tooling, consumed 0.375 CPU-seconds. The high samples are retained here as a tooling/interference limitation, not presented as ordinary idle usage. No single cause beyond the differing inspection conditions has been proven. Software rendering is available only as an explicit diagnostic flag, not the default.
+
+## Reproduce
+
+Run `Measure-Resources.ps1 -Seconds 30` without live UI inspection or a profiling/capture overlay. It snapshots process CPU time before and after the window, and working set/private bytes at the end. It does not sample lighting or change any device settings. Test visible, tray, interaction, effect and reconnect workloads separately; use longer repeated runs before making comparative claims. Unattended long-duration measurements and a SignalRGB baseline are still pending.

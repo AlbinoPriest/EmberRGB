@@ -1,0 +1,20 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+namespace EmberRGB {
+ public sealed class OpenRgbLighting : ILighting {
+  readonly OpenRgb sdk=new OpenRgb();
+  readonly Dictionary<AuraZone,Tuple<RgbDevice,int>> map=new Dictionary<AuraZone,Tuple<RgbDevice,int>>();
+  public List<RgbDevice> Devices {get;private set;}
+  public string Firmware {get{return "OpenRGB SDK "+sdk.ServerVersion+" · local backend";}}
+  public List<AuraZone> Zones {get;private set;}
+  public bool HardwareEffects {get{return true;}}
+  public OpenRgbLighting(){Zones=new List<AuraZone>();}
+  public Task DiscoverAsync(){return Task.Run(()=>{sdk.Connect();Devices=sdk.Discover();foreach(var d in Devices.Where(x=>x.Allowed))for(int i=0;i<d.Zones.Count;i++){var z=d.Zones[i];if(z.Count==0)continue;string name=z.Name=="Unknown"?"GPU lighting":z.Name=="Aura Mainboard"?"Motherboard lighting":z.Name;var zone=new AuraZone {Name=name,DeviceName=d.DisplayName,Key="openrgb:"+d.Key+":"+i,Start=z.Start,Count=z.Count};Zones.Add(zone);map.Add(zone,Tuple.Create(d,i));}});}
+  public bool Supports(IEnumerable<AuraZone> zones,string effect){var groups=zones.Where(map.ContainsKey).Select(z=>map[z].Item1).Distinct().ToArray();return groups.Length>0 && groups.All(d=>d.Type==0?effect=="Static"||effect=="Off":d.Modes.Any(m=>m.Name==effect));}
+  public Task ApplyAsync(IEnumerable<AuraZone> selection,byte r,byte g,byte b,int mode){var selected=selection.ToArray();if(selected.Length==0)throw new InvalidOperationException("Choose at least one lighting zone.");foreach(var z in selected)if(!map.ContainsKey(z))throw new InvalidOperationException("The selected zone is no longer connected.");string effect=mode==0?"Off":mode==1?"Static":mode==2?"Breathing":mode==4?"Spectrum Cycle":null;if(effect==null || !Supports(selected,effect))throw new InvalidOperationException("The selected devices do not share this hardware effect.");return Task.Run(()=>{uint colour=(uint)(r|(g<<8)|(b<<16));int completed=0;try{foreach(var group in selected.GroupBy(z=>map[z].Item1)){bool board=group.Key.Type==0;sdk.Apply(group.Key,group.Select(z=>map[z].Item2),mode==0?0:colour,board?"Direct":effect);completed++;}}catch(Exception e){throw new IOException("Verified "+completed+" device(s) before stopping; settings may be partial. "+e.Message,e);}});}
+  public void Dispose(){sdk.Dispose();}
+ }
+}
