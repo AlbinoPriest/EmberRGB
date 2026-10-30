@@ -1,7 +1,7 @@
 param([string]$PackageDirectory)
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($PackageDirectory)) {
- $PackageDirectory = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'EmberRGB.exe')) { $PSScriptRoot } else { Join-Path $PSScriptRoot 'release\EmberRGB-0.9.0-preview' }
+ $PackageDirectory = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'EmberRGB.exe')) { $PSScriptRoot } else { Join-Path $PSScriptRoot 'release\EmberRGB-0.9.1-preview' }
 }
 $source = (Resolve-Path -LiteralPath $PackageDirectory).Path
 foreach ($file in @('EmberRGB.exe','EmberRGB.Network.exe','AmbientLite\AmbientLite.exe','LICENSE','THIRD-PARTY-NOTICES.md')) {

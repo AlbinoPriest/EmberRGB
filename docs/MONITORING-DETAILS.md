@@ -1,4 +1,4 @@
-# Monitoring details — 0.8.0
+# Monitoring details — 0.9.1
 
 Click a dashboard metric or app/process row to open an owned detail window. Enter/Space work for focused cards and rows; Escape closes details. Histories stay in memory, are bounded to 120 dashboard samples, and show gaps for unavailable readings. They share the dashboard sampler and stop with it; no second polling loop is started. Details close when the main window hides, minimizes or leaves Monitoring. Network process traffic remains optional and requires explicit Windows permission; nothing in this update enables it at boot.
 
@@ -22,3 +22,5 @@ Unassigned GPU cooling collapses both its text row and bar. Assigning a source r
 The verified Corsair RM1000i exposes PSU Power Out and PSU Power In (est). The overview uses DC output as **System power · PSU output**, and clearly labels an input fallback. This is not CPU plus GPU power and is not an external wall-meter measurement. CPU package/GPU power remain separate readings. The verified ASUS EC Water In T Sensor supplies the coolant inlet temperature. Missing/stale sensor feeds remove these overview readings instead of retaining old values. Input/output readings are paired to the same PSU source.
 
 No extra driver, service or sensor provider is installed. HWiNFO's existing shared-memory feed and its licensing/session limitations remain unchanged. See RESOURCES.md and VERIFICATION.md for measured costs and the limits of testing.
+
+The overview shows four apps by default. Click Top apps to expand/collapse up to twelve rows. Sensor settings and the live sensor-source indicator are in Preferences. That page reuses the existing timer for sensor-feed reads only; process/disk/network sampling is paused. The four auxiliary values show PSU output, CPU package/GPU power and coolant inlet temperature.

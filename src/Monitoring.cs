@@ -75,7 +75,7 @@ namespace EmberRGB {
    double now=clock.Elapsed.TotalSeconds;var result=new MonitorSnapshot();
    long idle,kernel,user;if(GetSystemTimes(out idle,out kernel,out user)){long total=kernel+user;if(lastTotal>0&&total>lastTotal)result.Cpu=Clamp(100.0*(total-lastTotal-(idle-lastIdle))/(total-lastTotal));lastIdle=idle;lastTotal=total;}
    var memory=new Memory{Length=(uint)Marshal.SizeOf(typeof(Memory))};if(GlobalMemoryStatusEx(ref memory)){result.MemoryTotal=memory.TotalPhysical;result.MemoryAvailable=memory.AvailablePhysical;}
-   try{result.Sensors=HwInfoFeed.Read(sensorDecoder);result.SensorStatus="Live sensors · HWiNFO";FillSensors(result,cpuFanKey,gpuFanKey);}catch(Exception){result.SensorStatus="Sensors unavailable · Check HWiNFO Shared Memory Support";}
+   ReadSensorFeed(result,cpuFanKey,gpuFanKey);
    double received=0,sent=0;bool hasNetwork=false;var active=new HashSet<string>();
    try{foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces().Where(a=>a.OperationalStatus==OperationalStatus.Up&&(a.NetworkInterfaceType==NetworkInterfaceType.Ethernet||a.NetworkInterfaceType==NetworkInterfaceType.Wireless80211)&&a.Description.IndexOf("virtual",StringComparison.OrdinalIgnoreCase)<0)){
     try{var stats=adapter.GetIPStatistics();Tuple<long,long> old;active.Add(adapter.Id);if(lastTime>0&&now>lastTime&&network.TryGetValue(adapter.Id,out old)&&stats.BytesReceived>=old.Item1&&stats.BytesSent>=old.Item2){received+=(stats.BytesReceived-old.Item1)/(now-lastTime);sent+=(stats.BytesSent-old.Item2)/(now-lastTime);hasNetwork=true;}network[adapter.Id]=Tuple.Create(stats.BytesReceived,stats.BytesSent);}catch{}
@@ -84,6 +84,8 @@ namespace EmberRGB {
    if(now-lastDisk>=30){var found=new List<DiskUsage>();foreach(var drive in DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed)){try{if(drive.IsReady)found.Add(new DiskUsage{Name=drive.Name,Total=drive.TotalSize,Free=drive.TotalFreeSpace});}catch{}}disks=found;lastDisk=now;}result.Disks=disks;
    return result;
   }
+  public MonitorSnapshot ReadSensors(string cpuFanKey=null,string gpuFanKey=null){var result=new MonitorSnapshot();ReadSensorFeed(result,cpuFanKey,gpuFanKey);return result;}
+  void ReadSensorFeed(MonitorSnapshot result,string cpuFanKey,string gpuFanKey){try{result.Sensors=HwInfoFeed.Read(sensorDecoder);result.SensorStatus="Live sensors · HWiNFO";FillSensors(result,cpuFanKey,gpuFanKey);}catch(Exception){result.SensorStatus="Sensors unavailable · Check HWiNFO Shared Memory Support";}}
   List<ProcessUsage> ReadProcesses(double now){
    try{if(counters==null)counters=new ProcessCounters();var result=counters.Read();var rates=Network==null?null:Network.Read();if(rates!=null)foreach(var process in result){NetworkRate rate;process.Download=rates.TryGetValue(process.Id,out rate)?rate.Download:0;process.Upload=rate==null?0:rate.Upload;}ProcessStatus=Network==null||!Network.Connected?"Enable app network details for traffic by app":Network.Status;return result;}
    catch(Exception e){if(counters!=null){counters.Dispose();counters=null;}ProcessStatus=e.Message;return new List<ProcessUsage>();}
