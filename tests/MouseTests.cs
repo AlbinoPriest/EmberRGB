@@ -17,6 +17,18 @@ class MouseTests {
    foreach(byte status in new byte[]{0,1,3,4,5}){var wrong=(byte[])reply.Clone();wrong[1]=status;Reject(()=>RazerProtocol.Response(p,wrong),"Unconfirmed command rejected");}
   }
   var poll=RazerProtocol.Query(MouseQuery.Polling);var pollReply=Reply(poll);pollReply[10]=4;pollReply[89]=RazerProtocol.Checksum(pollReply);Check(RazerProtocol.Response(poll,pollReply)[1]==4,"Fixed polling argument area beyond declared byte retained");
+  int sends=0,gets=0,waits=0;var read=RazerProtocol.Query(MouseQuery.Dpi);var clean=Reply(read);var corrupt=(byte[])clean.Clone();corrupt[89]^=0x24;
+  RazerExchange.Run(read,b=>sends++,()=>++gets==1?corrupt:clean,ms=>{Check(ms>=60&&ms<=180,"Bounded backoff");waits++;});
+  Check(sends==2&&gets==2&&waits==2,"Corrupt read is retried and still requires a valid checksum");
+  sends=gets=0;Reject(()=>RazerExchange.Run(read,b=>sends++,()=>{gets++;return corrupt;},ms=>{}),"Persistent corruption rejected");Check(sends==3&&gets==3,"Read retry budget enforced");
+  sends=gets=0;var write=RazerProtocol.Dpi(800,800);var writeReply=Reply(write);var badAck=(byte[])writeReply.Clone();badAck[89]^=1;
+  RazerExchange.Run(write,b=>sends++,()=>++gets==1?badAck:writeReply,ms=>{});Check(sends==1&&gets==2,"Setting write is never resent for a corrupt acknowledgement");
+  sends=gets=0;Reject(()=>RazerExchange.Run(write,b=>sends++,()=>{gets++;return badAck;},ms=>{}),"Unconfirmed write rejected");Check(sends==1&&gets==3,"Write acknowledgement budget enforced with one SET");
+  sends=gets=0;var unsupported=Reply(read);unsupported[1]=5;Reject(()=>RazerExchange.Run(read,b=>sends++,()=>{gets++;return unsupported;},ms=>{}),"Unsupported query rejected");Check(sends==1&&gets==1,"Permanent command failure is not retried");
+  var partial=RazerMouse.ReadState(q=>{var b=new byte[80];switch(q){case MouseQuery.Firmware:b[0]=1;b[1]=14;break;case MouseQuery.Dpi:b[1]=3;b[2]=32;b[3]=3;b[4]=32;break;case MouseQuery.Polling:b[1]=1;break;case MouseQuery.Idle:b[1]=180;break;default:throw new IOException("Optional feature unavailable");}return b;});
+  Check(partial.DpiX==800&&partial.DpiY==800&&partial.Polling==8000&&partial.IdleSeconds==180&&partial.Notes.Count==4&&partial.BatteryRaw==-1&&partial.StageX.Length==0,"Optional feature failures preserve verified core settings without fabricated battery/stages");
+  Reject(()=>RazerMouse.ReadState(q=>{throw new IOException("Core unavailable");}),"Core failure cannot enable settings");
+  var identity=new HidInfo{Vid=0x1532,Pid=0x00C1,FeatureLength=91,UsagePage=1,Usage=2,Path="hid#vid_1532&pid_00c1&mi_00#device"};Check(RazerMouse.IsControlInterface(identity),"Interface 0 recognized");identity.Path="hid#vid_1532&pid_00c1&mi_00&col01#device";Check(RazerMouse.IsControlInterface(identity),"Collection suffix recognized");identity.Path="hid#vid_1532&pid_00c1&mi_01#device";Check(!RazerMouse.IsControlInterface(identity),"Input-only interface excluded");identity.Path="hid#vid_1532&pid_00c1&mi_000#device";Check(!RazerMouse.IsControlInterface(identity),"Interface prefix collision rejected");
   Console.WriteLine("PASS: Razer HID framing, query/write allowlist, DPI/idle bounds, wireless polling divisors, all response truncations, checksum/status/identity checks.");return 0;
  }catch(Exception e){Console.Error.WriteLine(e);return 1;}}
 }

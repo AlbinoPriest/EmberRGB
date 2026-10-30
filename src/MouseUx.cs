@@ -62,11 +62,12 @@ namespace EmberRGB {
    Find<CheckBox>("MouseLinkDpi").IsChecked=state.DpiX==state.DpiY;Find<TextBox>("MouseDpiY").IsEnabled=state.DpiX!=state.DpiY;
    Find<TextBox>("MouseIdle").Text=(state.IdleSeconds/60m).ToString("0.##",CultureInfo.CurrentCulture);
    mouseRates[state.Polling].IsChecked=true;
-   Find<TextBlock>("MouseBattery").Text=state.BatteryPercent+"%";
-   Find<TextBlock>("MouseConnection").Text="Wireless · Firmware "+state.Firmware+" · "+(state.Charging?"Charging":"On battery");
-   Find<TextBlock>("MouseStatus").Text="Read from your mouse at "+DateTime.Now.ToString("t")+". Refresh for a new battery reading.";
-   Find<TextBlock>("MouseDetails").Text="Reported active stage: "+state.ActiveStage+". Low-battery threshold: "+Math.Round(state.LowBatteryRaw*100.0/255)+"% (read-only).\nDPI, polling and sleep settings retained after closing the control connection in testing. Power-cycle persistence is not yet verified. Button remapping, macros and calibration are not included.";
+   Find<TextBlock>("MouseBattery").Text=state.BatteryRaw<0?"—":state.BatteryPercent+"%";
+   Find<TextBlock>("MouseConnection").Text="Wireless · Firmware "+state.Firmware+" · "+(!state.ChargeKnown?"Charging status unavailable":state.Charging?"Charging":"On battery");
+   Find<TextBlock>("MouseStatus").Text=state.Notes.Count==0?"Read from your mouse at "+DateTime.Now.ToString("t")+". Refresh for a new battery reading.":"Settings ready. "+String.Join(" ",state.Notes);
+   Find<TextBlock>("MouseDetails").Text="Reported active stage: "+(state.ActiveStage==0?"unavailable":state.ActiveStage.ToString())+". Low-battery threshold: "+(state.LowBatteryRaw<0?"unavailable":Math.Round(state.LowBatteryRaw*100.0/255)+"% (read-only)")+".\nDPI, polling and sleep settings retained after closing the control connection in testing. Power-cycle persistence is not yet verified. Button remapping, macros and calibration are not included.";
    var stages=Find<WrapPanel>("MouseStages");stages.Children.Clear();
+   if(state.StageX.Length==0)stages.Children.Add(new TextBlock{Text="Stage table unavailable. Refresh to try again.",FontSize=12});
    for(int i=0;i<state.StageX.Length;i++)stages.Children.Add(new Border{CornerRadius=new CornerRadius(9),Background=new SolidColorBrush(Color.FromRgb(41,45,51)),Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,0,8,8),Child=new TextBlock{Text=(i+1)+" · "+state.StageX[i]+(state.StageX[i]==state.StageY[i]?" DPI":" / "+state.StageY[i]+" DPI"),FontSize=12}});
    mouseSync=false;MouseDraft();
   }
@@ -83,7 +84,7 @@ namespace EmberRGB {
     var state=await Task.Run(()=>{using(var mouse=new RazerMouse())return mouse.ReadState();});
     if(generation!=mouseGeneration)throw new IOException("Devices changed while reading. Refresh your mouse again.");
     RenderMouse(state);
-   }catch(Exception e){mouseState=null;Find<TextBlock>("MouseBattery").Text="—";Find<TextBlock>("MouseStatus").Text=e.GetBaseException().Message;}
+   }catch(Exception e){mouseState=null;Find<TextBlock>("MouseBattery").Text="—";Find<TextBlock>("MouseConnection").Text=e is RazerReplyException?"Wireless receiver detected · Waiting for mouse settings":"Mouse settings unavailable";Find<TextBlock>("MouseStatus").Text=e.GetBaseException().Message;}
    finally{busy=false;SelectionChanged();MouseDraft();operation.Release();}
   }
   async Task ApplyMouse() {

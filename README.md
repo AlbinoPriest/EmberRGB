@@ -44,6 +44,8 @@ Open **Mouse** to read the wireless Viper V3 Pro. Close Synapse's configuration 
 
 The mouse adapter uses Windows' existing HID feature-report interface. It needs neither OpenRGB/PawnIO nor a new service, driver, input hook or Synapse SDK. Mouse settings remain available if RGB discovery fails. Handles close after each read/apply operation. Nothing continuously polls or rewrites the mouse in the background, and lighting restoration does not apply mouse settings.
 
+Version 0.4.1 handles transient receiver replies with at most three attempts per manual query. Checksums and command identity are still required. Configuration writes are sent once; only their acknowledgement reads can be retried. Optional battery/charging/stage/threshold read failures no longer disable verified DPI, polling and sleep controls. Error messages distinguish a missing receiver from a connected receiver whose mouse is not replying.
+
 DPI, polling rate and sleep writes passed acknowledgements/readback on the actual receiver and remained readable by a separate process after the original control handles closed. Current DPI also remained after EmberRGB exited. These checks do not establish power-cycle persistence, actual report frequency under load, charging transitions, or long-duration stability. Razer Central/Game Manager services remained running during these tests; the Synapse configuration app was absent. A full Razer-service-off test is still pending.
 
 The SDK connection uses only loopback. The OpenRGB GUI can be closed while its service remains active. Do not edit lighting from multiple SDK clients at once. Disconnecting EmberRGB releases its SDK connection and its keyboard raw-HID handle; OpenRGB continues to own its hardware controllers.

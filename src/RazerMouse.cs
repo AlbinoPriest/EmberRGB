@@ -3,6 +3,7 @@
 // Copyright (c) 2015 Tim Theede, Terri Cain and OpenRazer contributors.
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -12,6 +13,24 @@ using Microsoft.Win32.SafeHandles;
 
 namespace EmberRGB {
  public enum MouseQuery { Firmware, Battery, Charging, Dpi, Stages, Polling, Idle, LowBattery }
+ public sealed class RazerReplyException : IOException {
+  public readonly bool Retryable;
+  public RazerReplyException(string message,bool retryable):base(message){Retryable=retryable;}
+ }
+ // Read requests may be reissued, but a setting write is sent exactly once.
+ // A delayed/corrupt acknowledgement can only trigger another GET, never a SET.
+ public static class RazerExchange {
+  public static byte[] Run(byte[] report,Action<byte[]> send,Func<byte[]> receive,Action<int> delay) {
+   bool readOnly=(report[8]&0x80)!=0;
+   for(int attempt=0;attempt<3;attempt++) {
+    if(attempt==0||readOnly)send(report);
+    delay(60+attempt*60);
+    try{return RazerProtocol.Response(report,receive());}
+    catch(RazerReplyException e){if(!e.Retryable||attempt==2)throw;}
+   }
+   throw new IOException("Mouse settings could not be read.");
+  }
+ }
  public static class RazerProtocol {
   public static byte[] Query(MouseQuery query) {
    switch(query) {
@@ -45,9 +64,13 @@ namespace EmberRGB {
   }
   public static byte Checksum(byte[] b) {byte crc=0;for(int i=3;i<89;i++)crc^=b[i];return crc;}
   public static byte[] Response(byte[] request,byte[] reply) {
-   if(request==null||request.Length!=91||reply==null||reply.Length!=91||reply[0]!=0||reply[2]!=request[2]||reply[3]!=0||reply[4]!=0||reply[5]!=0||reply[6]>80||reply[7]!=request[7]||reply[8]!=request[8]||reply[90]!=0||reply[89]!=Checksum(reply))throw new IOException("Mouse returned an invalid or unrelated feature report.");
-   if(reply[1]!=2)throw new IOException("Mouse command was not confirmed (status "+reply[1]+"). Move the mouse to wake it, close Synapse, then refresh.");
-   if(reply[6]!=request[6])throw new IOException("Mouse response payload size did not match the request.");
+   if(request==null||request.Length!=91||reply==null||reply.Length!=91||reply[0]!=0||reply[2]!=request[2]||reply[3]!=0||reply[4]!=0||reply[5]!=0||reply[6]>80||reply[7]!=request[7]||reply[8]!=request[8]||reply[90]!=0||reply[89]!=Checksum(reply)) {
+    var error=new RazerReplyException("The receiver is connected, but its settings reply was incomplete. Refresh again; close other mouse configuration apps if this continues.",true);
+    if(reply!=null&&reply.Length==91)error.Data["Report"]=BitConverter.ToString(reply)+" expected checksum="+Checksum(reply).ToString("X2");
+    throw error;
+   }
+   if(reply[1]!=2)throw new RazerReplyException(reply[1]==4?"The receiver is connected, but the mouse is not replying. Move the physical mouse to wake it, then refresh.":reply[1]==1?"The mouse is busy. Wait a moment, then refresh.":"The mouse did not accept this settings command. Refresh before trying again.",reply[1]==1||reply[1]==4);
+   if(reply[6]!=request[6])throw new RazerReplyException("The receiver is connected, but its settings reply had an unexpected size. Refresh again.",true);
    // The extended polling query declares one byte but its divisor is argument 1
    // in OpenRazer and in the device's fixed 80-byte argument area.
    return reply.Skip(9).Take(80).ToArray();
@@ -55,10 +78,12 @@ namespace EmberRGB {
   public static int U16(byte[] b,int offset) {return (b[offset]<<8)|b[offset+1];}
  }
  public sealed class MouseState {
-  public int DpiX,DpiY,Polling,IdleSeconds,BatteryRaw,LowBatteryRaw,ActiveStage;
-  public bool Charging;
+  public int DpiX,DpiY,Polling,IdleSeconds,ActiveStage;
+  public int BatteryRaw=-1,LowBatteryRaw=-1;
+  public bool Charging,ChargeKnown;
   public string Firmware;
-  public int[] StageX,StageY;
+  public int[] StageX=new int[0],StageY=new int[0];
+  public readonly List<string> Notes=new List<string>();
   public int BatteryPercent {get{return (int)Math.Round(BatteryRaw*100.0/255);}}
  }
  public sealed class RazerMouse : IDisposable {
@@ -66,46 +91,60 @@ namespace EmberRGB {
   [DllImport("hid.dll",SetLastError=true)] static extern bool HidD_SetFeature(SafeFileHandle file,byte[] data,int length);
   [DllImport("hid.dll",SetLastError=true)] static extern bool HidD_GetFeature(SafeFileHandle file,byte[] data,int length);
   readonly SafeFileHandle handle;
+  readonly Mutex ownership;
+  bool disposed;
+  public static bool IsControlInterface(HidInfo d) {
+   if(d.Vid!=0x1532||d.Pid!=0x00C1||d.FeatureLength!=91||d.UsagePage!=1||d.Usage!=2||d.Path==null)return false;
+   int i=d.Path.IndexOf("&mi_00",StringComparison.OrdinalIgnoreCase)+6;
+   return i>=6&&i<d.Path.Length&&(d.Path[i]=='#'||d.Path[i]=='&');
+  }
   // Windows owns the input collection. Zero desired access permits feature reports
   // without opening an input stream, replacing a driver or intercepting input.
   public RazerMouse() {
    foreach(string name in new[]{"RazerSynapse","RazerAppEngine","Razer Synapse","RzEngineMon"})if(Process.GetProcessesByName(name).Length>0)throw new IOException("Close Razer Synapse before using mouse settings, then refresh. EmberRGB does not stop or uninstall Razer services.");
-   var devices=Hid.Enumerate().Where(d=>d.Vid==0x1532&&d.Pid==0x00C1&&d.FeatureLength==91&&d.Path.IndexOf("&mi_00#",StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+   ownership=new Mutex(false,"Local\\EmberRGB.ViperV3Pro.Settings");bool acquired=false;
+   try {
+   try{acquired=ownership.WaitOne(0);}catch(AbandonedMutexException){acquired=true;}
+   if(!acquired)throw new IOException("Another EmberRGB mouse operation is in progress. Try Refresh again in a moment.");
+   var devices=Hid.Enumerate().Where(IsControlInterface).ToArray();
    if(devices.Length!=1)throw new IOException(devices.Length==0?"Connect the Viper V3 Pro wireless receiver and move the mouse to wake it.":"Multiple receivers found; connect one Viper V3 Pro receiver.");
    handle=CreateFile(devices[0].Path,0,3,IntPtr.Zero,3,0,IntPtr.Zero);
    if(handle.IsInvalid){int error=Marshal.GetLastWin32Error();handle.Dispose();throw new Win32Exception(error,"Windows could not open the mouse settings interface.");}
+   }catch{if(acquired)ownership.ReleaseMutex();ownership.Dispose();throw;}
   }
   public byte[] Read(MouseQuery query) {return Exchange(RazerProtocol.Query(query));}
-  public MouseState ReadState() {
-   var state=new MouseState();var fw=Read(MouseQuery.Firmware);state.Firmware=fw[0]+"."+fw[1];
-   state.BatteryRaw=Read(MouseQuery.Battery)[1];state.Charging=Read(MouseQuery.Charging)[1]==1;
-   var dpi=Read(MouseQuery.Dpi);state.DpiX=RazerProtocol.U16(dpi,1);state.DpiY=RazerProtocol.U16(dpi,3);
-   var poll=Read(MouseQuery.Polling);if(poll[1]==0||!RazerProtocol.PollingRates.Contains(8000/poll[1])||8000%poll[1]!=0)throw new IOException("Unknown wireless polling-rate response.");
-   state.Polling=8000/poll[1];state.IdleSeconds=RazerProtocol.U16(Read(MouseQuery.Idle),0);state.LowBatteryRaw=Read(MouseQuery.LowBattery)[0];
-   var stages=Read(MouseQuery.Stages);int count=stages[2];if(count<1||count>5||stages[1]<1||stages[1]>count)throw new IOException("Unknown DPI stage layout.");
-   state.ActiveStage=stages[1];state.StageX=new int[count];state.StageY=new int[count];
-   for(int i=0;i<count;i++){if(stages[3+i*7]!=i+1)throw new IOException("Unexpected DPI stage numbering.");state.StageX[i]=RazerProtocol.U16(stages,4+i*7);state.StageY[i]=RazerProtocol.U16(stages,6+i*7);}
+  public MouseState ReadState(){return ReadState(Read);}
+  public static MouseState ReadState(Func<MouseQuery,byte[]> read) {
+   var state=new MouseState();var fw=read(MouseQuery.Firmware);state.Firmware=fw[0]+"."+fw[1];
+   var dpi=read(MouseQuery.Dpi);state.DpiX=RazerProtocol.U16(dpi,1);state.DpiY=RazerProtocol.U16(dpi,3);
+   var poll=read(MouseQuery.Polling);if(poll[1]==0||!RazerProtocol.PollingRates.Contains(8000/poll[1])||8000%poll[1]!=0)throw new IOException("Unknown wireless polling-rate response.");
+   state.Polling=8000/poll[1];state.IdleSeconds=RazerProtocol.U16(read(MouseQuery.Idle),0);
+   if(state.DpiX<100||state.DpiX>35000||state.DpiY<100||state.DpiY>35000||state.IdleSeconds<60||state.IdleSeconds>900)throw new IOException("The mouse returned unexpected settings values. Refresh before changing settings.");
+   Optional(state,"Battery",()=>state.BatteryRaw=read(MouseQuery.Battery)[1]);
+   Optional(state,"Charging status",()=>{var b=read(MouseQuery.Charging);if(b[1]>1)throw new IOException("Unknown charging status.");state.Charging=b[1]==1;state.ChargeKnown=true;});
+   Optional(state,"Low-battery threshold",()=>state.LowBatteryRaw=read(MouseQuery.LowBattery)[0]);
+   Optional(state,"DPI stages",()=>{
+    var stages=read(MouseQuery.Stages);int count=stages[2];if(count<1||count>5||stages[1]<1||stages[1]>count)throw new IOException("Unknown DPI stage layout.");
+    var x=new int[count];var y=new int[count];
+    for(int i=0;i<count;i++){if(stages[3+i*7]!=i+1)throw new IOException("Unexpected DPI stage numbering.");x[i]=RazerProtocol.U16(stages,4+i*7);y[i]=RazerProtocol.U16(stages,6+i*7);}
+    state.ActiveStage=stages[1];state.StageX=x;state.StageY=y;
+   });
    return state;
   }
+  static void Optional(MouseState state,string name,Action read) {try{read();}catch(IOException){state.Notes.Add(name+" is temporarily unavailable.");}}
   public void SetDpi(int x,int y) {Exchange(RazerProtocol.Dpi(x,y));var b=Read(MouseQuery.Dpi);if(RazerProtocol.U16(b,1)!=x||RazerProtocol.U16(b,3)!=y)throw new IOException("DPI readback did not match. Refresh to check the current mouse settings.");}
   public void SetPolling(int hz) {
    Exchange(RazerProtocol.Polling(hz,0));Exchange(RazerProtocol.Polling(hz,1));
+   Thread.Sleep(150); // Allow the wireless link to settle before querying it.
    if(Read(MouseQuery.Polling)[1]!=8000/hz)throw new IOException("Polling-rate readback did not match. Refresh to check the current mouse settings.");
   }
   public void SetIdle(int seconds) {Exchange(RazerProtocol.Idle(seconds));if(RazerProtocol.U16(Read(MouseQuery.Idle),0)!=seconds)throw new IOException("Sleep-time readback did not match. Refresh to check the current mouse settings.");}
   byte[] Exchange(byte[] report) {
-   using(var ownership=new Mutex(false,"Local\\EmberRGB.ViperV3Pro.Settings")) {
-    bool acquired=false;
-    try {try{acquired=ownership.WaitOne(0);}catch(AbandonedMutexException){acquired=true;}
-     if(!acquired)throw new IOException("Another EmberRGB mouse command is in progress.");
-     if(!HidD_SetFeature(handle,report,report.Length))throw new Win32Exception(Marshal.GetLastWin32Error(),"Mouse feature request failed.");
-     Thread.Sleep(60);
-     var reply=new byte[91];
-     if(!HidD_GetFeature(handle,reply,reply.Length))throw new Win32Exception(Marshal.GetLastWin32Error(),"Mouse feature response failed.");
-     return RazerProtocol.Response(report,reply);
-    }finally{if(acquired)ownership.ReleaseMutex();}
-   }
+   return RazerExchange.Run(report,
+    b=>{if(!HidD_SetFeature(handle,b,b.Length))throw new Win32Exception(Marshal.GetLastWin32Error(),"Mouse feature request failed.");},
+    ()=>{var reply=new byte[91];if(!HidD_GetFeature(handle,reply,reply.Length))throw new Win32Exception(Marshal.GetLastWin32Error(),"Mouse feature response failed.");return reply;},
+    Thread.Sleep);
   }
-  public void Dispose(){handle.Dispose();}
+  public void Dispose(){if(disposed)return;disposed=true;handle.Dispose();ownership.ReleaseMutex();ownership.Dispose();}
  }
 }
