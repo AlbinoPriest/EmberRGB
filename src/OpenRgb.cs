@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+﻿// SPDX-License-Identifier: GPL-2.0-or-later
 // Implements the public OpenRGB SDK v2 wire format (compatible with server v6).
 // Format reference: OpenRGB NetworkProtocol and RGBController serializers.
 // Copyright OpenRGB contributors; see THIRD-PARTY-NOTICES.md.
@@ -16,6 +16,7 @@ namespace EmberRGB {
   public uint Id,Type,Active; public string Name,Vendor,Description,Version,Serial,Location,Key;
   public readonly List<RgbMode> Modes=new List<RgbMode>(); public readonly List<RgbZone> Zones=new List<RgbZone>(); public uint[] Colours;
   public string DisplayName {get{int address=Location.LastIndexOf("0x",StringComparison.Ordinal);return Name=="ENE DRAM"?"G.Skill DDR5 · "+(address>=0?Location.Substring(address):Key):Name.Replace("ASUS ROG STRIX GeForce RTX 4080 Gaming","ROG Strix RTX 4080").Replace("ASUS ROG MAXIMUS Z690 HERO","ROG Maximus Z690 Hero");}}
+  public bool Incomplete {get{return String.IsNullOrWhiteSpace(Name)&&Zones.Count==0;}}
   public bool Allowed {get{return (Vendor=="ASUS" && Name.IndexOf("Z690 HERO",StringComparison.OrdinalIgnoreCase)>=0) || (Type==1 && (Vendor.IndexOf("G.Skill",StringComparison.OrdinalIgnoreCase)>=0 || Name.IndexOf("G.Skill",StringComparison.OrdinalIgnoreCase)>=0 || (Vendor=="ENE" && Name=="ENE DRAM" && Version=="AUDA0-E6K5-0101")));}}
  }
  public sealed class OpenRgb : IDisposable {

@@ -22,7 +22,7 @@ namespace EmberRGB {
   }
   void ToggleMaximize(){if(window.WindowState==WindowState.Maximized)SystemCommands.RestoreWindow(window);else SystemCommands.MaximizeWindow(window);}
   internal void UpdateShellLayout(double width,double height){
-   bool small=width<1080,tight=height<620,dense=height<740,collapsed=!(settings.SidebarExpanded??width>=1080);double side=collapsed?60:176,content=width-side-(small?32:48);bool processorStack=content<660,middleStack=content<760,lightingStack=content<840;int mode=(small?1:0)|(tight?2:0)|(processorStack?4:0)|(middleStack?8:0)|(lightingStack?16:0)|(dense?32:0)|(collapsed?64:0);
+   bool small=width<1080,tight=height<620,dense=height<740,collapsed=!(settings.SidebarExpanded??width>=1080);double side=collapsed?60:176,content=width-side-(small?32:48);bool processorStack=content<660,middleStack=content<760;int mode=(small?1:0)|(tight?2:0)|(processorStack?4:0)|(middleStack?8:0)|(dense?32:0)|(collapsed?64:0);
    monitorContentWidth=content;if(mode!=shellLayout){shellLayout=mode;Find<Grid>("ShellBody").ColumnDefinitions[0].Width=new GridLength(side);Find<Border>("Sidebar").Padding=collapsed?new Thickness(7,18,7,14):new Thickness(12,18,12,18);foreach(var label in navigationLabels)label.Visibility=collapsed?Visibility.Collapsed:Visibility.Visible;
     foreach(string name in new[]{"MonitoringNav","SpecsNav","LightingNav","AmbientNav","MouseNav","SettingsNav"}){var button=Find<Button>(name);button.Padding=collapsed?new Thickness(13,12,13,12):new Thickness(14,11,14,11);button.HorizontalContentAlignment=collapsed?HorizontalAlignment.Center:HorizontalAlignment.Left;}
     Find<TextBlock>("SidebarLabel").Visibility=Find<TextBlock>("SidebarFootnote").Visibility=collapsed?Visibility.Collapsed:Visibility.Visible;Find<TextBlock>("HeaderContext").Visibility=Visibility.Visible;Find<TextBlock>("PageTitle").Visibility=tight?Visibility.Collapsed:Visibility.Visible;Find<Grid>("ContentRoot").Margin=small?new Thickness(16,12,16,12):new Thickness(24,18,24,16);
@@ -32,9 +32,19 @@ namespace EmberRGB {
      monitorMiddleGrid.RowDefinitions.Clear();monitorMiddleGrid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});if(middleStack)monitorMiddleGrid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});monitorMiddleGrid.ColumnDefinitions[4].Width=middleStack?new GridLength(0):new GridLength(1.2,GridUnitType.Star);monitorMiddleGrid.ColumnDefinitions[3].Width=new GridLength(middleStack?0:14);Grid.SetColumn(monitorStorageCard,middleStack?0:4);Grid.SetRow(monitorStorageCard,middleStack?1:0);Grid.SetColumnSpan(monitorStorageCard,middleStack?3:1);monitorStorageCard.Margin=middleStack?new Thickness(0,12,0,0):new Thickness(0);
      foreach(var pair in monitorGaugeHosts){int size=pair.Key=="Memory"?(small?86:90):(small?94:100);pair.Value.Width=pair.Value.Height=size;monitorMeters[pair.Key].Width=monitorMeters[pair.Key].Height=size;monitorText[pair.Key].FontSize=small?25:29;}foreach(var row in monitorProcessorRows.Values)row.ColumnDefinitions[0].Width=new GridLength(small?104:116);
     }
-    ApplyMonitorDensity(dense);var page=Find<Grid>("LightingPage");var devices=Find<Grid>("LightingDevices");var controls=Find<Grid>("LightingControls");page.RowDefinitions.Clear();page.RowDefinitions.Add(new RowDefinition{Height=lightingStack?GridLength.Auto:new GridLength(1,GridUnitType.Star)});if(lightingStack)page.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});page.ColumnDefinitions[0].Width=lightingStack?new GridLength(1,GridUnitType.Star):new GridLength(small?230:260);page.ColumnDefinitions[1].Width=new GridLength(lightingStack?0:20);page.ColumnDefinitions[2].Width=lightingStack?new GridLength(0):new GridLength(1,GridUnitType.Star);Grid.SetColumn(controls,lightingStack?0:2);Grid.SetRow(controls,lightingStack?1:0);devices.Height=lightingStack?230:Double.NaN;controls.Height=Double.NaN;devices.Margin=lightingStack?new Thickness(0,0,0,14):new Thickness(0);Find<ScrollViewer>("DeviceScroll").MaxHeight=lightingStack?180:Double.PositiveInfinity;
+    ApplyMonitorDensity(dense);
+
    }
-   Find<Grid>("LightingPage").Height=Double.NaN;
+   LayoutLightingPage(content);
+  }
+  void LayoutLightingPage(double content){
+   // Keep the original side-by-side device list and colour controls at every
+   // supported window size. Each column scrolls within the available page height.
+   var page=Find<Grid>("LightingPage");page.Height=Double.NaN;if(page.RowDefinitions.Count!=1){page.RowDefinitions.Clear();page.RowDefinitions.Add(new RowDefinition());}
+   double left=content<650?180:content<900?230:260;page.ColumnDefinitions[0].Width=new GridLength(left);page.ColumnDefinitions[1].Width=new GridLength(content<650?14:20);page.ColumnDefinitions[2].Width=new GridLength(1,GridUnitType.Star);
+   var devices=Find<Grid>("LightingDevices");devices.Height=Double.NaN;devices.Margin=new Thickness(0);Find<ScrollViewer>("DeviceScroll").MaxHeight=Double.PositiveInfinity;
+   var controls=Find<ScrollViewer>("LightingControlsScroll");Grid.SetColumn(controls,2);Grid.SetRow(controls,0);
+   bool narrow=content-left-20<390;Find<Border>("LightingColourCard").Padding=narrow?new Thickness(14):new Thickness(22,18,22,18);Find<Grid>("LightingColourLayout").ColumnDefinitions[0].Width=new GridLength(narrow?128:185);var wheel=Find<Viewbox>("LightingWheelView");wheel.MaxWidth=wheel.MaxHeight=narrow?122:170;
   }
  }
 }

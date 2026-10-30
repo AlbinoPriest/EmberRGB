@@ -112,3 +112,5 @@ App traffic can start automatically after one-time setup in Preferences → Sens
 Lighting and ambient controls now apply live; mouse polling saves on selection, and DPI/sleep fields save on Enter or leaving the field. The sidebar hamburger remembers expanded/collapsed navigation. See [live controls and independent device colours](docs/LIVE-CONTROLS.md).
 
 0.11.1 corrects live-edit validation/status feedback and shows the installed version in Preferences.
+
+0.11.2 restores the earlier two-column device-lighting layout while preserving live controls. Incomplete backend detection and missing saved zones are reported in diagnostics.

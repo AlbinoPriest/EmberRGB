@@ -25,3 +25,5 @@ Only settings that changed are written. Each request checks the current device s
 ## Navigation and monitoring
 
 The hamburger expands/collapses the sidebar and remembers that choice. New/legacy installations retain the responsive default until a choice is made. System specs has a GPU board icon. CPU/GPU component power appears as a small `· 66 W` style value in each header, with a descriptive tooltip; the strip below focuses on PSU power and coolant temperature. No additional metric polling is needed.
+
+In 0.11.2 the device-lighting page retains the earlier side-by-side device list and colour/preset controls even with the sidebar expanded. Each column scrolls independently on small windows; live editing behavior is unchanged.

@@ -210,3 +210,14 @@ The independent review checked queue isolation and Quit draining. Quit disables 
 Reviewed the running dashboard, CPU details, System specs and device lighting at the user's current window size. Corrected misleading “Updating” feedback when no valid command can be queued. Invalid hex input now removes older unsent edits for the currently selected zones while preserving captured edits for other zones; an in-flight hardware command cannot be recalled. Regression checks verify pending-edit cancellation, target isolation and validation messages, without hardware writes. Preferences displays the assembly version to identify the installed build. Current compact/wide fixtures and the full package checks remain required.
 
 Remaining UX priorities: saved-colour previews and a mixed-selection indication; clearer sensor/helper connection status and recovery actions; preset rename/delete management; and graph time/scale labels. These are recommendations, not shipped features in this audit.
+
+
+## Device-lighting layout repair and motherboard recovery — 0.11.2
+
+The expanded sidebar reduced content width below the lighting page's stacking breakpoint. This produced a full-width device list above the colour controls, nested scrolling and clipped controls. The lighting page now retains its original two-column arrangement at every supported width: devices at left, colour/presets at right. Each column scrolls within the page height. The colour wheel scales down only in the narrowest layouts. Live controls remain enabled and Apply remains hidden.
+
+A dedicated offscreen test uses four populated device cards and five motherboard zones at 720, 960, 1014 and 1240 pixels, with both sidebar states. It checks column placement, bounded hex input, independent scrolling at minimum size and no lighting writes/settings changes. The full package now has nineteen test suites.
+
+After the reported reboot, a direct SDK probe showed an unnamed controller with version “1” and zero zones in place of the motherboard. Windows still reported AURA LED Controller (0B05:18F3) as present and healthy. Restarting the existing OpenRGB service with the user's Windows elevation restored ROG Maximus Z690 Hero, firmware AULA3-6K75-0309, with five zones. No device allowlist, firmware, RGB header size or cooling setting was changed. This establishes recovery from an incomplete backend detection session; the exact startup failure is not proven, and a subsequent full Windows reboot has not yet been tested.
+
+Unnamed/empty backend inventory and missing saved zones now produce availability diagnostics instead of silently treating the detected subset as a complete setup. Saved per-zone colours remain preserved for missing devices. EmberRGB does not silently request elevation or restart system services at startup.

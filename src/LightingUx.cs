@@ -161,6 +161,7 @@ namespace EmberRGB {
     aura = new LightingHub(); await aura.DiscoverAsync(); sessionConnected = true;
     uxSync = true; RenderDevices(selection); uxSync = false; dirty = wasDirty;
     var hub = (LightingHub)aura; int count = aura.Zones.Select(z => z.DeviceName).Distinct().Count();
+    int missing=LightingStateMemory.Saved(settings).SelectMany(p=>p.Zones).Distinct().Except(aura.Zones.Select(z=>z.Key)).Count();if(missing>0)hub.Notes.Add(missing+" saved lighting zone(s) are unavailable. Their saved colours are retained.");
     State(count + " devices ready", hub.Notes.Count == 0 ? "Select devices, then choose a colour. Changes apply live." : "Some devices are unavailable. See Preferences for details.");
     Find<TextBox>("Diagnostics").Text = aura.Firmware + "\r\n\r\n" + String.Join("\r\n", hub.Devices.Select(d => d.Name + " · " + d.Version + " · " + (d.Allowed ? "enabled" : "excluded from writes")).ToArray()) + "\r\n" + String.Join("\r\n", hub.Notes) + "\r\n\r\nConfigured header sizes do not confirm attached LED counts. The GPU waterblock uses a motherboard header. Monitor Aura support is still separate.";
    } catch (Exception e) { uxSync = false; Disconnect(); State("Couldn't connect to lighting", e.GetBaseException().Message); }

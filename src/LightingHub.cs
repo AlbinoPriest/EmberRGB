@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -20,6 +20,7 @@ namespace EmberRGB {
   public async Task DiscoverAsync(){
    rgb=new OpenRgbLighting();
    try{await rgb.DiscoverAsync();}catch(Exception e){rgb.Dispose();rgb=null;Notes.Add("OpenRGB: "+e.GetBaseException().Message);}
+   if(rgb!=null&&rgb.Devices.Any(d=>d.Incomplete))Notes.Add("OpenRGB returned an unnamed controller with no lighting zones. Its device detection is incomplete; restart the OpenRGB lighting service, then refresh devices.");
    bool backendOwnsKeyboard=Devices.Any(d=>d.Location.IndexOf("vid_320f&pid_5044",StringComparison.OrdinalIgnoreCase)>=0);
    if(backendOwnsKeyboard)Notes.Add("Keyboard is listed by OpenRGB; its direct VIA adapter stays disconnected to avoid competing access.");
    else {
