@@ -2,7 +2,7 @@ param([string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $OutputDirectory = Join-Path $PSScriptRoot 'bin' }
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
-$refs = @('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Xaml.dll','System.Runtime.Serialization.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll') | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
+$refs = @('System.dll','System.Core.dll','System.Xml.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Xaml.dll','System.Runtime.Serialization.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll') | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 $source = Get-ChildItem (Join-Path $PSScriptRoot 'src') -Filter '*.cs' | ForEach-Object FullName
 $icon = Join-Path $PSScriptRoot 'assets\EmberRGB.ico'
@@ -32,3 +32,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Lighting restoration checks could not build' }
 
 & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:MonitoringTests ('/out:'+(Join-Path $OutputDirectory 'MonitoringTests.exe')) ('/resource:'+(Join-Path $PSScriptRoot 'src\MainWindow.xaml')+',Ember.UI') @refs @source (Join-Path $PSScriptRoot 'tests\MonitoringTests.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Monitoring checks could not build' }
+
+& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:winexe ('/out:'+(Join-Path $OutputDirectory 'EmberRGB.Network.exe')) ('/win32icon:'+$icon) ('/reference:'+(Join-Path $framework 'System.Core.dll')) ('/reference:'+(Join-Path $framework 'System.Xml.dll')) (Join-Path $PSScriptRoot 'src\NetworkDetails.cs') (Join-Path $PSScriptRoot 'helpers\NetworkEntry.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Network helper could not build' }
+& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:ProcessDetailsTests ('/out:'+(Join-Path $OutputDirectory 'ProcessDetailsTests.exe')) @refs @source (Join-Path $PSScriptRoot 'tests\ProcessDetailsTests.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Process detail checks could not build' }

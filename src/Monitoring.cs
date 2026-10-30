@@ -51,22 +51,23 @@ namespace EmberRGB {
    var result=new List<SensorReading>((int)rn);for(int i=0;i<rn;i++){if(descriptors[i]==null)continue;double value=BitConverter.ToDouble(data,(int)(ro+i*rs)+284);values[i]=value;if(Double.IsNaN(value)||Double.IsInfinity(value))continue;var description=descriptors[i];result.Add(new SensorReading{Key=description.Key,Sensor=description.Sensor,Label=description.Label,Unit=description.Unit,Value=value});}published=result;return result;
   }
  }
- public sealed class ProcessUsage {public string Name;public int Id;public double Cpu;public bool CpuKnown;public long Memory;}
+ public sealed class ProcessUsage {public string Name;public int Id;public double Cpu;public bool CpuKnown;public long Memory;public double? Gpu,Download,Upload;public Dictionary<string,double> GpuEngines;}
  public sealed class DiskUsage {public string Name;public long Total,Free;}
  public sealed class MonitorSnapshot {
   public double? Cpu,Gpu,CpuTemperature,GpuTemperature,CpuClock,GpuClock,CpuFan,GpuFan;
   public ulong MemoryTotal,MemoryAvailable;public double? Download,Upload;
-  public string CpuName="Processor",GpuName="Graphics",SensorStatus;
+  public string CpuName="Processor",GpuName="Graphics",SensorStatus,ProcessStatus;
+  public List<AppUsage> Apps=new List<AppUsage>();
   public List<SensorReading> Sensors=new List<SensorReading>();public List<ProcessUsage> Processes=new List<ProcessUsage>();public List<DiskUsage> Disks=new List<DiskUsage>();
  }
- public sealed class MonitoringSampler {
+ public sealed class MonitoringSampler : IDisposable {
   [StructLayout(LayoutKind.Sequential)] struct Memory {public uint Length,Load;public ulong TotalPhysical,AvailablePhysical,TotalPage,AvailablePage,TotalVirtual,AvailableVirtual,AvailableExtended;}
   [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Memory memory);
   [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle,out long kernel,out long user);
   long lastIdle,lastTotal;double lastTime,lastProcessTime;readonly Stopwatch clock=Stopwatch.StartNew();readonly HwInfoDecoder sensorDecoder=new HwInfoDecoder(UsedSensor);
   readonly Dictionary<string,Tuple<long,long>> network=new Dictionary<string,Tuple<long,long>>();
-  readonly Dictionary<int,Tuple<long,double>> processCpu=new Dictionary<int,Tuple<long,double>>();
-  List<ProcessUsage> processes=new List<ProcessUsage>();List<DiskUsage> disks=new List<DiskUsage>();double lastDisk=-60;
+  ProcessCounters counters;public ProcessNetworkClient Network;public string ProcessStatus;
+  List<ProcessUsage> processes=new List<ProcessUsage>();List<AppUsage> apps=new List<AppUsage>();List<DiskUsage> disks=new List<DiskUsage>();double lastDisk=-60;
   public MonitorSnapshot Read(string cpuFanKey=null,string gpuFanKey=null){
    double now=clock.Elapsed.TotalSeconds;var result=new MonitorSnapshot();
    long idle,kernel,user;if(GetSystemTimes(out idle,out kernel,out user)){long total=kernel+user;if(lastTotal>0&&total>lastTotal)result.Cpu=Clamp(100.0*(total-lastTotal-(idle-lastIdle))/(total-lastTotal));lastIdle=idle;lastTotal=total;}
@@ -76,15 +77,15 @@ namespace EmberRGB {
    try{foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces().Where(a=>a.OperationalStatus==OperationalStatus.Up&&(a.NetworkInterfaceType==NetworkInterfaceType.Ethernet||a.NetworkInterfaceType==NetworkInterfaceType.Wireless80211)&&a.Description.IndexOf("virtual",StringComparison.OrdinalIgnoreCase)<0)){
     try{var stats=adapter.GetIPStatistics();Tuple<long,long> old;active.Add(adapter.Id);if(lastTime>0&&now>lastTime&&network.TryGetValue(adapter.Id,out old)&&stats.BytesReceived>=old.Item1&&stats.BytesSent>=old.Item2){received+=(stats.BytesReceived-old.Item1)/(now-lastTime);sent+=(stats.BytesSent-old.Item2)/(now-lastTime);hasNetwork=true;}network[adapter.Id]=Tuple.Create(stats.BytesReceived,stats.BytesSent);}catch{}
    }}catch{}foreach(var key in network.Keys.Where(k=>!active.Contains(k)).ToArray())network.Remove(key);lastTime=now;if(hasNetwork){result.Download=received;result.Upload=sent;}
-   if(now-lastProcessTime>=3||processes.Count==0){processes=ReadProcesses(now);lastProcessTime=now;}result.Processes=processes;
+   if(now-lastProcessTime>=3||processes.Count==0){processes=ReadProcesses(now);apps=AppUsageGroups.Group(processes);lastProcessTime=now;}result.Processes=processes;result.Apps=apps;result.ProcessStatus=ProcessStatus;
    if(now-lastDisk>=30){var found=new List<DiskUsage>();foreach(var drive in DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed)){try{if(drive.IsReady)found.Add(new DiskUsage{Name=drive.Name,Total=drive.TotalSize,Free=drive.TotalFreeSpace});}catch{}}disks=found;lastDisk=now;}result.Disks=disks;
    return result;
   }
   List<ProcessUsage> ReadProcesses(double now){
-   var result=new List<ProcessUsage>();var active=new HashSet<int>();
-   foreach(var process in Process.GetProcesses())using(process){try{int id=process.Id;if(id==0)continue;long started=process.StartTime.Ticks;double cpu=process.TotalProcessorTime.TotalSeconds;Tuple<long,double> old;bool known=processCpu.TryGetValue(id,out old)&&old.Item1==started&&now>lastProcessTime;double usage=known?Clamp(100*(cpu-old.Item2)/(now-lastProcessTime)/Environment.ProcessorCount):0;processCpu[id]=Tuple.Create(started,cpu);active.Add(id);result.Add(new ProcessUsage{Name=process.ProcessName,Id=id,Cpu=usage,CpuKnown=known,Memory=process.WorkingSet64});}catch{}}
-   foreach(int id in processCpu.Keys.Where(k=>!active.Contains(k)).ToArray())processCpu.Remove(id);return result;
+   try{if(counters==null)counters=new ProcessCounters();var result=counters.Read();var rates=Network==null?null:Network.Read();if(rates!=null)foreach(var process in result){NetworkRate rate;process.Download=rates.TryGetValue(process.Id,out rate)?rate.Download:0;process.Upload=rate==null?0:rate.Upload;}ProcessStatus=Network==null||!Network.Connected?"Enable app network details for traffic by app":Network.Status;return result;}
+   catch(Exception e){if(counters!=null){counters.Dispose();counters=null;}ProcessStatus=e.Message;return new List<ProcessUsage>();}
   }
+  public void Dispose(){if(counters!=null){counters.Dispose();counters=null;}}
   static bool UsedSensor(SensorReading r){return r.Unit=="RPM"||(r.Sensor.StartsWith("CPU [#0]",StringComparison.OrdinalIgnoreCase)&&(r.Label=="CPU Package"||(r.Unit=="MHz"&&r.Label.EndsWith(" Clock"))))||(r.Sensor.StartsWith("GPU [#0]",StringComparison.OrdinalIgnoreCase)&&(r.Label=="GPU Temperature"||r.Label=="GPU Core Load"||r.Label=="GPU Clock"));}
   public static double Clamp(double value){return Math.Max(0,Math.Min(100,value));}
   static double? Find(MonitorSnapshot s,Func<SensorReading,bool> predicate){var reading=s.Sensors.FirstOrDefault(predicate);return reading==null?(double?)null:reading.Value;}

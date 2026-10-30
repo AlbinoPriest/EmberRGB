@@ -6,7 +6,7 @@ EmberRGB exists to make a handful of RGB controls pleasant to use without a hard
 
 ## Monitoring landing page
 
-Monitoring is now the default page: CPU/GPU load, temperature and clocks, CPU-header RPM, RAM, network totals, storage and top processes. It reuses the HWiNFO shared-memory feed already running for Stream Deck on the test PC. HWiNFO remains a separate dependency for hardware sensors; the non-Pro feed has a 12-hour session limit. There is no cooling control or second sensor service. Sampling pauses when the dashboard is hidden or another page is open. Startup can show the dashboard on a remembered display. See [data sources, limits and startup placement](docs/MONITORING.md) and [measured costs](docs/RESOURCES.md).
+Monitoring is now the default page: CPU/GPU load, temperature and clocks, CPU-header RPM, RAM, network totals, storage and sortable top apps/processes. CPU, GPU and RAM cards identify their highest-usage app. Optional app network details identify traffic by process. The integrated header and responsive sidebar let the window shrink to 720 × 480, with scrolling and stacked cards where needed. See [process details and network permission](docs/PROCESS-DETAILS.md). It reuses the HWiNFO shared-memory feed already running for Stream Deck on the test PC. HWiNFO remains a separate dependency for hardware sensors; the non-Pro feed has a 12-hour session limit. There is no cooling control or second sensor service. Sampling pauses when the dashboard is hidden or another page is open. Startup can show the dashboard on a remembered display. See [data sources, limits and startup placement](docs/MONITORING.md) and [measured costs](docs/RESOURCES.md).
 
 ## Current hardware preview
 

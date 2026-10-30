@@ -83,3 +83,16 @@ Two simultaneous approximately 45.7-second desktop samples with both monitoring 
 ## Dashboard allocation pass — 0.6.2
 
 Bulk sensor reads, validated metadata caching, filtering to all needed readings/all RPM sources, and retained WPF process/disk rows reduce recurring managed allocation in the 30-frame offscreen workload from 45.79 to 29.95 MiB (about 35%). CPU-seconds were 0.5938 versus 0.5156. Real visible-app CPU was essentially unchanged (0.05703% versus 0.05562% across two roughly 45.7-second windows), and resident RAM increased approximately 5 MiB in the new process. No RAM saving or meaningful whole-stack CPU improvement is established by this pass. One-second updates, all controls and 40-fps screen sync remain unchanged. See [implementation, regression checks and measurement limits](OPTIMIZATION.md).
+
+## Process-detail release — 0.7.0
+
+One 45.776-second simultaneous desktop sample after installing 0.7.0, with Monitoring visible at approximately 960 x 640 on DISPLAY1, one-second dashboard updates, three-second process counters and the existing 40-fps AmbientLite companion. UI inspection was detached before sampling. The optional elevated network helper was off and absent. No backend refresh settings were changed.
+
+| Scope | Whole-machine CPU | Summed working set | Private resident RAM | Private commit |
+|---|---:|---:|---:|---:|
+| EmberRGB alone | 0.05973% | 140.33 MiB | 68.79 MiB | 146.69 MiB |
+| EmberRGB + AmbientLite + OpenRGB + HWiNFO | 0.69120% | 317.27 MiB | 146.47 MiB | 432.14 MiB |
+| Above plus both Stream Deck sensor helpers | 0.74667% | 363.38 MiB | 169.74 MiB | 494.95 MiB |
+| CAM, eight processes including its service/helpers | 0.75379% | 567.46 MiB | 144.98 MiB | 798.10 MiB |
+
+EmberRGB CPU ranged from 0.05548% to 0.06402% over the three intervals. Full-core mean busiest GPU-engine use was 0.467%, versus CAM 0.051%, with screen capture still active. These are short simultaneous observations, not controlled matched before/after benchmarks. Window size, live workload, shared-page accounting and sensor/capture dependencies differ. The richer dashboard shows no obvious large CPU increase against the prior 0.05562% observation, but neither a performance improvement nor lower RAM is established. The expanded stack's private resident RAM remains higher than CAM's in this sample, while working-set and commit totals are lower. App-level ETW tracking adds an elevated process and kernel tracing; its resource overhead is unmeasured and excluded here. No gaming FPS, energy or long-duration stability claim is made. Raw output: outputs/dashboard-070-resource-check.json in the local workspace.

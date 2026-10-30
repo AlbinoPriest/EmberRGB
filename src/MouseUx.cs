@@ -17,7 +17,7 @@ namespace EmberRGB {
   void ConfigureMouse() {
    Find<Button>("MouseNav").Click+=async(s,e)=>{
     HideMonitoring();HideAmbient();
-    Find<Grid>("LightingPage").Visibility=Visibility.Collapsed;
+    Find<Grid>("LightingPage").Visibility=Visibility.Collapsed;Find<ScrollViewer>("LightingScroll").Visibility=Visibility.Collapsed;
     Find<ScrollViewer>("SettingsPage").Visibility=Visibility.Collapsed;
     Find<Border>("LightingStatus").Visibility=Visibility.Collapsed;
     Find<Border>("ApplyBar").Visibility=Visibility.Collapsed;

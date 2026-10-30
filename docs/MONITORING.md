@@ -1,4 +1,4 @@
-# Monitoring dashboard — 0.6.2 preview
+# Monitoring dashboard — 0.7.0 preview
 
 Monitoring is EmberRGB's landing page. Device lighting, Ambient lighting, Mouse and Preferences remain in the sidebar. The cards follow the useful layout of CAM's monitoring page with EmberRGB's existing charcoal/coral style; no CAM assets or implementation are copied.
 
@@ -10,7 +10,7 @@ Monitoring is EmberRGB's landing page. Device lighting, Ambient lighting, Mouse 
 - The RTX 4080 uses a waterblock, so its onboard fan value is not treated as waterblock cooling speed. GPU cooling is initially unassigned. Sensor settings lets the user select a verified RPM source for either fan field, using stable sensor-instance/reading IDs. No cooling control commands exist in this module.
 - Network: byte deltas summed across active Ethernet/Wi-Fi adapters, excluding descriptions containing virtual. VPN/bridged arrangements can require further validation; adapter resets/new interfaces warm up before rates are shown.
 - Storage: used/total space on ready fixed volumes, refreshed every 30 seconds.
-- Top processes: CPU deltas normalized across the whole machine and working set, sampled every 3 seconds. Sort by CPU or memory. Protected/exited processes can be omitted; CPU is unavailable until a second sample. No per-process GPU/network tracing or kernel event collection is enabled in this preview.
+- Top apps/processes: native Windows PDH counters sampled every 3 seconds. CPU is normalized across all logical processors; RAM is private resident memory. GPU is the busiest engine, with matching engines combined when grouping an app. CPU warms up before appearing. Unavailable values remain blank. See [process and network details](PROCESS-DETAILS.md).
 
 There is one background sampler at a time. Refresh defaults to one second, with 2/5-second choices. Sampling stops while the window is hidden/minimized or another sidebar page is open. There is no continuously animated gauge. RGB and mouse input/configuration are independent of monitoring.
 

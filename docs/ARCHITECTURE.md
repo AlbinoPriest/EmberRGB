@@ -40,3 +40,7 @@ Phase 2 uses an in-process Windows HID feature-report adapter for the verified w
 ## Unified controls and companion engine
 
 The 0.5.0 sidebar adds Ambient lighting through a versioned same-user named pipe. AmbientLite remains a separate native process/repository and the sole owner of its strip and capture pipeline. The full package bundles a pinned MIT companion with retained notices. Hidden companion mode still initializes WPF; no memory savings or headless runtime is claimed. See [integration design and limits](AMBIENT-INTEGRATION.md).
+
+## Process monitoring and responsive shell — 0.7.0
+
+Native PDH supplies process CPU/private resident memory and GPU engine counters; the dashboard groups related executables and retains existing three-second process sampling. Per-app TCP/UDP accounting is an optional, separately elevated, bounded local ETW collector, with no installed service or driver. It is disabled at startup and pauses tracing with dashboard visibility. See PROCESS-DETAILS.md for IPC, permission and accounting limits. The main WPF app uses WindowChrome for its integrated caption and changes layout at width breakpoints; it does not add a web runtime.

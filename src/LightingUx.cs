@@ -26,8 +26,8 @@ namespace EmberRGB {
    Find<Button>("ReleaseButton").Click += (s, e) => ReleaseLighting();
    foreach (string name in new[] { "StaticMode", "BreatheMode", "CycleMode" }) Find<RadioButton>(name).Checked += (s, e) => DraftChanged();
    window.PreviewKeyDown += async (s, e) => {
-    if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Enter && Find<Button>("ApplyButton").IsEnabled) { e.Handled = true; await Apply(false); }
-    else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.S && Find<Button>("SavePreset").IsEnabled) { e.Handled = true; SavePreset(); }
+    if (Find<ScrollViewer>("LightingScroll").Visibility==Visibility.Visible && Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Enter && Find<Button>("ApplyButton").IsEnabled) { e.Handled = true; await Apply(false); }
+    else if (Find<ScrollViewer>("LightingScroll").Visibility==Visibility.Visible && Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.S && Find<Button>("SavePreset").IsEnabled) { e.Handled = true; SavePreset(); }
    };
   }
   void AddColours() {
@@ -49,7 +49,7 @@ namespace EmberRGB {
    Find<ScrollViewer>("MousePage").Visibility=Visibility.Collapsed;
    Find<Border>("MouseApplyBar").Visibility=Visibility.Collapsed;
    Find<Border>("LightingStatus").Visibility=Visibility.Visible;
-   Find<Grid>("LightingPage").Visibility = preferences ? Visibility.Collapsed : Visibility.Visible;
+   Find<Grid>("LightingPage").Visibility = preferences ? Visibility.Collapsed : Visibility.Visible;Find<ScrollViewer>("LightingScroll").Visibility=preferences?Visibility.Collapsed:Visibility.Visible;
    Find<ScrollViewer>("SettingsPage").Visibility = preferences ? Visibility.Visible : Visibility.Collapsed;
    Find<Border>("ApplyBar").Visibility = preferences ? Visibility.Collapsed : Visibility.Visible;
    Navigation(preferences?"SettingsNav":"LightingNav");

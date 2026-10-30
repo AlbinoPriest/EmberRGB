@@ -7,7 +7,7 @@ $services=@(Get-CimInstance Win32_Service | Where-Object {$_.Name -in @('CAMServ
 $camService=@($services | Where-Object Name -eq 'CAMService' | ForEach-Object ProcessId)
 $inventory=@(foreach($p in $all){
  $group=switch -Regex ($p.Name){
-  '^(EmberRGB|AmbientLite|OpenRGB|HWiNFO64)\.exe$' {'Ember complete core';break}
+  '^(EmberRGB(\.Network)?|AmbientLite|OpenRGB|HWiNFO64)\.exe$' {'Ember complete core';break}
   '^(NZXT CAM|cam_helper)\.exe$' {'CAM';break}
   '^(hwinfo|hwinfo-plugin)\.exe$' {'Stream Deck sensor helpers';break}
   '^StreamDeck\.exe$' {'Shared Stream Deck platform';break}
