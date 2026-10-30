@@ -44,3 +44,7 @@ The 0.5.0 sidebar adds Ambient lighting through a versioned same-user named pipe
 ## Process monitoring and responsive shell — 0.7.0
 
 Native PDH supplies process CPU/private resident memory and GPU engine counters; the dashboard groups related executables and retains existing three-second process sampling. Per-app TCP/UDP accounting is an optional, separately elevated, bounded local ETW collector, with no installed service or driver. It is disabled at startup and pauses tracing with dashboard visibility. See PROCESS-DETAILS.md for IPC, permission and accounting limits. The main WPF app uses WindowChrome for its integrated caption and changes layout at width breakpoints; it does not add a web runtime.
+
+## Detail windows and system inventory — 0.8.0
+
+Owned WPF detail windows reuse the existing Monitoring sampler. Histories are bounded to 120 samples, include gaps across pauses/unavailable sources and are kept only in memory. Detail windows close on hide/minimize, page changes and Quit. System specs reads cached, explicit WMI fields only when opened/refreshed, on a background task; System.Management is an existing .NET Framework component. No inventory loop, external library, additional driver or service was added. Sensor selection separates regular core clocks from effective/bus/ring clocks and pairs power readings by PSU source. See MONITORING-DETAILS.md for measurement definitions.

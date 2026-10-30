@@ -1,0 +1,34 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace EmberRGB {
+ public sealed partial class App {
+  void WireMonitorDetails(Border card,string key){
+   card.Focusable=true;card.Cursor=Cursors.Hand;card.ToolTip=(key=="Cpu"?"CPU busy time across all logical processors. ":key=="Gpu"?"GPU core load from HWiNFO. ":"")+"Open "+(key=="Memory"?"memory":key.ToLowerInvariant())+" details";
+   card.GotKeyboardFocus+=(s,e)=>{if(e.OriginalSource==card){card.BorderBrush=new SolidColorBrush(Color.FromRgb(243,148,133));card.BorderThickness=new Thickness(1);}};card.LostKeyboardFocus+=(s,e)=>{card.BorderBrush=Brushes.Transparent;card.BorderThickness=new Thickness(0);};
+   System.Windows.Automation.AutomationProperties.SetName(card,(key=="Memory"?"Memory":key)+" details");
+   card.MouseLeftButtonUp+=(s,e)=>{if(IsEmbeddedAction(e.OriginalSource as DependencyObject,card))return;e.Handled=true;OpenMonitoringDetail(key);};
+   card.KeyDown+=(s,e)=>{if(e.OriginalSource==card&&(e.Key==Key.Enter||e.Key==Key.Space)){e.Handled=true;OpenMonitoringDetail(key);}};
+  }
+  static bool IsEmbeddedAction(DependencyObject source,DependencyObject stop){for(var current=source;current!=null&&current!=stop;){if(current is ButtonBase||current is ScrollBar)return true;current=current is Visual?VisualTreeHelper.GetParent(current):LogicalTreeHelper.GetParent(current);}return false;}
+  void WireProcessDetails(Grid row){
+   row.Background=Brushes.Transparent;row.Focusable=true;row.Cursor=Cursors.Hand;row.ToolTip="Open app/process details";
+   row.MouseLeftButtonUp+=(s,e)=>{var selected=row.Tag as AppUsage;if(selected!=null){e.Handled=true;OpenProcessDetail(selected);}};
+   row.KeyDown+=(s,e)=>{if(e.Key==Key.Enter||e.Key==Key.Space){var selected=row.Tag as AppUsage;if(selected!=null){e.Handled=true;OpenProcessDetail(selected);}}};
+   row.GotKeyboardFocus+=(s,e)=>row.Background=new SolidColorBrush(Color.FromRgb(48,41,44));row.LostKeyboardFocus+=(s,e)=>row.Background=Brushes.Transparent;
+  }
+  Border EnvironmentCard(string title,string key){var body=new StackPanel{Orientation=Orientation.Horizontal};var label=MonitorLabel(title,11);label.Foreground=MonitorMuted;label.VerticalAlignment=VerticalAlignment.Center;body.Children.Add(label);var value=MonitorValue(key,16);value.Margin=new Thickness(12,0,0,0);body.Children.Add(value);var card=MonitorCard(body);card.Margin=new Thickness(0,0,12,0);card.Padding=new Thickness(12,9,12,9);return card;}
+  void RenderEnvironment(MonitorSnapshot sample){
+   bool power=sample.PsuPowerOut.HasValue||sample.PsuPowerIn.HasValue,water=sample.CoolantTemperature.HasValue;
+   monitorEnvironment.Visibility=power||water?Visibility.Visible:Visibility.Collapsed;monitorPowerCard.Visibility=power?Visibility.Visible:Visibility.Collapsed;monitorWaterCard.Visibility=water?Visibility.Visible:Visibility.Collapsed;
+   monitorPowerLabel.Text=sample.PsuPowerOut.HasValue?"System power · PSU output":sample.PsuPowerInEstimated?"System power · estimated input":"System power · PSU input";
+   double? watts=sample.PsuPowerOut??sample.PsuPowerIn;MonitorText(monitorText["SystemPower"],watts.HasValue?watts.Value.ToString("0")+" W":"—");
+   monitorPowerCard.ToolTip=(sample.PsuName??"PSU")+" · "+(sample.PsuPowerOut.HasValue?"DC output reported by the PSU; not wall consumption or CPU + GPU power.":sample.PsuPowerInEstimated?"Estimated AC input reported by the PSU; not a wall-meter measurement.":"AC input reported by the PSU; not a wall-meter measurement.");
+   MonitorText(monitorText["Coolant"],sample.CoolantTemperature.HasValue?sample.CoolantTemperature.Value.ToString("0.0")+"°C":"—");monitorWaterCard.ToolTip=sample.CoolantSource;
+  }
+ }
+}

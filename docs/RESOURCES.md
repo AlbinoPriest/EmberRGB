@@ -96,3 +96,15 @@ One 45.776-second simultaneous desktop sample after installing 0.7.0, with Monit
 | CAM, eight processes including its service/helpers | 0.75379% | 567.46 MiB | 144.98 MiB | 798.10 MiB |
 
 EmberRGB CPU ranged from 0.05548% to 0.06402% over the three intervals. Full-core mean busiest GPU-engine use was 0.467%, versus CAM 0.051%, with screen capture still active. These are short simultaneous observations, not controlled matched before/after benchmarks. Window size, live workload, shared-page accounting and sensor/capture dependencies differ. The richer dashboard shows no obvious large CPU increase against the prior 0.05562% observation, but neither a performance improvement nor lower RAM is established. The expanded stack's private resident RAM remains higher than CAM's in this sample, while working-set and commit totals are lower. App-level ETW tracking adds an elevated process and kernel tracing; its resource overhead is unmeasured and excluded here. No gaming FPS, energy or long-duration stability claim is made. Raw output: outputs/dashboard-070-resource-check.json in the local workspace.
+
+## Detail/specs release — 0.8.0
+
+A single simultaneous 45.780-second desktop sample after the final installed launch, Monitoring visible at approximately 960 x 640 on DISPLAY1, one-second sensor updates, three-second processes and the existing 40-fps companion. Detail windows were closed, System specs was not polling, app network tracing was off, and UI inspection was detached before sampling. Main EmberRGB: 0.05688% whole-machine CPU (three intervals 0.05124–0.06403%), 140.70 MiB working set, 70.82 MiB private resident RAM and 140.96 MiB private commit.
+
+| Scope | Whole-machine CPU | Summed working set | Private resident RAM | Private commit |
+|---|---:|---:|---:|---:|
+| EmberRGB + AmbientLite + OpenRGB + HWiNFO | 0.68545% | 312.62 MiB | 144.37 MiB | 425.52 MiB |
+| Above plus both Stream Deck sensor helpers | 0.78784% | 359.01 MiB | 167.89 MiB | 488.24 MiB |
+| CAM, eight processes | 0.81345% | 568.27 MiB | 145.73 MiB | 795.67 MiB |
+
+Full-core mean busiest GPU-engine use was 0.569%, CAM 0.058%; active screen capture is part of the Ember stack. The new main-process observation is close to 0.7.0's 0.05973% CPU / 68.79 MiB private RAM, with around 2 MiB more private residency. These separate short windows do not establish a saving or regression. Costs with detail graphs open or optional network tracing enabled remain unmeasured; prolonged gaming, energy and mixed-display workloads remain unverified. Group working sets can include shared-page double counting, and expanded private resident RAM remains higher than CAM in this sample. Raw local result: outputs/dashboard-080-resource-check.json.
