@@ -1,8 +1,12 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using AmbientLite.Control;
 
@@ -10,29 +14,47 @@ namespace EmberRGB {
  public sealed partial class App {
   static void CheckQuick(bool value,string message){if(!value)throw new Exception(message);}
   static void FlushQuickBindings(){var frame=new DispatcherFrame();Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(()=>frame.Continue=false));Dispatcher.PushFrame(frame);}
-  public static void VerifyTrayConstruction(){
-   // Exercise the real view construction on an STA thread, without showing a
-   // window, creating a tray icon, reading user settings or touching devices.
+  static bool HasQuickSlider(DependencyObject node){if(node is Slider)return true;foreach(var child in LogicalTreeHelper.GetChildren(node))if(child is DependencyObject&&HasQuickSlider((DependencyObject)child))return true;return false;}
+  public static void VerifyTrayConstruction(string preview=null){
    var app=new App();app.settings=new Settings();
    using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI"))app.window=(Window)XamlReader.Load(xaml);
-   app.ConfigureUx();app.ConfigureMouse();app.ConfigureAmbient();
-   app.BuildTrayQuick();app.UpdateTrayQuick();FlushQuickBindings();
-   foreach(string name in new[]{"QuickClose","QuickBody","QuickTargets","QuickBrightness","QuickApply","QuickOff","QuickPresets","QuickAmbientApply","QuickAmbientToggle","QuickOpen","QuickQuit"})CheckQuick(app.quickWindow.FindName(name)!=null,"Missing popup control: "+name);
+   app.ConfigureUx();app.ConfigureMouse();app.ConfigureAmbient();app.BuildTrayQuick();app.UpdateTrayQuick();FlushQuickBindings();
+   foreach(string name in new[]{"QuickClose","QuickBody","QuickTargets","QuickDeviceColours","QuickOff","QuickPresetToggle","QuickPresets","QuickAmbientStatic","QuickAmbientScreen","QuickAmbientColours","QuickMouseBattery","QuickMouseRates","QuickOpen","QuickQuit"})CheckQuick(app.quickWindow.FindName(name)!=null,"Missing popup control: "+name);
    CheckQuick(!app.quickWindow.IsVisible&&!app.window.IsVisible,"Construction must not show windows");
-   CheckQuick(!app.Quick<Button>("QuickApply").IsEnabled&&!app.Quick<Button>("QuickAmbientToggle").IsEnabled,"Unavailable hardware actions stay disabled");
-   app.Find<Slider>("Brightness").Value=67;FlushQuickBindings();CheckQuick(app.Quick<Slider>("QuickBrightness").Value==67,"Main brightness reaches popup");
-   app.Quick<Slider>("QuickBrightness").Value=42;FlushQuickBindings();CheckQuick(app.Find<Slider>("Brightness").Value==42,"Popup brightness reaches main draft");
-   app.RenderAmbient(new Reply{Ok=true,Title="Running",Detail="Fixture",Running=true,SettingsKey="fixture",Settings=new Options{Mode="screen",Colour="#8CBFFF",Monitor="fixture",Brightness=55,Smoothing=45,Rate=20,Top=41,Side=15},Displays=new[]{new Display{Id="fixture",Name="Test display"}}});
-   FlushQuickBindings();CheckQuick(app.Quick<Slider>("QuickAmbientBrightness").Value==55,"Ambient brightness binding");
+   CheckQuick(!HasQuickSlider(app.quickWindow),"Popup must not contain brightness sliders");
+   CheckQuick(!app.Quick<WrapPanel>("QuickDeviceColours").IsEnabled&&!app.Quick<Button>("QuickAmbientToggle").IsEnabled,"Unavailable lighting actions stay disabled");
+   CheckQuick(app.quickDeviceColours.Count==7&&app.quickAmbientColours.Count==7,"Seven named swatches in each lighting card");
+   app.settings.Presets.Add(new LightingPreset{Name="Green",Colour="#00FF00",Brightness=50,Mode=1});app.PopulateQuickPresets();
+   CheckQuick(app.Quick<WrapPanel>("QuickPresets").Children.Count==1,"Presets populate inside the device card");
+   CheckQuick(app.Quick<ScrollViewer>("QuickPresetArea").Visibility==Visibility.Collapsed,"Presets collapsed initially");
+   app.Quick<Button>("QuickPresetToggle").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   CheckQuick(app.Quick<ScrollViewer>("QuickPresetArea").Visibility==Visibility.Visible,"Integrated preset button expands its list");
+   app.Quick<Button>("QuickPresetToggle").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   app.Find<Slider>("Brightness").Value=67;app.draftOff=true;app.SelectQuickDeviceColour("#F39485");
+   CheckQuick(!app.draftOff&&app.Find<RadioButton>("StaticMode").IsChecked==true&&app.Find<TextBox>("Hex").Text=="#F39485"&&app.Find<Slider>("Brightness").Value==67,"Quick colour clears Off and keeps brightness");
+   var original=new Options{Mode="screen",Colour="#FF541F",Monitor="fixture",Brightness=55,Smoothing=45,Rate=20,Top=41,Side=15,Reverse=true,OffOnExit=true,StartWithWindows=true};
+   var selected=QuickAmbientOptions(original,"static","#8cbfff");
+   CheckQuick(selected.Mode=="static"&&selected.Colour=="#8CBFFF"&&selected.Brightness==55&&selected.Top==41&&selected.Reverse&&selected.StartWithWindows&&original.Mode=="screen"&&original.Colour=="#FF541F","Ambient quick change preserves unrelated live settings and does not mutate its input");
+   app.RenderAmbient(new Reply{Ok=true,Title="Running",Detail="Fixture",Running=true,SettingsKey="fixture",Settings=original,Displays=new[]{new Display{Id="fixture",Name="Test display"}}});
+   app.quickMouse=new QuickMouseState{Polling=8000,BatteryRaw=187,ChargeKnown=true};app.UpdateTrayQuick();
    CheckQuick(app.Quick<Button>("QuickAmbientToggle").IsEnabled&&app.Quick<Button>("QuickAmbientToggle").Content.ToString()=="Pause","Live ambient state enables Pause");
-   app.busy=true;app.SelectionChanged();app.AmbientDraft();CheckQuick(!app.Quick<Button>("QuickAmbientToggle").IsEnabled&&!app.Quick<Button>("QuickQuit").IsEnabled,"Actions disabled during an operation");
-   app.busy=false;app.SelectionChanged();app.AmbientDraft();
-   app.quickWindow.Measure(new Size(400,900));app.quickWindow.Arrange(new Rect(0,0,400,app.quickWindow.DesiredSize.Height));
+   CheckQuick(app.Quick<TextBlock>("QuickMouseBattery").Text=="73%"&&app.Quick<Border>("QuickMouseBatteryFill").Width>0,"Battery percentage and fill");
+   CheckQuick(app.quickMouseRates.Count==6&&app.quickMouseRates[8000].IsEnabled,"Polling controls available from known mouse state");
+   app.busy=true;app.SelectionChanged();app.AmbientDraft();
+   CheckQuick(!app.Quick<Button>("QuickAmbientToggle").IsEnabled&&!app.Quick<Button>("QuickQuit").IsEnabled&&app.quickMouseRates.Values.All(b=>!b.IsEnabled),"Actions disabled during operation");
+   app.busy=false;app.SelectionChanged();app.AmbientDraft();app.InvalidateMouse();
+   CheckQuick(app.Quick<TextBlock>("QuickMouseBattery").Text=="—"&&app.quickMouseRates.Values.All(b=>!b.IsEnabled),"Reconnect invalidates quick mouse state");
+   app.quickWindow.Measure(new Size(400,900));app.quickWindow.Arrange(new Rect(0,0,400,app.quickWindow.DesiredSize.Height));FlushQuickBindings();
    CheckQuick(!app.quickWindow.IsVisible&&!app.window.IsVisible,"Layout must not show windows");
+   if(preview!=null){
+    app.quickMouse=new QuickMouseState{Polling=8000,BatteryRaw=187,ChargeKnown=true};app.Find<TextBlock>("SelectionSummary").Text="3 devices selected";app.Find<TextBox>("Hex").Text="#FF7A25";app.UpdateTrayQuick();app.Quick<WrapPanel>("QuickDeviceColours").IsEnabled=true;app.Quick<Button>("QuickOff").IsEnabled=true;
+    var root=(FrameworkElement)app.quickWindow.Content;root.SetValue(System.Windows.Documents.TextElement.ForegroundProperty,app.quickWindow.Foreground);root.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,app.quickWindow.FontFamily);app.quickWindow.Content=null;root.Resources.MergedDictionaries.Add(app.quickWindow.Resources);root.Measure(new Size(400,Double.PositiveInfinity));root.Arrange(new Rect(0,0,400,root.DesiredSize.Height));root.UpdateLayout();
+    int height=(int)Math.Ceiling(root.ActualHeight);var bitmap=new RenderTargetBitmap(400,height,96,96,PixelFormats.Pbgra32);bitmap.Render(root);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using(var output=File.Create(preview))encoder.Save(output);
+   }
    app.quickWindow.Close();app.window.Close();
   }
  }
 }
 class TrayQuickTests {
- [STAThread] static int Main(){try{var application=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};EmberRGB.App.VerifyTrayConstruction();application.Shutdown();Console.WriteLine("PASS: real popup construction/namescope, draft bindings, ambient state, busy gating and hidden layout; no windows shown or hardware accessed.");return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
+ [STAThread] static int Main(string[] args){try{var application=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};EmberRGB.App.VerifyTrayConstruction(args.Length==1?args[0]:null);application.Shutdown();Console.WriteLine("PASS: hidden popup construction, no brightness sliders, integrated presets, colour setting isolation, ambient modes, battery, polling and busy/reconnect gating; no windows shown or hardware accessed.");return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
 }

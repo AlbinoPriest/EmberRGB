@@ -76,6 +76,12 @@ namespace EmberRGB {
    return reply.Skip(9).Take(80).ToArray();
   }
   public static int U16(byte[] b,int offset) {return (b[offset]<<8)|b[offset+1];}
+  public static int DecodePolling(byte[] b){if(b==null||b.Length<2||b[1]==0||8000%b[1]!=0||!PollingRates.Contains(8000/b[1]))throw new IOException("Unknown wireless polling-rate response.");return 8000/b[1];}
+ }
+ public sealed class QuickMouseState {
+  public int Polling,BatteryRaw=-1;
+  public bool Charging,ChargeKnown;
+  public int BatteryPercent {get{return (int)Math.Round(BatteryRaw*100.0/255);}}
  }
  public sealed class MouseState {
   public int DpiX,DpiY,Polling,IdleSeconds,ActiveStage;
@@ -113,12 +119,18 @@ namespace EmberRGB {
    }catch{if(acquired)ownership.ReleaseMutex();ownership.Dispose();throw;}
   }
   public byte[] Read(MouseQuery query) {return Exchange(RazerProtocol.Query(query));}
+  public QuickMouseState ReadQuickState(){return ReadQuickState(Read);}
+  public static QuickMouseState ReadQuickState(Func<MouseQuery,byte[]> read){
+   var state=new QuickMouseState{Polling=RazerProtocol.DecodePolling(read(MouseQuery.Polling))};
+   try{state.BatteryRaw=read(MouseQuery.Battery)[1];}catch(IOException){}
+   try{var b=read(MouseQuery.Charging);if(b[1]<=1){state.Charging=b[1]==1;state.ChargeKnown=true;}}catch(IOException){}
+   return state;
+  }
   public MouseState ReadState(){return ReadState(Read);}
   public static MouseState ReadState(Func<MouseQuery,byte[]> read) {
    var state=new MouseState();var fw=read(MouseQuery.Firmware);state.Firmware=fw[0]+"."+fw[1];
    var dpi=read(MouseQuery.Dpi);state.DpiX=RazerProtocol.U16(dpi,1);state.DpiY=RazerProtocol.U16(dpi,3);
-   var poll=read(MouseQuery.Polling);if(poll[1]==0||!RazerProtocol.PollingRates.Contains(8000/poll[1])||8000%poll[1]!=0)throw new IOException("Unknown wireless polling-rate response.");
-   state.Polling=8000/poll[1];state.IdleSeconds=RazerProtocol.U16(read(MouseQuery.Idle),0);
+   state.Polling=RazerProtocol.DecodePolling(read(MouseQuery.Polling));state.IdleSeconds=RazerProtocol.U16(read(MouseQuery.Idle),0);
    if(state.DpiX<100||state.DpiX>35000||state.DpiY<100||state.DpiY>35000||state.IdleSeconds<60||state.IdleSeconds>900)throw new IOException("The mouse returned unexpected settings values. Refresh before changing settings.");
    Optional(state,"Battery",()=>state.BatteryRaw=read(MouseQuery.Battery)[1]);
    Optional(state,"Charging status",()=>{var b=read(MouseQuery.Charging);if(b[1]>1)throw new IOException("Unknown charging status.");state.Charging=b[1]==1;state.ChargeKnown=true;});

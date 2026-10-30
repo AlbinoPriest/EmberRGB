@@ -29,6 +29,10 @@ class MouseTests {
   Check(partial.DpiX==800&&partial.DpiY==800&&partial.Polling==8000&&partial.IdleSeconds==180&&partial.Notes.Count==4&&partial.BatteryRaw==-1&&partial.StageX.Length==0,"Optional feature failures preserve verified core settings without fabricated battery/stages");
   Reject(()=>RazerMouse.ReadState(q=>{throw new IOException("Core unavailable");}),"Core failure cannot enable settings");
   var identity=new HidInfo{Vid=0x1532,Pid=0x00C1,FeatureLength=91,UsagePage=1,Usage=2,Path="hid#vid_1532&pid_00c1&mi_00#device"};Check(RazerMouse.IsControlInterface(identity),"Interface 0 recognized");identity.Path="hid#vid_1532&pid_00c1&mi_00&col01#device";Check(RazerMouse.IsControlInterface(identity),"Collection suffix recognized");identity.Path="hid#vid_1532&pid_00c1&mi_01#device";Check(!RazerMouse.IsControlInterface(identity),"Input-only interface excluded");identity.Path="hid#vid_1532&pid_00c1&mi_000#device";Check(!RazerMouse.IsControlInterface(identity),"Interface prefix collision rejected");
-  Console.WriteLine("PASS: Razer HID framing, query/write allowlist, DPI/idle bounds, wireless polling divisors, all response truncations, checksum/status/identity checks.");return 0;
+  int quickReads=0;var quick=RazerMouse.ReadQuickState(q=>{quickReads++;Check(q==MouseQuery.Polling||q==MouseQuery.Battery||q==MouseQuery.Charging,"Quick status reads only polling, battery and charging");var b=new byte[80];b[1]=q==MouseQuery.Polling?(byte)1:q==MouseQuery.Battery?(byte)128:(byte)0;return b;});
+  Check(quickReads==3&&quick.Polling==8000&&quick.BatteryPercent==50&&quick.ChargeKnown&&!quick.Charging,"Quick polling and battery snapshot");
+  quick=RazerMouse.ReadQuickState(q=>{if(q!=MouseQuery.Polling)throw new IOException("Battery unavailable");return new byte[]{0,8};});Check(quick.Polling==1000&&quick.BatteryRaw==-1&&!quick.ChargeKnown,"Optional battery failure keeps polling available without inventing charge");
+  Reject(()=>RazerProtocol.DecodePolling(new byte[]{0,0}),"Zero polling divisor rejected");Reject(()=>RazerProtocol.DecodePolling(new byte[]{0,3}),"Unknown polling divisor rejected");
+  Console.WriteLine("PASS: Razer framing, read/write bounds and retries, quick polling/battery snapshots, optional battery failure and status validation.");return 0;
  }catch(Exception e){Console.Error.WriteLine(e);return 1;}}
 }

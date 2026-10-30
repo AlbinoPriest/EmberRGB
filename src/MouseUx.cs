@@ -57,9 +57,11 @@ namespace EmberRGB {
    Find<StackPanel>("MouseInputs").IsEnabled=!busy&&mouseState!=null;
    Find<TextBlock>("MouseSummary").Text=mouseState==null?"Refresh to read your mouse settings.":!valid?"Check your settings":changed?"Mouse settings ready to apply":"Your mouse is up to date";
    Find<TextBlock>("MouseHint").Text=mouseState==null?"Your existing settings stay as they are.":!valid?"DPI: 100–35,000. Sleep: 1–15 minutes.":changed?"Changes take effect when you apply them.":"No background mouse service is needed.";
+   UpdateTrayQuick();
   }
   void RenderMouse(MouseState state) {
    mouseState=state;mouseSync=true;
+   quickMouse=new QuickMouseState{Polling=state.Polling,BatteryRaw=state.BatteryRaw,Charging=state.Charging,ChargeKnown=state.ChargeKnown};quickMouseError=null;
    Find<TextBox>("MouseDpiX").Text=state.DpiX.ToString();Find<TextBox>("MouseDpiY").Text=state.DpiY.ToString();
    Find<CheckBox>("MouseLinkDpi").IsChecked=state.DpiX==state.DpiY;Find<TextBox>("MouseDpiY").IsEnabled=state.DpiX!=state.DpiY;
    Find<TextBox>("MouseIdle").Text=(state.IdleSeconds/60m).ToString("0.##",CultureInfo.CurrentCulture);
@@ -75,6 +77,7 @@ namespace EmberRGB {
   }
   void InvalidateMouse() {
    mouseGeneration++;mouseState=null;
+   quickMouse=null;quickMouseError="Devices changed. Refresh the mouse.";
    Find<TextBlock>("MouseBattery").Text="—";
    Find<TextBlock>("MouseStatus").Text="Devices changed or Windows resumed. Refresh before changing mouse settings.";
    MouseDraft();
