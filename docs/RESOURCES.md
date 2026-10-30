@@ -108,3 +108,8 @@ A single simultaneous 45.780-second desktop sample after the final installed lau
 | CAM, eight processes | 0.81345% | 568.27 MiB | 145.73 MiB | 795.67 MiB |
 
 Full-core mean busiest GPU-engine use was 0.569%, CAM 0.058%; active screen capture is part of the Ember stack. The new main-process observation is close to 0.7.0's 0.05973% CPU / 68.79 MiB private RAM, with around 2 MiB more private residency. These separate short windows do not establish a saving or regression. Costs with detail graphs open or optional network tracing enabled remain unmeasured; prolonged gaming, energy and mixed-display workloads remain unverified. Group working sets can include shared-page double counting, and expanded private resident RAM remains higher than CAM in this sample. Raw local result: outputs/dashboard-080-resource-check.json.
+
+
+### 0.10.0 detail pages and automatic traffic
+
+Inline detail pages reuse the same Monitoring sampler and 120-sample memory histories. Hover redraws the inspected graph and updates a tooltip; it adds no sampling thread, timer or hardware access. Automatic traffic setup registers a demand-start task with no logon/boot trigger. When enabled, EmberRGB starts one protected network helper; its ETW collector pauses outside Monitoring, and exiting the app closes its pipe and collector. These implementation changes do not establish a new measured CPU/RAM saving; prior measurements are not substituted for a fresh full-stack comparison.

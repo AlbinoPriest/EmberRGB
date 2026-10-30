@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -58,7 +58,7 @@ namespace EmberRGB {
    window.Closing+=(s,e)=>{if(!quitting){e.Cancel=true;window.Hide();}};
    window.SourceInitialized+=(s,e)=>{var handle=new WindowInteropHelper(window).Handle;NativeChrome.Apply(handle);HwndSource.FromHwnd(handle).AddHook(Message);};
    reconnect.Tick+=async(s,e)=>{reconnect.Stop();if(!operation.Wait(0)){reconnect.Start();return;}operation.Release();await Scan();if(sessionConnected && settings.Restore && settings.Last!=null)await Connect(true);};
-   window.Loaded+=async(s,e)=>{await Scan();if(Settings.Warning!=null)State("Settings need attention",Settings.Warning);if(settings.Restore && settings.Last!=null){sessionConnected=true;var restoring=RestoreSavedLighting();if(settings.AmbientOnLaunch)await RefreshAmbient(true,true);await restoring;}else if(connect)await Connect(false);if(settings.AmbientOnLaunch&&ambient==null)await RefreshAmbient(true,true);StartupLog.Write("Startup complete; RGB="+(aura!=null)+"; ambient="+(ambient!=null));if(hidden&&!showRequested)window.Hide();window.Opacity=1;window.ShowActivated=true;window.ShowInTaskbar=true;if(Environment.GetCommandLineArgs().Contains("--quick-access"))OpenTrayQuick();};
+   window.Loaded+=async(s,e)=>{var networkStartup=StartSavedNetworkDetails();await Scan();if(Settings.Warning!=null)State("Settings need attention",Settings.Warning);if(settings.Restore && settings.Last!=null){sessionConnected=true;var restoring=RestoreSavedLighting();if(settings.AmbientOnLaunch)await RefreshAmbient(true,true);await restoring;}else if(connect)await Connect(false);if(settings.AmbientOnLaunch&&ambient==null)await RefreshAmbient(true,true);await networkStartup;StartupLog.Write("Startup complete; RGB="+(aura!=null)+"; ambient="+(ambient!=null));if(hidden&&!showRequested)window.Hide();window.Opacity=1;window.ShowActivated=true;window.ShowInTaskbar=true;if(Environment.GetCommandLineArgs().Contains("--quick-access"))OpenTrayQuick();};
    uxReady=true; SelectionChanged();MonitoringPage();if(startup)window.ShowActivated=false;if(hidden){window.Opacity=0;window.ShowActivated=false;window.ShowInTaskbar=false;}window.Show();application.Run();
   }
   async Task OnUi(Func<Task> action) {await window.Dispatcher.InvokeAsync(action).Task.Unwrap();}

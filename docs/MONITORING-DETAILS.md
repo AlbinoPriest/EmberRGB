@@ -1,6 +1,10 @@
-# Monitoring details — 0.9.2
+# Monitoring details — 0.10.0
 
-Click a dashboard metric or app/process row to open an owned detail window. Enter/Space work for focused cards and rows; Escape closes details. Histories stay in memory, are bounded to 120 dashboard samples, and show gaps for unavailable readings. They share the dashboard sampler and stop with it; no second polling loop is started. Details close when the main window hides, minimizes or leaves Monitoring. Network process traffic remains optional and requires explicit Windows permission; nothing in this update enables it at boot.
+Click a dashboard metric or app row to open its detail page inside the existing window. Back to Monitoring, Escape or Alt+Left returns to the dashboard and its previous scroll position. Sidebar navigation remains available. Enter/Space work for focused cards and rows. Histories stay in memory, are bounded to 120 samples, and share the existing sampler. Minimizing or hiding pauses sampling and preserves the detail page; leaving Monitoring returns to the normal dashboard on the next visit.
+
+Hover any metric history to highlight the nearest recorded sample. A coral marker and crosshair identify its position; the tooltip shows the value with units and local time to the second. Missing samples and pauses stay “Not sampled”; no value is interpolated across a gap. A stationary pointer continues inspecting that position as live history advances. Inspection adds no timer, hardware query or persistent history. Network app graphs need app traffic enabled; their history begins when that selected app page opens.
+
+App traffic remembers an explicit enabled choice and connects automatically on future launches after one-time setup. See [automatic network details](APP-NETWORK.md).
 
 System specs loads hardware inventory in a background task when first opened, then reuses that snapshot until Refresh specs. Windows supplies CPU/core counts, graphics/driver identity, motherboard, firmware, memory modules, physical drives, volumes, audio, adapters and OS details. Missing values stay unavailable. Firmware maximum clocks and memory data rates are labelled configuration values; no live RAM clock, timings, CPU codename or power specification is invented from a model name. Serial numbers and account identifiers are not queried.
 

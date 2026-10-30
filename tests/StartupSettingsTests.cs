@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Runtime.Serialization.Json;
 using System.Text;
@@ -7,6 +7,7 @@ class StartupSettingsTests {
  static void Check(bool value,string message){if(!value)throw new Exception(message);}
  static Settings Read(string json){using(var stream=new MemoryStream(Encoding.UTF8.GetBytes(json)))return (Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(stream);}
  static int Main(){try{
+  Check(!new Settings().AppNetworkEnabled,"Network setup must be explicit");Check(Read("{\"Presets\":[],\"AppNetworkEnabled\":true}").AppNetworkEnabled,"Remember enabled app traffic after restart");
   Check(new Settings().AmbientOnLaunch,"Fresh installation connects automatically");
   var s=Read("{\"Presets\":[],\"AmbientOnLaunch\":false,\"Restore\":true}");Check(s.AmbientOnLaunch&&s.AmbientLaunchConfigured&&s.Restore,"Older preview's unconfigured launch flag migrates without changing RGB restore");
   s=Read("{\"Presets\":[],\"AmbientOnLaunch\":false,\"AmbientLaunchConfigured\":true,\"Restore\":false}");Check(!s.AmbientOnLaunch&&s.AmbientLaunchConfigured&&!s.Restore,"Explicit opt-out remains off");
