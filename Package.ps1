@@ -10,13 +10,13 @@ if (!(Test-Path -LiteralPath $canonical) -or (Get-FileHash -LiteralPath $canonic
 if ($LASTEXITCODE -ne 0) { throw 'AmbientLite local control validation failed.' }
 $buildOutput = Join-Path $PSScriptRoot 'bin\package'
 & (Join-Path $PSScriptRoot 'build.ps1') -OutputDirectory $buildOutput
-foreach ($test in @('SdkTests','ProtocolTests','ViaTests','MouseTests','TrayQuickTests','ActivationTests','StartupSettingsTests','StartupRegistrationTests','LightingRestoreTests','MonitoringTests','ProcessDetailsTests','SensorMappingTests','MonitoringDetailsTests','ThemeTests','NetworkRegistrationTests','LiveLightingTests','AmbientLiveTests','LiveMouseTests','LightingLayoutTests')) {
+foreach ($test in @('SdkTests','ProtocolTests','ViaTests','MouseTests','TrayQuickTests','ActivationTests','StartupSettingsTests','StartupRegistrationTests','LightingRestoreTests','MonitoringTests','ProcessDetailsTests','SensorMappingTests','MonitoringDetailsTests','ThemeTests','NetworkRegistrationTests','LiveLightingTests','AmbientLiveTests','LiveMouseTests','LightingLayoutTests','UpdaterTests')) {
  & (Join-Path $buildOutput ($test+'.exe'))
  if ($LASTEXITCODE -ne 0) { throw "Validation failed: $test" }
 }
-$destination = Join-Path $PSScriptRoot 'release\EmberRGB-0.11.2-preview'
+$destination = Join-Path $PSScriptRoot 'release\EmberRGB-0.12.0-preview'
 New-Item -ItemType Directory -Force $destination | Out-Null
-Copy-Item -LiteralPath (Join-Path $buildOutput 'EmberRGB.exe'),(Join-Path $buildOutput 'EmberRGB.Network.exe') -Destination $destination
+Copy-Item -LiteralPath (Join-Path $buildOutput 'EmberRGB.exe'),(Join-Path $buildOutput 'EmberRGB.Network.exe'),(Join-Path $buildOutput 'EmberRGB.Update.exe') -Destination $destination
 foreach ($file in @('README.md','LICENSE','THIRD-PARTY-NOTICES.md','Measure-Resources.ps1','Measure-FullStack.ps1','Install.ps1')) {
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $destination
 }
@@ -26,6 +26,8 @@ New-Item -ItemType Directory -Force $companion | Out-Null
 foreach ($file in @('AmbientLite.exe','LICENSE','SwooshDrop-LICENSE.txt','README.md')) { Copy-Item -LiteralPath (Join-Path $AmbientLiteDirectory $file) -Destination $companion -Force }
 Copy-Item -LiteralPath (Join-Path $AmbientLiteDirectory 'docs') -Destination $companion -Recurse -Force
 [IO.File]::WriteAllText((Join-Path $companion 'installed.marker'),'')
-$archive = Join-Path (Split-Path $PSScriptRoot) 'EmberRGB-0.11.2-preview.zip'
+$archive = Join-Path (Split-Path $PSScriptRoot) 'EmberRGB-0.12.0-preview.zip'
 Compress-Archive -LiteralPath $destination -DestinationPath $archive -Force
 Get-FileHash -LiteralPath $archive -Algorithm SHA256
+
+& (Join-Path $PSScriptRoot 'Make-UpdateManifest.ps1') -PackageDirectory $destination -Archive $archive -Product EmberRGB

@@ -114,3 +114,5 @@ Lighting and ambient controls now apply live; mouse polling saves on selection, 
 0.11.1 corrects live-edit validation/status feedback and shows the installed version in Preferences.
 
 0.11.2 restores the earlier two-column device-lighting layout while preserving live controls. Incomplete backend detection and missing saved zones are reported in diagnostics.
+
+Preferences includes manual checks/downloads for EmberRGB and compatible AmbientLite companion releases. See [update behavior and publishing](docs/UPDATES.md).

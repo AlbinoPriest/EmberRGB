@@ -19,7 +19,7 @@ namespace EmberRGB {
   readonly List<Button> colourButtons = new List<Button>();
 
   void ConfigureUx() {
-   ConfigureLiveLighting();
+   ConfigureLiveLighting();ConfigureUpdates();
    Find<TextBlock>("AppVersion").Text="EmberRGB "+System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
    Find<Button>("QuitApp").Click+=(s,e)=>Quit();
    Find<Button>("OffButton").Click += async (s, e) => await ApplyOff();

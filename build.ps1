@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $OutputDirectory = Join-Path $PSScriptRoot 'bin' }
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
-$refs = @('System.dll','System.Core.dll','System.Xml.dll','Microsoft.CSharp.dll','System.Management.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Xaml.dll','System.Runtime.Serialization.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll') | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
+$refs = @('System.dll','System.Core.dll','System.Xml.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll','Microsoft.CSharp.dll','System.Management.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Xaml.dll','System.Runtime.Serialization.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll') | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 $source = Get-ChildItem (Join-Path $PSScriptRoot 'src') -Filter '*.cs' | ForEach-Object FullName
 $icon = Join-Path $PSScriptRoot 'assets\EmberRGB.ico'
@@ -56,3 +56,9 @@ foreach ($test in @('LiveLightingTests','AmbientLiveTests','LiveMouseTests','Lig
  & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe ('/main:'+$test) ('/out:'+(Join-Path $OutputDirectory ($test+'.exe'))) ('/resource:'+(Join-Path $PSScriptRoot 'src\MainWindow.xaml')+',Ember.UI') @refs @source (Join-Path $PSScriptRoot ('tests\'+$test+'.cs'))
  if ($LASTEXITCODE -ne 0) { throw "Live control checks could not build: $test" }
 }
+
+& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:winexe ('/out:'+(Join-Path $OutputDirectory 'EmberRGB.Update.exe')) ('/win32icon:'+$icon) @refs (Join-Path $PSScriptRoot 'src\Updates.cs') (Join-Path $PSScriptRoot 'helpers\UpdateEntry.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Update helper could not build' }
+
+& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:UpdaterTests ('/out:'+(Join-Path $OutputDirectory 'UpdaterTests.exe')) @refs @source (Join-Path $PSScriptRoot 'tests\UpdaterTests.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Updater checks could not build' }

@@ -118,3 +118,8 @@ Inline detail pages reuse the same Monitoring sampler and 120-sample memory hist
 ### 0.11.0 live controls
 
 Device lighting coalesces the newest edit for each target at intervals of at least 80 ms between completed batches; ambient settings use a 120 ms interval, and mouse committed edits coalesce at 140 ms. Each queue allows one operation at a time through the existing device-operation gate. These timers stop when their queues drain. Saved RGB state uses a 500 ms quiet-period debounce, avoiding a settings file write for each wheel movement. The sidebar and header watts add no sensor polling. These are implementation bounds, not a new measured resource comparison or a promised CPU reduction.
+
+
+### 0.12.0 manual updates
+
+Release checks and downloads run only after an explicit Preferences action; there is no periodic checker or updater service. GitHub CLI may run briefly for authenticated private release access. The native helper exists only during installation and exits after restarting the app. Update work can temporarily allocate download/decompression buffers and disk backups; it is not included in previous idle/resource measurements. No new capture or sensor polling is added.

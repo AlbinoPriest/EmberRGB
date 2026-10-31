@@ -221,3 +221,10 @@ A dedicated offscreen test uses four populated device cards and five motherboard
 After the reported reboot, a direct SDK probe showed an unnamed controller with version “1” and zero zones in place of the motherboard. Windows still reported AURA LED Controller (0B05:18F3) as present and healthy. Restarting the existing OpenRGB service with the user's Windows elevation restored ROG Maximus Z690 Hero, firmware AULA3-6K75-0309, with five zones. No device allowlist, firmware, RGB header size or cooling setting was changed. This establishes recovery from an incomplete backend detection session; the exact startup failure is not proven, and a subsequent full Windows reboot has not yet been tested.
 
 Unnamed/empty backend inventory and missing saved zones now produce availability diagnostics instead of silently treating the detected subset as a complete setup. Saved per-zone colours remain preserved for missing devices. EmberRGB does not silently request elevation or restart system services at startup.
+
+
+## Manual updates — 0.12.0
+
+All twenty package test suites pass. Update checks cover JSON round trips, required files, host/protocol requirements, SHA-256 checks, zip traversal/ADS/reserved paths, extracted file hashes and executable version, staged tampering, preservation of settings outside the install folder, and rollback after a locked replacement target. Update installation uses a separate bounded helper and a readiness handshake before the main app quits. No update check runs from startup or an idle timer.
+
+The live GitHub feed was queried using the existing CLI sign-in; no tokens were extracted or stored. Older standalone AmbientLite releases without the companion manifest are correctly skipped. The release feed, authenticated package download and restart installation are verified separately below as publishing completes. The ordinary RGB/ambient/mouse flows and layout tests remain part of the full package checks. Capture and colour-processing code were not changed by this update feature.
