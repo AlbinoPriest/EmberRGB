@@ -11,7 +11,7 @@ namespace EmberRGB {
   public bool IsActive {get{return (bool)GetValue(IsActiveProperty);}set{SetValue(IsActiveProperty,value);}}
   static Geometry Shape(string data){var shape=Geometry.Parse(data);shape.Freeze();return shape;}
   static Pen Ink(string hex,double thickness){var pen=new Pen((Brush)new BrushConverter().ConvertFromString(hex),thickness){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round,LineJoin=PenLineJoin.Round};pen.Freeze();return pen;}
-  static readonly Pen muted=Ink("#B2B0B0",1.5),active=Ink("#F1EDE8",1.5),strip=Ink("#F39485",1.7),stripMuted=Ink("#B89B96",1.7);
+  static readonly Pen muted=Ink("#B2B0B0",1.5),active=Ink("#F39485",1.5),strip=Ink("#F39485",1.7),stripMuted=Ink("#B2B0B0",1.7);
   static readonly Brush sidebarFill=new SolidColorBrush(Color.FromRgb(29,31,35));
   static readonly Geometry[] shapes={
    Shape("M 3,3 L 3,21 L 24,21 M 7,15 L 11,11 L 15,14 L 22,6"),

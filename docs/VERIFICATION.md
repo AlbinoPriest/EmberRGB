@@ -254,3 +254,8 @@ Applied the approved sidebar only, preserving the existing charcoal/coral palett
 Six original vector icons share line weight and alignment. Device lighting uses the approved bulb; Ambient lighting uses a monitor with a distinct U-shaped strip and no glow. Rendering is native WPF with frozen geometry/pen resources and no additional timer, runtime or hardware polling. No ambient illustration, page heading typography or settings panel was added from the mockup.
 
 All twenty packaged suites pass. Existing layout coverage now checks the active-dot/compact contracts, icon identity, hit targets and Preferences bounds at 720 x 480 with both rail states. Populated device-lighting layout checks pass at all existing sizes. Offscreen expanded ambient rendering and installed compact/expanded navigation were inspected. Installed 0.12.4 restored all eight saved lighting targets and reconnected AmbientLite. Main-page functions, warmth preference, mouse settings and hardware protocols were not changed.
+
+
+## Smaller sidebar icons and selected accent — 0.12.5
+
+Reduced the icon boxes from 24 to 20 DIPs while retaining 40-DIP button hit targets. The current tab's vector strokes use the existing coral accent, including the ambient strip; inactive icons and strip are neutral. Selection still follows the shared Navigation method for main pages and inline monitoring details. No blur, animation, additional timer or hardware change is introduced. Existing minimum-window, expanded/compact and indicator checks remain in the package suite, with a check that only the current tab's icon is active.
