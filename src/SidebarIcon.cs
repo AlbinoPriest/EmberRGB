@@ -1,0 +1,34 @@
+using System;
+using System.Windows;
+using System.Windows.Media;
+
+namespace EmberRGB {
+ public enum SidebarIconKind { Monitoring, Specs, Lighting, Ambient, Mouse, Preferences }
+ // Original, shared-weight vector artwork; no font glyph or bitmap scaling.
+ public sealed class SidebarIcon : FrameworkElement {
+  public SidebarIconKind Kind { get; set; }
+  public static readonly DependencyProperty IsActiveProperty=DependencyProperty.Register("IsActive",typeof(bool),typeof(SidebarIcon),new FrameworkPropertyMetadata(false,FrameworkPropertyMetadataOptions.AffectsRender));
+  public bool IsActive {get{return (bool)GetValue(IsActiveProperty);}set{SetValue(IsActiveProperty,value);}}
+  static Geometry Shape(string data){var shape=Geometry.Parse(data);shape.Freeze();return shape;}
+  static Pen Ink(string hex,double thickness){var pen=new Pen((Brush)new BrushConverter().ConvertFromString(hex),thickness){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round,LineJoin=PenLineJoin.Round};pen.Freeze();return pen;}
+  static readonly Pen muted=Ink("#B2B0B0",1.5),active=Ink("#F1EDE8",1.5),strip=Ink("#F39485",1.7),stripMuted=Ink("#B89B96",1.7);
+  static readonly Brush sidebarFill=new SolidColorBrush(Color.FromRgb(29,31,35));
+  static readonly Geometry[] shapes={
+   Shape("M 3,3 L 3,21 L 24,21 M 7,15 L 11,11 L 15,14 L 22,6"),
+   Shape("M 3,6 L 25,6 L 25,18 L 3,18 Z M 1,4 L 1,21 M 7,18 L 7,21 M 11,18 L 11,21 M 15,18 L 15,21 M 6,9 L 8,9 M 6,12 L 8,12 M 6,15 L 8,15 M 16,8 A 4,4 0 1 0 16,16 A 4,4 0 1 0 16,8"),
+   Shape("M 11,17 C 11,13 7,13 7,8 C 7,0 21,0 21,8 C 21,13 17,13 17,17 Z M 11,20 L 17,20 M 13,23 L 15,23"),
+   Shape("M 7,6 L 21,6 Q 22,6 22,7 L 22,17 Q 22,18 21,18 L 7,18 Q 6,18 6,17 L 6,7 Q 6,6 7,6 Z M 14,18 L 14,22 M 10,22 L 18,22"),
+   Shape("M 7,8 C 7,-1 21,-1 21,8 L 21,15 C 21,24 7,24 7,15 Z M 14,3 L 14,8"),
+   Shape("M 3,5 L 25,5 M 3,12 L 25,12 M 3,19 L 25,19")
+  };
+  static readonly Geometry ambientStrip=Shape("M 2,16 L 2,5 Q 2,2 5,2 L 23,2 Q 26,2 26,5 L 26,16");
+  protected override void OnRender(DrawingContext dc){
+   base.OnRender(dc);double scale=Math.Min(ActualWidth/28,ActualHeight/24);if(scale<=0)return;
+   dc.PushTransform(new TranslateTransform((ActualWidth-28*scale)/2,(ActualHeight-24*scale)/2));dc.PushTransform(new ScaleTransform(scale,scale));
+   var pen=IsActive?active:muted;dc.DrawGeometry(null,pen,shapes[(int)Kind]);
+   if(Kind==SidebarIconKind.Ambient)dc.DrawGeometry(null,IsActive?strip:stripMuted,ambientStrip);
+   if(Kind==SidebarIconKind.Preferences){var fill=sidebarFill;dc.DrawEllipse(fill,pen,new Point(10,5),2.5,2.5);dc.DrawEllipse(fill,pen,new Point(18,12),2.5,2.5);dc.DrawEllipse(fill,pen,new Point(10,19),2.5,2.5);}
+   dc.Pop();dc.Pop();
+  }
+ }
+}
