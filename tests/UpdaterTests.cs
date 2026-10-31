@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -13,7 +13,7 @@ static class UpdaterTests {
   if(args.Contains("--prepare-live")){var offer=UpdateFeed.Find("EmberRGB",new Version(0,0,0),new Version(0,12,0));Check(offer!=null,"No published updater release found");Console.WriteLine("Verified staged release: "+UpdateFeed.Prepare(offer));return 0;}
   if(args.Contains("--check-live")){Console.WriteLine("EmberRGB available="+(UpdateFeed.Find("EmberRGB",new Version(0,12,0),new Version(0,12,0))!=null));Console.WriteLine("AmbientLite compatible update="+(UpdateFeed.Find("AmbientLite",new Version(0,4,0),new Version(0,12,0))!=null));return 0;}
   string root=Path.Combine(Path.GetTempPath(),"EmberRGB.UpdateTests."+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);string payload=Path.Combine(root,"original"),destination=Path.Combine(root,"installation");Directory.CreateDirectory(payload);Directory.CreateDirectory(destination);
-  var manifest=new UpdateManifest{Schema=1,Product="EmberRGB",Version="0.12.0",MinimumHost="0.12.0",ControlProtocol=1,Archive="EmberRGB-0.12.0-preview.zip",Sha256=new string('a',64),Files=new Dictionary<string,string>()};
+  var manifest=new UpdateManifest{Schema=1,Product="EmberRGB",Version=Assembly.GetExecutingAssembly().GetName().Version.ToString(3),MinimumHost="0.12.0",ControlProtocol=1,Archive="EmberRGB-0.12.0-preview.zip",Sha256=new string('a',64),Files=new Dictionary<string,string>()};
   foreach(string file in new[]{"EmberRGB.exe","EmberRGB.Network.exe","EmberRGB.Update.exe","LICENSE","THIRD-PARTY-NOTICES.md","AmbientLite/AmbientLite.exe","AmbientLite/LICENSE","AmbientLite/SwooshDrop-LICENSE.txt","AmbientLite/installed.marker"}){string target=UpdateFiles.Within(payload,file);Directory.CreateDirectory(Path.GetDirectoryName(target));if(file.EndsWith(".exe"))File.Copy(Assembly.GetExecutingAssembly().Location,target);else File.WriteAllText(target,"Fixture "+file);manifest.Files[file]=UpdateFiles.Hash(target);}
   UpdateFiles.Validate(manifest,"EmberRGB",new Version(0,12,0));var decoded=UpdateFiles.Decode<UpdateManifest>(UpdateFiles.Encode(manifest));Check(decoded.Files.Count==manifest.Files.Count,"Manifest hashes lost in JSON round trip");
   foreach(string path in new[]{"../outside","/root","C:/root","a\\b","a:b","a/../b","a./b","NUL.txt","x/COM1","x/"})Check(!UpdateFiles.SafeName(path),"Unsafe update path accepted: "+path);

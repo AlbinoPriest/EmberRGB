@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$revision = '97f5b0171fe151ddf84839710b059c226bf9b8a4'
+$revision = '34fd8ad27a0b3f971ff2b3321788999ab90edfec'
 $source = Join-Path $PSScriptRoot 'bin\ambientlite-source'
 if (!(Test-Path -LiteralPath $source)) {
  & git clone --no-checkout https://github.com/AlbinoPriest/ambientlite.git $source

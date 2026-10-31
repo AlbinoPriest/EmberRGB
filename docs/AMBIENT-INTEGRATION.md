@@ -1,5 +1,9 @@
 # AmbientLite integration — 0.5.0 preview
 
+## Screen-sync warmth (EmberRGB 0.12.1 / AmbientLite 0.4.1)
+
+The ambient page includes a live Warmth slider. Neutral preserves the captured colours; higher values reduce blue and a smaller amount of green before AmbientLite's existing smoothing. Static colours are unaffected. AmbientLite owns and saves this setting. Protocol 1 gains an optional nullable Warmth field: older clients omit it and the engine preserves its current setting; the new UI disables the slider for older engines. No additional screen capture, device writer or service is introduced.
+
 One EmberRGB interface, with independent native lighting engines. The sidebar contains Device lighting, Ambient lighting, Mouse and Preferences. AmbientLite remains a separate repository, standalone app and release; its capture/strip code is not merged into EmberRGB.
 
 ## Why this architecture
