@@ -23,7 +23,8 @@ jobs:
           $manifest = Get-Content ../EmberRGB-update.json -Raw | ConvertFrom-Json
           $tag = $env:GITHUB_REF_NAME
           if ($tag -ne ('v'+$manifest.Version) -and $tag -ne ('v'+$manifest.Version+'-preview')) { throw 'Tag and package version differ' }
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) { Write-Output 'Release already exists; published assets are left unchanged.'; exit 0 }
+          $published = @(gh release list --limit 100 --json tagName --jq '.[].tagName')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not check published releases.' }
+          if ($published -contains $tag) { Write-Output 'Release already exists; published assets are left unchanged.'; exit 0 }
           gh release create $tag ('../'+$manifest.Archive) ../EmberRGB-update.json --verify-tag --title ('EmberRGB '+$manifest.Version) --generate-notes
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
