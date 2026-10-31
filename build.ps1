@@ -1,4 +1,4 @@
-﻿param([string]$OutputDirectory)
+param([string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $OutputDirectory = Join-Path $PSScriptRoot 'bin' }
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -6,7 +6,8 @@ $refs = @('System.dll','System.Core.dll','System.Xml.dll','System.IO.Compression
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 $source = Get-ChildItem (Join-Path $PSScriptRoot 'src') -Filter '*.cs' | ForEach-Object FullName
 $icon = Join-Path $PSScriptRoot 'assets\EmberRGB.ico'
-if (!(Test-Path -LiteralPath $icon)) { & (Join-Path $PSScriptRoot 'Make-Icon.ps1') }
+& (Join-Path $PSScriptRoot 'Make-Icon.ps1')
+$refs += @(('/resource:' + (Join-Path $PSScriptRoot 'assets\Lantern-small.svg') + ',Ember.Mark'), ('/resource:' + (Join-Path $PSScriptRoot 'assets\EmberRGB.Tray.ico') + ',Ember.TrayIcon'))
 & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:winexe ('/out:' + (Join-Path $OutputDirectory 'EmberRGB.exe')) ('/win32icon:'+$icon) ('/resource:'+$icon+',Ember.Icon') ('/resource:' + (Join-Path $PSScriptRoot 'src\MainWindow.xaml') + ',Ember.UI') @refs @source
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 foreach ($test in @('Discover','ProbeAura','ProtocolTests','ProbeVia','ProbeMonitor','SdkProbe','SdkTests','ViaProbe','ViaTests','MouseProbe','MouseTests','MouseHardwareTest')) {

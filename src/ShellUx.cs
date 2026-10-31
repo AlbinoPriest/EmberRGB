@@ -9,6 +9,7 @@ namespace EmberRGB {
  public sealed partial class App {
   readonly List<TextBlock> navigationLabels=new List<TextBlock>();int shellLayout=-1;
   void ConfigureShell(){
+   Find<Image>("HeaderMark").Source=AppIcon.Mark();
    string[] ids={"MonitoringNav","SpecsNav","LightingNav","AmbientNav","MouseNav","SettingsNav"};string[] icons={"\uE9D9","\uE770","\uE765","\uE7F4","\uE962","\uE713"};
    for(int i=0;i<ids.Length;i++){var button=Find<Button>(ids[i]);button.Style=(Style)window.FindResource("NavigationButton");button.BorderThickness=new Thickness(0);button.Margin=new Thickness(0,0,0,6);string text=button.Content.ToString();var row=new StackPanel{Orientation=Orientation.Horizontal};row.Children.Add(i==1?(UIElement)new GraphicsCardIcon{Width=16,Height=16,VerticalAlignment=VerticalAlignment.Center}:new TextBlock{Text=icons[i],FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=15,VerticalAlignment=VerticalAlignment.Center});var label=new TextBlock{Text=text,FontSize=12,Margin=new Thickness(10,0,0,0),VerticalAlignment=VerticalAlignment.Center};row.Children.Add(label);navigationLabels.Add(label);button.Content=row;button.ToolTip=text;System.Windows.Automation.AutomationProperties.SetName(button,text);}
    Find<Button>("SidebarToggle").Click+=(s,e)=>{settings.SidebarExpanded=!(settings.SidebarExpanded??window.ActualWidth>=1080);shellLayout=-1;UpdateShellLayout(window.ActualWidth,window.ActualHeight);SaveSettings();};

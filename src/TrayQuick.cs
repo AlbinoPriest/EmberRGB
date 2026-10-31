@@ -56,7 +56,7 @@ namespace EmberRGB {
    NameScope.SetNameScope(quickWindow,new NameScope());quickWindow.Resources.MergedDictionaries.Add(window.Resources);
    quickWindow.Deactivated+=(s,e)=>HideTrayQuick();quickWindow.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){HideTrayQuick();e.Handled=true;}};quickWindow.SizeChanged+=(s,e)=>{if(quickWindow.IsVisible)PlaceTrayQuick();};
    var grid=new Grid();for(int i=0;i<3;i++)grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-   var brand=QuickRow(new Border{Width=25,Height=25,CornerRadius=new CornerRadius(8),Background=new SolidColorBrush(Color.FromRgb(243,148,133)),Margin=new Thickness(0,0,9,0),Child=new TextBlock{Text="e",FontFamily=new FontFamily("Georgia"),FontSize=22,Foreground=new SolidColorBrush(Color.FromRgb(36,27,27)),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}},new TextBlock{Text="EmberRGB",FontSize=14,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
+   var brand=QuickRow(new Image{Width=27,Height=27,Source=AppIcon.Mark(),Margin=new Thickness(0,0,9,0)},new TextBlock{Text="EmberRGB",FontFamily=new FontFamily("Georgia"),FontSize=16,FontWeight=FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center});
    var heading=QuickHeader(brand,QuickIcon("QuickClose","\uE8BB","Close quick access",HideTrayQuick));heading.Margin=new Thickness(0,0,0,16);grid.Children.Add(heading);
    var body=new StackPanel();var scroll=QuickName(new ScrollViewer{Style=(Style)window.FindResource(typeof(ScrollViewer)),Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=560},"QuickBody");Grid.SetRow(scroll,1);grid.Children.Add(scroll);
 
