@@ -10,8 +10,8 @@ namespace EmberRGB {
   readonly List<TextBlock> navigationLabels=new List<TextBlock>();int shellLayout=-1;
   void ConfigureShell(){
    Find<Image>("HeaderMark").Source=AppIcon.Mark();
-   string[] ids={"MonitoringNav","SpecsNav","LightingNav","AmbientNav","MouseNav","SettingsNav"};
-   for(int i=0;i<ids.Length;i++){var button=Find<Button>(ids[i]);button.Style=(Style)window.FindResource("NavigationButton");button.BorderThickness=new Thickness(0);button.MinHeight=40;button.Margin=new Thickness(0,0,0,3);string text=button.Content.ToString();var row=new StackPanel{Orientation=Orientation.Horizontal};row.Children.Add(new SidebarIcon{Kind=(SidebarIconKind)i,Width=20,Height=20,VerticalAlignment=VerticalAlignment.Center,IsActive=ids[i]==activeNavigation});var label=new TextBlock{Text=text,FontSize=13,Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};row.Children.Add(label);navigationLabels.Add(label);button.Content=row;button.ToolTip=text;System.Windows.Automation.AutomationProperties.SetName(button,text);}
+   string[] ids=NavigationIds;
+   for(int i=0;i<ids.Length;i++){var button=Find<Button>(ids[i]);button.Style=(Style)window.FindResource("NavigationButton");button.BorderThickness=new Thickness(0);button.MinHeight=40;button.Margin=new Thickness(0,0,0,3);string text=button.Content.ToString();var row=new StackPanel{Orientation=Orientation.Horizontal};row.Children.Add(new SidebarIcon{Kind=NavigationIcon(ids[i]),Width=20,Height=20,VerticalAlignment=VerticalAlignment.Center,IsActive=ids[i]==activeNavigation});var label=new TextBlock{Text=text,FontSize=13,Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};row.Children.Add(label);navigationLabels.Add(label);button.Content=row;button.ToolTip=text;System.Windows.Automation.AutomationProperties.SetName(button,text);}
    Navigation(activeNavigation);
    Find<Button>("SidebarToggle").Click+=(s,e)=>{settings.SidebarExpanded=!(settings.SidebarExpanded??window.ActualWidth>=1080);shellLayout=-1;UpdateShellLayout(window.ActualWidth,window.ActualHeight);SaveSettings();};
    Find<Button>("WindowMinimize").Click+=(s,e)=>SystemCommands.MinimizeWindow(window);Find<Button>("WindowMaximize").Click+=(s,e)=>ToggleMaximize();Find<Button>("WindowClose").Click+=(s,e)=>window.Close();
@@ -25,8 +25,8 @@ namespace EmberRGB {
   void ToggleMaximize(){if(window.WindowState==WindowState.Maximized)SystemCommands.RestoreWindow(window);else SystemCommands.MaximizeWindow(window);}
   internal void UpdateShellLayout(double width,double height){
    bool small=width<1080,tight=height<620,dense=height<740,collapsed=!(settings.SidebarExpanded??width>=1080);double side=collapsed?60:196,content=width-side-(small?32:48);bool processorStack=content<660,middleStack=content<760;int mode=(small?1:0)|(tight?2:0)|(processorStack?4:0)|(middleStack?8:0)|(dense?32:0)|(collapsed?64:0);
-   monitorContentWidth=content;if(mode!=shellLayout){shellLayout=mode;Find<Grid>("ShellBody").ColumnDefinitions[0].Width=new GridLength(side);Find<Border>("Sidebar").Padding=collapsed?new Thickness(7,18,7,14):new Thickness(12,18,12,18);foreach(var label in navigationLabels)label.Visibility=collapsed?Visibility.Collapsed:Visibility.Visible;
-    foreach(string name in new[]{"MonitoringNav","SpecsNav","LightingNav","AmbientNav","MouseNav","SettingsNav"}){var button=Find<Button>(name);button.Padding=collapsed?new Thickness(6,8,6,8):new Thickness(8,dense?7:9,5,dense?7:9);button.Uid=collapsed?"compact":"expanded";button.HorizontalContentAlignment=collapsed?HorizontalAlignment.Center:HorizontalAlignment.Left;}
+   monitorContentWidth=content;if(mode!=shellLayout){shellLayout=mode;Find<Grid>("ShellBody").ColumnDefinitions[0].Width=new GridLength(side);Find<Border>("Sidebar").Padding=collapsed?new Thickness(tight?0:7,18,tight?0:7,14):new Thickness(12,18,12,18);foreach(var label in navigationLabels)label.Visibility=collapsed?Visibility.Collapsed:Visibility.Visible;
+    foreach(string name in NavigationIds){var button=Find<Button>(name);button.Padding=collapsed?new Thickness(6,8,6,8):new Thickness(8,dense?7:9,5,dense?7:9);button.Uid=collapsed?"compact":"expanded";button.HorizontalContentAlignment=collapsed?HorizontalAlignment.Center:HorizontalAlignment.Left;}
     Find<TextBlock>("SidebarLabel").Visibility=Find<TextBlock>("SidebarControlsLabel").Visibility=collapsed?Visibility.Collapsed:Visibility.Visible;Find<Border>("SidebarDivider").Margin=collapsed?new Thickness(5,10,5,10):new Thickness(8,dense?10:14,8,dense?10:14);Find<TextBlock>("HeaderContext").Visibility=Visibility.Visible;Find<TextBlock>("PageTitle").Visibility=tight?Visibility.Collapsed:Visibility.Visible;Find<Grid>("ContentRoot").Margin=small?new Thickness(16,12,16,12):new Thickness(24,18,24,16);
     var toggle=Find<Button>("SidebarToggle");toggle.HorizontalAlignment=collapsed?HorizontalAlignment.Stretch:HorizontalAlignment.Left;toggle.Width=collapsed?Double.NaN:36;toggle.ToolTip=collapsed?"Expand sidebar":"Collapse sidebar";System.Windows.Automation.AutomationProperties.SetName(toggle,(string)toggle.ToolTip);
     foreach(var card in monitorCards)card.Padding=new Thickness(small?12:16);
@@ -38,6 +38,8 @@ namespace EmberRGB {
 
    }
    LayoutLightingPage(content);
+   Find<TextBlock>("SidebarConnectionsLabel").Visibility=collapsed?Visibility.Collapsed:Visibility.Visible;
+   Find<Border>("SidebarConnectionsDivider").Margin=collapsed?new Thickness(5,10,5,10):new Thickness(8,dense?10:14,8,dense?10:14);
   }
   void LayoutLightingPage(double content){
    // Keep the original side-by-side device list and colour controls at every

@@ -40,8 +40,9 @@ namespace EmberRGB {
   string activeNavigation="MonitoringNav";
   void Navigation(string active) {
    activeNavigation=active;
-   foreach(string name in new[]{"MonitoringNav","SpecsNav","LightingNav","AmbientNav","MouseNav","SettingsNav"}){var button=Find<Button>(name);bool selected=name==active;button.Background=Brushes.Transparent;button.Tag=selected?"True":"False";System.Windows.Automation.AutomationProperties.SetHelpText(button,selected?"Current page":"");var row=button.Content as StackPanel;if(row!=null&&row.Children.Count>0&&row.Children[0] is SidebarIcon)((SidebarIcon)row.Children[0]).IsActive=selected;}
-   Find<TextBlock>("PageHeading").Text=active=="MonitoringNav"?"Monitoring":active=="SpecsNav"?"System specs":active=="LightingNav"?"Device lighting":active=="AmbientNav"?"Ambient lighting":active=="MouseNav"?"Mouse":"Preferences";
+   HideAdditionalPages(active);
+   foreach(string name in NavigationIds){var button=Find<Button>(name);bool selected=name==active;button.Background=Brushes.Transparent;button.Tag=selected?"True":"False";System.Windows.Automation.AutomationProperties.SetHelpText(button,selected?"Current page":"");var row=button.Content as StackPanel;if(row!=null&&row.Children.Count>0&&row.Children[0] is SidebarIcon)((SidebarIcon)row.Children[0]).IsActive=selected;}
+   Find<TextBlock>("PageHeading").Text=active=="MonitoringNav"?"Monitoring":active=="SpecsNav"?"System specs":active=="DisplaysNav"?"Displays":active=="HomeAssistantNav"?"Home Assistant":active=="LightingNav"?"Device lighting":active=="AmbientNav"?"Ambient lighting":active=="MouseNav"?"Mouse":"Preferences";
   }
   bool MouseValues(out int x,out int y,out int hz,out int idle) {
    x=y=hz=idle=0;decimal minutes;

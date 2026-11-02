@@ -16,12 +16,12 @@ namespace EmberRGB {
    foreach(var pair in monitorGaugeHosts){int size=pair.Key=="Memory"?(dense?84:92):(dense?100:112);pair.Value.Width=pair.Value.Height=size;monitorMeters[pair.Key].Width=monitorMeters[pair.Key].Height=size;monitorText[pair.Key].FontSize=dense?20:24;monitorGaugeLabels[pair.Key].Width=monitorGaugeLabels[pair.Key].Height=size-32;}AlignEnvironmentCards();
    foreach(string key in new[]{"Cpu","Gpu"})foreach(string suffix in key=="Cpu"?new[]{"Temperature","Clock","EClock","Fan"}:new[]{"Temperature","Hotspot","Clock","MemoryClock","Fan"}){var meter=monitorMeters[key+suffix];meter.Height=dense?3:5;meter.Margin=new Thickness(0,dense?2:5,0,suffix=="Fan"?0:dense?5:10);}
    foreach(var leader in monitorLeaderRows.Values)leader.Margin=new Thickness(0,dense?6:10,0,0);
-   monitorNetworkNote.Visibility=dense?Visibility.Collapsed:Visibility.Visible;
+   monitorNetworkNote.Visibility=Visibility.Visible;monitorNetworkNote.Margin=new Thickness(0,dense?3:4,0,dense?2:6);monitorNetworkNote.TextTrimming=TextTrimming.CharacterEllipsis;
    for(int i=0;i<2;i++){var block=monitorNetworkRates.Children[i];Grid.SetColumn(block,0);Grid.SetRow(block,i);}
    monitorText["Download"].FontSize=monitorText["Upload"].FontSize=dense?18:20;
-   monitorMiddleGrid.Margin=new Thickness(0,dense?10:14,0,dense?10:14);monitorEnvironment.Margin=new Thickness(-6,dense?8:12,-6,0);
+   monitorMiddleGrid.Margin=new Thickness(0,dense?8:14,0,dense?8:14);monitorEnvironment.Margin=new Thickness(-6,dense?8:12,-6,0);
    networkDetailsButton.Margin=new Thickness(0,dense?5:10,0,0);
-   foreach(var row in processRows)row.Root.Margin=new Thickness(0,dense?2:4,0,dense?2:4);foreach(var row in driveRows)row.Meter.Margin=new Thickness(0,dense?5:7,0,dense?6:10);
+   foreach(var row in processRows)row.Root.Margin=new Thickness(0,dense?2:4,0,dense?2:4);foreach(var row in driveRows){row.Meter.Margin=new Thickness(0,dense?3:5,0,3);row.Free.Margin=new Thickness(0,0,0,dense?0:5);}
   }
  }
 }

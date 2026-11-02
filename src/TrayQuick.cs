@@ -82,6 +82,7 @@ namespace EmberRGB {
    var refresh=QuickIcon("QuickMouseRefresh","\uE72C","Refresh mouse battery and polling rate",async()=>await QuickRefreshMouse());refresh.Margin=new Thickness(5,0,0,0);
    var mouseControls=QuickHeader(mouseInfo,QuickRow(polling,refresh));mouseControls.Margin=new Thickness(0,10,0,0);mousePanel.Children.Add(mouseControls);body.Children.Add(mousePanel);
 
+   BuildDisplayQuick(body);
    var footer=new Grid{Margin=new Thickness(0,14,0,0)};var openApp=QuickButton("QuickOpen","Open EmberRGB",Show);openApp.HorizontalAlignment=HorizontalAlignment.Left;footer.Children.Add(openApp);var quit=QuickButton("QuickQuit","Quit",()=>{HideTrayQuick();Quit();});quit.HorizontalAlignment=HorizontalAlignment.Right;footer.Children.Add(quit);Grid.SetRow(footer,2);grid.Children.Add(footer);
    body.Children.Add(QuickNote("QuickLightingHint"));
    quickWindow.Content=new Border{CornerRadius=new CornerRadius(18),BorderThickness=new Thickness(1),BorderBrush=new SolidColorBrush(Color.FromRgb(66,70,78)),Background=new SolidColorBrush(Color.FromRgb(23,25,28)),Padding=new Thickness(18),Child=grid};quickBuilt=true;

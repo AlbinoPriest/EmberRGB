@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -26,6 +26,7 @@ namespace EmberRGB {
   readonly DispatcherTimer reconnect=new DispatcherTimer { Interval=TimeSpan.FromSeconds(2) };
   T Find<T>(string name) where T:class {return window.FindName(name) as T;}
   [STAThread] public static void Main(string[] args) {
+   if(DisplayWatchdog.TryRun(args))return;
    if(args.Contains("--software-rendering"))RenderOptions.ProcessRenderMode=RenderMode.SoftwareOnly; bool created; using(var single=new Mutex(true,"Local\\EmberRGB",out created)) {
     if(!created) {if(args.Contains("--tray")||args.Contains("--startup"))return;if(AppActivation.RequestShow())return;MessageBox.Show("EmberRGB is already running. Open it from the tray.","EmberRGB");return;}
     StartupLog.Write("Starting "+Assembly.GetExecutingAssembly().Location+"; tray="+args.Contains("--tray")); try {new App().Run(args.Contains("--tray"),!args.Contains("--disconnected"),args.Contains("--startup"));}catch(Exception e) {StartupLog.Write("Startup failed: "+e);if(!args.Contains("--tray")&&!args.Contains("--startup"))MessageBox.Show(e.Message,"EmberRGB could not start");}
@@ -37,7 +38,7 @@ namespace EmberRGB {
    application.DispatcherUnhandledException+=(s,e)=>StartupLog.Write("Unhandled UI failure: "+e.Exception);
    using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI")) window=(Window)XamlReader.Load(xaml);
    activation=new AppActivation(Show);window.Closed+=(s,e)=>activation.Dispose();
-   application.MainWindow=window; window.Icon=AppIcon.WindowIcon(); ConfigureUx(); ConfigureMouse(); ConfigureAmbient();ConfigureMonitoring();ConfigureMonitoringDetails();ConfigureSystemSpecs();ConfigureShell();
+   application.MainWindow=window; window.Icon=AppIcon.WindowIcon(); ConfigureUx(); ConfigureMouse(); ConfigureAmbient();ConfigureMonitoring();ConfigureMonitoringDetails();ConfigureSystemSpecs();ConfigureDisplays();ConfigureHomeAssistant();ConfigureShell();
    wheel=new ColourWheel();Find<ContentControl>("WheelHost").Content=wheel;
    wheel.ColourChanged+=c=>{Find<TextBox>("Hex").Text="#"+c.R.ToString("X2")+c.G.ToString("X2")+c.B.ToString("X2");DraftChanged();};
    Find<TextBox>("Hex").TextChanged+=(s,e)=>Preview();
@@ -65,7 +66,15 @@ namespace EmberRGB {
   void Show() {window.Dispatcher.BeginInvoke(new Action(()=>{if(quitting)return;showRequested=true;HideTrayQuick();window.Opacity=1;window.ShowActivated=true;window.ShowInTaskbar=true;window.Show();window.WindowState=WindowState.Normal;window.Activate();}));}
   void State(string title,string detail){Find<TextBlock>("StateTitle").Text=title;Find<TextBlock>("StateDetail").Text=detail;tray.Text="EmberRGB · "+(aura!=null?"Connected":"Lighting released");UpdateTrayQuick();}
   void SaveSettings(){try{settings.Save();}catch(Exception e){State("Settings could not be saved",e.Message);}}
-  IntPtr Message(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled){var chrome=ShellHitTest(msg,wParam,lParam,ref handled);if(handled)return chrome;if(msg==0x219 || (msg==0x218 && (wParam.ToInt32()==4||wParam.ToInt32()==7||wParam.ToInt32()==18)))InvalidateMouse();if(msg==0x218 && wParam.ToInt32()==4){CancelRestore();reconnect.Stop();Disconnect();}else if(msg==0x219 || (msg==0x218 && (wParam.ToInt32()==7||wParam.ToInt32()==18))){reconnect.Stop();reconnect.Start();}return IntPtr.Zero;}
-  async void Quit(){if(quitting||exitDraining)return;if(busy){State("Finishing a device command","Wait a moment, then choose Quit again.");return;}exitDraining=true;await FinishLiveControls();quitting=true;CloseMonitoringDetails();monitorNetwork.Dispose();monitorTimer.Stop();placementTimer.Stop();HideTrayQuick();reconnect.Stop();Disconnect();await CloseAmbientOwned();tray.Visible=false;tray.Dispose();window.Close();Application.Current.Shutdown();}
+  IntPtr Message(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled){
+   var chrome=ShellHitTest(msg,wParam,lParam,ref handled);if(handled)return chrome;
+   if(msg==0x7E){DisplayChanged();QueueAmbientDisplayRecovery();}
+   if(HandleDisplayShortcut(msg,wParam)){handled=true;return IntPtr.Zero;}
+   if(msg==0x219||(msg==0x218&&(wParam.ToInt32()==4||wParam.ToInt32()==7||wParam.ToInt32()==18)))InvalidateMouse();
+   if(msg==0x218&&wParam.ToInt32()==4){CancelRestore();reconnect.Stop();Disconnect();}
+   else if(msg==0x219||(msg==0x218&&(wParam.ToInt32()==7||wParam.ToInt32()==18))){reconnect.Stop();reconnect.Start();}
+   return IntPtr.Zero;
+  }
+  async void Quit(){if(quitting||exitDraining)return;if(displayBusy){displayStatus.Text="Finishing a display change. Wait a moment before quitting.";return;}if(busy||ambientDisplayRecovering){State("Finishing a device command","Wait a moment, then choose Quit again.");return;}exitDraining=true;StopAmbientDisplayRecovery();DisposeDisplays();UnregisterDisplayShortcuts();await FinishLiveControls();quitting=true;CloseMonitoringDetails();monitorNetwork.Dispose();monitorTimer.Stop();placementTimer.Stop();HideTrayQuick();reconnect.Stop();Disconnect();await CloseAmbientOwned();tray.Visible=false;tray.Dispose();window.Close();Application.Current.Shutdown();}
  }
 }

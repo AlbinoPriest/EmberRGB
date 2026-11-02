@@ -3,16 +3,20 @@ $ErrorActionPreference='Stop'
 if($Intervals -lt 1 -or $Intervals -gt 6 -or $IntervalSeconds -lt 5 -or $IntervalSeconds -gt 20){throw 'Use 1–6 intervals of 5–20 seconds.'}
 $computer=Get-CimInstance Win32_ComputerSystem
 $all=Get-CimInstance Win32_Process
-$services=@(Get-CimInstance Win32_Service | Where-Object {$_.Name -in @('CAMService','OpenRGB','RzActionSvc','Razer Game Manager Service 3','SignalRgb.Service')})
-$camService=@($services | Where-Object Name -eq 'CAMService' | ForEach-Object ProcessId)
+$services=@(Get-CimInstance Win32_Service | Where-Object {$_.Name -in @('CAMService','OpenRGB','RzActionSvc','Razer Game Manager Service 3','SignalRgb.Service','EmberRGB.HomeAssistant','hass.agent.svc','RustDesk','TeamViewer')})
+$camService=@($services | Where-Object Name -eq 'CAMService' | Where-Object ProcessId -gt 0 | ForEach-Object ProcessId)
+$hassService=@($services | Where-Object Name -eq 'hass.agent.svc' | Where-Object ProcessId -gt 0 | ForEach-Object ProcessId)
+$remoteServices=@($services | Where-Object Name -in @('RustDesk','TeamViewer') | Where-Object ProcessId -gt 0 | ForEach-Object ProcessId)
 $inventory=@(foreach($p in $all){
  $group=switch -Regex ($p.Name){
-  '^(EmberRGB(\.Network)?|AmbientLite|OpenRGB|HWiNFO64)\.exe$' {'Ember complete core';break}
+  '^(EmberRGB(\.(Network|HomeAssistant))?|AmbientLite|OpenRGB|HWiNFO64)\.exe$' {'Ember complete core';break}
   '^(NZXT CAM|cam_helper)\.exe$' {'CAM';break}
   '^(hwinfo|hwinfo-plugin)\.exe$' {'Stream Deck sensor helpers';break}
   '^StreamDeck\.exe$' {'Shared Stream Deck platform';break}
   '^(GameManagerService3|RazerCentralService|SignalRgbService)\.exe$' {'Remaining vendor services';break}
-  default {if($p.ProcessId -in $camService){'CAM'}}
+  '^HASS\.Agent.*\.exe$' {'Existing Home Assistant stack';break}
+  '^(RustDesk|TeamViewer.*)\.exe$' {'Remote access';break}
+  default {if($p.ProcessId -in $camService){'CAM'}elseif($p.ProcessId -in $hassService){'Existing Home Assistant stack'}elseif($p.ProcessId -in $remoteServices){'Remote access'}}
  }
  if($group){[pscustomobject]@{Name=$p.Name;Id=[uint32]$p.ProcessId;ParentId=$p.ParentProcessId;Created=$p.CreationDate;Group=$group}}
 })

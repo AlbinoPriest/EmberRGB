@@ -1,10 +1,10 @@
 param([string]$PackageDirectory)
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($PackageDirectory)) {
- $PackageDirectory = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'EmberRGB.exe')) { $PSScriptRoot } else { Join-Path $PSScriptRoot 'release\EmberRGB-0.12.5-preview' }
+ $PackageDirectory = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'EmberRGB.exe')) { $PSScriptRoot } else { Join-Path $PSScriptRoot 'release\EmberRGB-0.13.1-preview' }
 }
 $source = (Resolve-Path -LiteralPath $PackageDirectory).Path
-foreach ($file in @('EmberRGB.exe','EmberRGB.Network.exe','EmberRGB.Update.exe','AmbientLite\AmbientLite.exe','LICENSE','THIRD-PARTY-NOTICES.md')) {
+foreach ($file in @('EmberRGB.exe','EmberRGB.Network.exe','EmberRGB.Update.exe','EmberRGB.HomeAssistant.exe','AmbientLite\AmbientLite.exe','LICENSE','THIRD-PARTY-NOTICES.md')) {
  if (!(Test-Path -LiteralPath (Join-Path $source $file))) { throw "The complete EmberRGB package is required: missing $file" }
 }
 $destination = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'Programs\EmberRGB'))
@@ -22,7 +22,7 @@ $shortcut = $shell.CreateShortcut($shortcutPath)
 $shortcut.TargetPath = $executable
 $shortcut.WorkingDirectory = $destination
 $shortcut.IconLocation = $executable+',0'
-$shortcut.Description = 'Device lighting, ambient lighting and mouse controls'
+$shortcut.Description = 'Monitoring, lighting, displays and connected PC controls'
 $shortcut.Save()
 $startupUpdated = $false
 $registration = [Reflection.Assembly]::LoadFile($executable).GetType('EmberRGB.StartupRegistration')

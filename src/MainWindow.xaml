@@ -58,10 +58,13 @@
  <Button DockPanel.Dock="Top" x:Name="SidebarToggle" Content="&#xE700;" FontFamily="Segoe MDL2 Assets" FontSize="16" Height="34" Padding="0" HorizontalContentAlignment="Center" Background="Transparent" BorderThickness="0" Margin="0,0,0,18" AutomationProperties.Name="Expand sidebar" ToolTip="Expand sidebar" />
  <ScrollViewer x:Name="SidebarScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
  <TextBlock x:Name="SidebarLabel" Text="Your computer" FontFamily="Georgia" Foreground="#92959E" FontSize="12" Margin="8,0,0,10" />
- <Button x:Name="MonitoringNav" Content="Monitoring" /><Button x:Name="SpecsNav" Content="System specs" />
+ <Button x:Name="MonitoringNav" Content="Monitoring" /><Button x:Name="SpecsNav" Content="System specs" /><Button x:Name="DisplaysNav" Content="Displays" />
  <Border x:Name="SidebarDivider" Height="1" Background="#363A41" Margin="8,14,8,14" />
  <TextBlock x:Name="SidebarControlsLabel" Text="Make it yours" FontFamily="Georgia" Foreground="#92959E" FontSize="12" Margin="8,0,0,10" />
  <Button x:Name="LightingNav" Content="Device lighting" /><Button x:Name="AmbientNav" Content="Ambient lighting" /><Button x:Name="MouseNav" Content="Mouse" />
+ <Border x:Name="SidebarConnectionsDivider" Height="1" Background="#363A41" Margin="8,14,8,14" />
+ <TextBlock x:Name="SidebarConnectionsLabel" Text="Connections" FontFamily="Georgia" Foreground="#92959E" FontSize="12" Margin="8,0,0,10" />
+ <Button x:Name="HomeAssistantNav" Content="Home Assistant" />
  </StackPanel></ScrollViewer>
  </DockPanel></Border>
  <Grid x:Name="ContentRoot" Grid.Column="1" Margin="24,18,24,16">

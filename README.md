@@ -1,8 +1,16 @@
 # EmberRGB
 
-A small native Windows lighting app for everyday colours, with the charcoal, warm-white and coral visual language of [AmbientLite](https://github.com/AlbinoPriest/ambientlite) and [SwooshDrop](https://github.com/AlbinoPriest/swooshdrop).
+A native Windows home for monitoring, lighting and everyday PC controls, with the charcoal, warm-white and coral visual language of [AmbientLite](https://github.com/AlbinoPriest/ambientlite) and [SwooshDrop](https://github.com/AlbinoPriest/swooshdrop).
 
-EmberRGB exists to make a handful of RGB controls pleasant to use without a hardware dashboard, accounts, telemetry, analytics or a web runtime. It is a separate project and release. The optional AmbientLite integration keeps that app in its own repository while bundling a native companion engine with its MIT notices.
+EmberRGB exists to bring useful everyday controls together without accounts, telemetry, analytics or a web runtime. Core controls work offline. Home Assistant is an optional connection to your own broker; remote access remains RustDesk's responsibility. It is a separate project and release. The optional AmbientLite integration keeps that app in its own repository while bundling a native companion engine with its MIT notices.
+
+## 0.13 preview
+
+- Monitoring adds actual configured DDR transfer rate, allocated dedicated VRAM, active network link speed and per-volume free space, using the existing sampling pipeline. The test PC reports 6,800 MT/s; the module's advertised rating is not used as the active speed.
+- Displays adds monitor-specific Windows-advertised modes, HDR, saved profiles, optional Ctrl+Alt shortcuts and tray profile access. Mode changes require Keep/Revert confirmation and have an independent short-lived rollback guard. The main PG34WCDN was read back at 3440 × 1440 / 360 Hz. Real mode/HDR writes and capture recovery still need user-present acceptance tests. See [Displays](docs/DISPLAYS.md).
+- Home Assistant adds optional fixed power/RustDesk actions through a separately installed protected Windows service. Setup requires one Windows elevation and explicit broker configuration. It is not installed or enabled by normal app installation. Existing HASS.Agent/RustDesk services and automations stay unchanged until migration is verified. See [Home Assistant](docs/HOME-ASSISTANT.md).
+
+Use the complete local installer for the first upgrade from 0.12.x: those versions' strict update allowlist does not include the new optional service helper. Subsequent 0.13-compatible packages can use the in-app updater. Updating the desktop app does not silently replace the protected service; a version mismatch asks for helper repair.
 
 The **Ambient lighting → Screen sync → Warmth** slider tunes the monitor strip to your room. Neutral preserves sampled colours; moving right reduces blue for a warmer glow. It updates live, is saved by AmbientLite, and leaves static colours unchanged. Requires the bundled AmbientLite 0.4.1 or newer.
 
@@ -34,11 +42,11 @@ For a stable per-user installation and Windows Search entry, extract the complet
 1. Install the official [OpenRGB](https://openrgb.org/releases.html) Windows build. This preview was tested with OpenRGB 1.1, SDK server protocol 6.
 2. For RGB RAM, install the official signed [PawnIO](https://pawnio.eu/) driver. OpenRGB needs the appropriate elevated hardware access; the test PC uses OpenRGB's existing Windows service.
 3. Keep the SDK listening locally on `127.0.0.1:6742`. Pause competing lighting software. EmberRGB does not start another OpenRGB process or stop services automatically.
-4. Run `EmberRGB.exe`. It connects automatically without changing lighting. Select devices, choose a colour and press **Apply colour**. Use **Refresh devices** after releasing access or reconnecting hardware.
+4. Run `EmberRGB.exe`. Saved lighting is restored when enabled. Select the devices you want to edit; colour and brightness changes update those devices live. Use **Refresh devices** after releasing access or reconnecting hardware.
 
 ## Sidebar and ambient lighting
 
-The sidebar groups **Monitoring**, **System specs**, **Device lighting**, **Ambient lighting**, **Mouse** and **Preferences**. Ambient lighting controls the existing AmbientLite screen-sync/static engine from EmberRGB, including colour, brightness, smoothing, refresh rate, display/strip setup and startup/closing choices. No second capture pipeline is created. The full ZIP includes the companion; keep its folder beside EmberRGB.exe. AmbientLite remains independently usable. See [integration architecture, controls and limitations](docs/AMBIENT-INTEGRATION.md).
+The sidebar groups **Monitoring**, **System specs** and **Displays** under Your computer; **Device lighting**, **Ambient lighting** and **Mouse** under Make it yours; and **Home Assistant** under Connections. **Preferences** remains at the bottom. Ambient lighting controls the existing AmbientLite screen-sync/static engine from EmberRGB, including colour, brightness, smoothing, refresh rate, display/strip setup and startup/closing choices. No second capture pipeline is created. The full ZIP includes the companion; keep its folder beside EmberRGB.exe. AmbientLite remains independently usable. See [integration architecture, controls and limitations](docs/AMBIENT-INTEGRATION.md).
 
 From 0.5.4, EmberRGB automatically connects to AmbientLite or starts its bundled companion at launch, using AmbientLite's saved mode/startup choices. **Connect AmbientLite** is a recovery action rather than a normal startup step. Startup waits for any foreground device operation before connecting and uses the bounded engine-readiness handshake. Launching EmberRGB with `--tray` keeps its loading window invisible and inactive. **Launch AmbientLite with EmberRGB** can still be unchecked for an explicit opt-out; previews without the new preference marker migrate to automatic connection once. This does not enable Windows startup by itself.
 
@@ -46,23 +54,23 @@ The shared native control styles, spacing and typography are documented in [Inte
 
 ## Everyday controls
 
-Right-click the tray icon for **Quick access**. Device lighting has seven colour swatches, Turn off and an integrated **Presets** button. Colours and saved presets apply immediately; colours keep the existing brightness, while presets retain their saved brightness and device selection. Ambient lighting has **Static** / **Screen sync**, seven colour swatches and Pause/Start. An ambient colour switches to static mode; mode/colour actions keep unrelated live settings and brightness, then update the main view. Explicit ambient quick actions replace the ambient draft with the confirmed live settings. Opening the panel preserves an existing ambient draft.
+Right-click the tray icon for **Quick access**. Device lighting has five colour swatches, Turn off and saved preset chips. Colours and saved presets apply immediately; colours keep the existing brightness, while presets retain their saved brightness and device selection. Ambient lighting has **Static** / **Screen sync**, five colour swatches and Pause/Start. An ambient colour switches to static mode; mode/colour actions keep unrelated live settings and brightness, then update the main view. Display profiles are available in a collapsed Displays section. Opening the panel preserves an existing ambient draft.
 
 The Viper V3 Pro card shows battery fill/percentage, charging when reported, and six polling-rate choices. Opening the panel or pressing its mouse Refresh makes one bounded settings read; there is no battery polling timer. Clicking a rate changes only polling, skips an unchanged rate, and checks readback; DPI and power settings are untouched. An asleep or unavailable mouse keeps rate buttons disabled until a successful refresh. Native mouse input remains handled by Windows.
 
 Single left-click also opens quick access; double-click opens the main app. Escape, Close or clicking elsewhere dismisses the popup. The main window also has a Quick access button. Both brightness sliders remain in the full app. `--quick-access` opens the panel after initialization (combine with `--tray` to hide the main window). Hidden construction/layout checks and an offscreen fixture render pass without showing windows; actual taskbar interaction and cross-DPI coverage remain pending for this redesign.
 
-- One card selects each device. **All** and **Clear** change the selection together; the action card names the targets before applying anything.
+- One card selects each device. **All** and **Clear** change the selection together; the status names the selected targets. Changing a selection does not recolour its devices.
 - The motherboard's **Choose zones** expander exposes Polymo/ARGB selection. Single-zone devices do not repeat a second checkbox. Detailed controller names and firmware information live in Preferences.
-- The bottom **Apply colour** / **Turn off** controls stay visible while device/zone lists scroll. Colour and brightness edits are previews; they do not write to hardware until Apply.
-- Named colour choices and saved presets stay on the main screen. Loading a preset restores its preview and device selection, then waits for Apply. Saving opens a small name dialog; an existing name shows **Update preset** and an overwrite notice.
+- Colour and brightness edits update only the selected devices, with bounded writes and final-value readback. Turn off remains explicit. Device and colour columns scroll within the available space.
+- Named colour choices and saved presets stay on the main screen. Loading a preset applies its saved targets/settings. Saving opens a small name dialog; an existing name shows **Update preset** and an overwrite notice.
 - Unsupported effects are hidden for the current selection. Colour cycle explains its own palette and disables controls it does not use.
-- Invalid hex input shows an inline hint and disables Apply, while keeping the hardware connection available.
+- Invalid hex input shows an inline hint and does not write, while keeping the hardware connection available.
 - **Preferences → Release lighting access** releases the keyboard for VIA. The **Lighting** and **Mouse** tabs switch between controls. Ctrl+Enter applies lighting; Ctrl+S opens Save preset.
 
 ## Mouse controls
 
-Open **Mouse** to read the wireless Viper V3 Pro. Close Synapse's configuration app first. Edit DPI (linked axes by default), select a polling rate or change sleep time, then press **Apply settings**. Unchanged settings are not rewritten. **Refresh mouse** discards the draft and reads current settings and battery status. Battery is a device-reported estimate, refreshed manually.
+Open **Mouse** to read the wireless Viper V3 Pro. Close Synapse's configuration app first. Polling-rate changes save immediately. DPI and sleep fields save when you press Enter or leave the field. Unchanged settings are not rewritten. **Refresh mouse** discards the draft and reads current settings and battery status. Battery is a device-reported estimate, refreshed manually.
 
 The mouse adapter uses Windows' existing HID feature-report interface. It needs neither OpenRGB/PawnIO nor a new service, driver, input hook or Synapse SDK. Mouse settings remain available if RGB discovery fails. Handles close after each read/apply operation. Nothing continuously polls or rewrites the mouse in the background, and lighting restoration does not apply mouse settings.
 
