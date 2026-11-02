@@ -30,7 +30,7 @@ Service removal, Windows shutdown cancellation, fresh-boot operation, waking an 
 
 The bridge's private configuration and bounded recent-command receipts live under `%PROGRAMDATA%\EmberRGB\HomeAssistant`. The broker password is DPAPI-protected with machine scope and the directory grants access only to administrators, SYSTEM and this virtual service account. The UI receives redacted settings through an owner-only, local named pipe whose server PID is checked against the Windows service. Credentials do not appear in MQTT discovery, exported scripts or status messages.
 
-The helper has its own version readback. After an app update, the page offers Update helper if the protected service binary is older/different. Updating it requires one new elevation approval; the regular app updater does not silently overwrite an elevated service.
+The helper has its own version readback. The page offers Update helper only when the protected service is below the minimum compatible version. UI-only updates do not require a service reinstall; desktop 0.13.2 remains compatible with helper 0.13.1. Updating it requires one new elevation approval; the regular app updater does not silently overwrite an elevated service.
 
 Once setup has loaded the helper's authoritative settings, the Available actions switches save immediately. Editing broker details is a separate Save connection operation. Setup/repair controls are kept inside connection settings when the helper is healthy. The 0.13.1 control reply explicitly acknowledges whether a configuration operation succeeded; a lost reply disables permission edits until refreshed instead of pretending the old settings are still active.
 

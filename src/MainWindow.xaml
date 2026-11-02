@@ -1,4 +1,4 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" Title="EmberRGB" Width="1240" Height="800" MinWidth="720" MinHeight="480" WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen" Background="#17191C" Foreground="#F1EDE8" FontFamily="Segoe UI" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" Title="EmberRGB" Width="1240" Height="800" MinWidth="720" MinHeight="480" WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen" Background="#17191C" Foreground="#F1EDE8" FontFamily="Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType" RenderOptions.ClearTypeHint="Enabled">
  <Window.Resources>
   <SolidColorBrush x:Key="Muted" Color="#B2B0B0" />
 

@@ -8,7 +8,7 @@ $source = Get-ChildItem (Join-Path $PSScriptRoot 'src') -Filter '*.cs' | ForEach
 $icon = Join-Path $PSScriptRoot 'assets\EmberRGB.ico'
 & (Join-Path $PSScriptRoot 'Make-Icon.ps1')
 $refs += @(('/resource:' + (Join-Path $PSScriptRoot 'assets\Lantern-small.svg') + ',Ember.Mark'), ('/resource:' + (Join-Path $PSScriptRoot 'assets\EmberRGB.Tray.ico') + ',Ember.TrayIcon'))
-& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:winexe ('/out:' + (Join-Path $OutputDirectory 'EmberRGB.exe')) ('/win32icon:'+$icon) ('/resource:'+$icon+',Ember.Icon') ('/resource:' + (Join-Path $PSScriptRoot 'src\MainWindow.xaml') + ',Ember.UI') @refs @source
+& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:winexe ('/out:' + (Join-Path $OutputDirectory 'EmberRGB.exe')) ('/win32icon:'+$icon) ('/win32manifest:'+(Join-Path $PSScriptRoot 'assets\app.manifest')) ('/resource:'+$icon+',Ember.Icon') ('/resource:' + (Join-Path $PSScriptRoot 'src\MainWindow.xaml') + ',Ember.UI') @refs @source
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 foreach ($test in @('Discover','ProbeAura','ProtocolTests','ProbeVia','ProbeMonitor','SdkProbe','SdkTests','ViaProbe','ViaTests','MouseProbe','MouseTests','MouseHardwareTest')) {
  $files = @((Join-Path $PSScriptRoot 'src\RazerMouse.cs'),(Join-Path $PSScriptRoot 'src\ViaKeyboard.cs'),(Join-Path $PSScriptRoot 'src\OpenRgb.cs'),(Join-Path $PSScriptRoot 'src\Hid.cs'),(Join-Path $PSScriptRoot 'src\Lighting.cs'),(Join-Path $PSScriptRoot 'src\Aura.cs'),(Join-Path $PSScriptRoot 'src\AuraMonitor.cs'),(Join-Path $PSScriptRoot ('tests\'+$test+'.cs')))
