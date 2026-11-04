@@ -32,6 +32,7 @@ namespace EmberRGB {
     ambientOwned=Process.Start(new ProcessStartInfo(executable,"--companion"){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden});
     Reply next=null;for(int i=0;i<15&&next==null;i++){await Task.Delay(200);try{var reply=await Wire.Call(new Request{Command="status"},1000);if(reply.ProcessId==ambientOwned.Id&&reply.Ok)next=reply;}catch(IOException){}catch(TimeoutException){}}
     if(next==null)throw new IOException("AmbientLite did not become ready after the display change.");
+    next=await RestoreAmbientMonitor(next);previous.Settings.Monitor=next.Settings.Monitor;
     if(next.Displays==null||!next.Displays.Any(d=>d.Id==previous.Settings.Monitor)){RenderAmbient(next);throw new IOException("The screen used by ambient lighting is disconnected. Select a screen before resuming.");}
     var restored=await Wire.Call(new Request{Command="apply",ExpectedKey=next.SettingsKey,Settings=previous.Settings});if(!restored.Ok)throw new IOException(restored.Error);
     if(previous.Running)restored=await AmbientReady(await Wire.Call(new Request{Command="start"}));RenderAmbient(restored);

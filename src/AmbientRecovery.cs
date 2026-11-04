@@ -33,7 +33,7 @@ namespace EmberRGB {
   }
   void AmbientUserIntent(string command){
    if(command!="start"&&command!="pause"&&command!="off")return;
-   ambientNeedsStartupChoice=false;ambientAllowPausedStart=command=="start";ambientRecovery.SetWanted(command=="start");if(ambientRecoveryTimer!=null)ambientRecoveryTimer.Stop();
+   ambientMonitorIntentVersion++;ambientNeedsStartupChoice=false;ambientAllowPausedStart=command=="start";ambientRecovery.SetWanted(command=="start");if(ambientRecoveryTimer!=null)ambientRecoveryTimer.Stop();
    if(ambientRecovery.Wanted)ScheduleAmbientRecovery(2);
   }
   void AmbientRecoveryEvent(bool suspended=false){
@@ -59,7 +59,7 @@ namespace EmberRGB {
      if(!current.Running&&!current.Transitioning){
       attemptedDelay=ambientRecovery.Failed();if(attemptedDelay==0)throw new InvalidOperationException("Lighting did not stay running after repeated starts.");
       ambientRecoveryLog("Ambient recovery: retrying saved lighting; "+current.Detail);
-      current=await AmbientReady(await AmbientCall("start"));
+      current=await RestoreAmbientMonitor(current);if(!ambientRecovery.Wanted||ambientSuspended||quitting||exitDraining)return;current=await AmbientReady(await AmbientMonitorCall("start",current));
       if(!current.Running)throw new InvalidOperationException(current.Detail??"AmbientLite could not start lighting.");
       // Verify that the worker stays alive before clearing the retry budget.
       ambientAllowPausedStart=false;RenderAmbient(current,false);ScheduleAmbientRecovery(attemptedDelay);return;
