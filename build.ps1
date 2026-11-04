@@ -53,7 +53,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Theme interaction checks could not build' }
 & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:NetworkRegistrationTests ('/out:'+(Join-Path $OutputDirectory 'NetworkRegistrationTests.exe')) @refs @source (Join-Path $PSScriptRoot 'tests\NetworkRegistrationTests.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Network registration checks could not build' }
 
-foreach ($test in @('LiveLightingTests','AmbientLiveTests','LiveMouseTests','LightingLayoutTests')) {
+foreach ($test in @('LiveLightingTests','AmbientLiveTests','AmbientRecoveryTests','LiveMouseTests','LightingLayoutTests')) {
  & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe ('/main:'+$test) ('/out:'+(Join-Path $OutputDirectory ($test+'.exe'))) ('/resource:'+(Join-Path $PSScriptRoot 'src\MainWindow.xaml')+',Ember.UI') @refs @source (Join-Path $PSScriptRoot ('tests\'+$test+'.cs'))
  if ($LASTEXITCODE -ne 0) { throw "Live control checks could not build: $test" }
 }
