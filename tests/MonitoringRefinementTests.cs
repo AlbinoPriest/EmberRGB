@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Serialization.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
@@ -26,9 +27,58 @@ namespace EmberRGB {
     if(Grid.GetRow(app.monitorCpuCard)==Grid.GetRow(app.monitorGpuCard)){double cpuTop=app.monitorGaugeHosts["Cpu"].TransformToAncestor(root).Transform(new Point()).Y,gpuTop=app.monitorGaugeHosts["Gpu"].TransformToAncestor(root).Transform(new Point()).Y;if(Math.Abs(cpuTop-gpuTop)>1)throw new Exception("CPU and GPU gauges are not aligned at "+size);}
     if(output!=null&&(size.Width==1014||size.Width==1100||size.Width==720)){var bitmap=new RenderTargetBitmap((int)size.Width,(int)size.Height,96,96,PixelFormats.Pbgra32);bitmap.Render(root);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));using(var file=File.Create(Path.Combine(output,"responsive-"+size.Width+"-"+(expanded?"expanded":"compact")+".png")))png.Save(file);}
    }
+   app.VerifyLayoutSwitch(root, sample, output);
    sample.Links.Clear();sample.Links.Add(new MonitorLink{Type="Wi-Fi",Name="Wireless",BitsPerSecond=1200000000});app.RenderMonitoring(sample);if(app.monitorLinkIcon.Kind!=NetworkLinkKind.Wifi)throw new Exception("Wireless icon not selected");sample.Links.Add(new MonitorLink{Type="Ethernet",Name="Wired",BitsPerSecond=2500000000});app.RenderMonitoring(sample);if(app.monitorLinkIcon.Kind!=NetworkLinkKind.Mixed)throw new Exception("Multiple link types are misrepresented");if(App.HelperNeedsUpdate("0.13.1.0")||!App.HelperNeedsUpdate("0.13.0.0"))throw new Exception("UI-only update should not require a compatible helper reinstall");
    sample.MemoryDataRate=null;sample.GpuMemoryAllocated=null;sample.GpuMemoryTotal=null;sample.Links.Clear();app.RenderMonitoring(sample);if(app.monitorRamSpeed.Visibility!=Visibility.Collapsed||app.monitorVram.Visibility!=Visibility.Collapsed||!app.monitorNetworkNote.Text.StartsWith("No active"))throw new Exception("Missing readings left stale optional values.");
    var sampler=new MonitoringSampler();var live=sampler.Read();sampler.Dispose();Console.WriteLine("Actual read-only: RAM="+live.MemoryDataRate+" MT/s ("+live.MemoryDataRateSource+"); VRAM="+live.GpuMemoryAllocated+" / "+live.GpuMemoryTotal+" bytes; "+LinkCaption(live.Links));app.window.Close();
+  }
+  void VerifyLayoutSwitch(FrameworkElement root, MonitorSnapshot sample, string output) {
+   string[] keys = { "CpuClock", "CpuEClock", "CpuFan", "GpuHotspot", "GpuMemoryClock", "SystemPower", "Coolant", "Download", "Upload" };
+   var values = keys.Select(key => monitorText[key].Text).ToArray();
+   settings.MonitoringLayout = "Editorial";
+   var serializer = new DataContractJsonSerializer(typeof(Settings));
+   using (var stream = new MemoryStream()) {
+    serializer.WriteObject(stream, settings);
+    stream.Position = 0;
+    if (((Settings)serializer.ReadObject(stream)).MonitoringLayout != "Editorial")
+     throw new Exception("Editorial choice was not saved in settings");
+   }
+   foreach (var size in new[] { new Size(720,480), new Size(960,640), new Size(1240,800) }) {
+    shellLayout = -1;
+    UpdateShellLayout(size.Width, size.Height);
+    RenderMonitoring(sample);
+    root.Measure(size);
+    root.Arrange(new Rect(new Point(), size));
+    root.UpdateLayout();
+    root.UpdateLayout();
+    if (editorialMonitoringHeading.Visibility != Visibility.Visible || monitorMeters["Gpu"].Visibility != Visibility.Collapsed ||
+      editorialLoadGraphs["Gpu"].Visibility != Visibility.Visible || editorialLoadGraphs["Gpu"].History == null)
+     throw new Exception("Editorial layout did not show its heading and load history");
+    if (!keys.Select(key => monitorText[key].Text).SequenceEqual(values) ||
+      keys.Any(key => monitorText[key].Visibility != Visibility.Visible) ||
+      driveRows.Count != 3 || processRows.Count != 4 || monitorSortButtons.Count != 5)
+     throw new Exception("Layout switch lost a dashboard reading or process column");
+    foreach (string key in new[] { "Cpu", "Gpu", "Memory" }) {
+     var text = monitorText[key];
+     text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+     if (text.DesiredSize.Width > monitorGaugeLabels[key].ActualWidth)
+      throw new Exception("Editorial load value is clipped at " + size);
+    }
+    if (output != null) {
+     var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+     bitmap.Render(root);
+     var png = new PngBitmapEncoder();
+     png.Frames.Add(BitmapFrame.Create(bitmap));
+     using (var file = File.Create(Path.Combine(output, "editorial-" + size.Width + ".png"))) png.Save(file);
+    }
+   }
+   settings.MonitoringLayout = "Classic";
+   shellLayout = -1;
+   UpdateShellLayout(1240,800);
+   if (editorialMonitoringHeading.Visibility != Visibility.Collapsed || monitorMeters["Gpu"].Visibility != Visibility.Visible ||
+     monitorMeters["CpuClock"].Visibility != Visibility.Visible || editorialLoadGraphs["Gpu"].Visibility != Visibility.Collapsed ||
+     monitorCpuCard.CornerRadius.TopLeft != 14)
+    throw new Exception("Switching back did not restore Classic styling");
   }
  }
 }

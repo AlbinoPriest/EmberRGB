@@ -93,6 +93,7 @@ namespace EmberRGB {
    };
    AutomationProperties.SetLiveSetting(appearanceFeedback, AutomationLiveSetting.Polite);
    content.Children.Add(appearanceFeedback);
+   AddMonitoringLayoutSetting(content);
    page.Children.Insert(1, new Border {
     Child = content, Style = (Style)window.FindResource("Card"), Margin = new Thickness(0, 14, 0, 0)
    });

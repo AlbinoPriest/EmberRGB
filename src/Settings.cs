@@ -28,6 +28,7 @@ namespace EmberRGB {
   [DataMember] public bool AppNetworkEnabled;
   [DataMember] public bool? SidebarExpanded;
   [DataMember] public string Appearance;
+  [DataMember(EmitDefaultValue=false)] public string MonitoringLayout;
   [DataMember] public string[] AppearanceColors;
   [OnDeserializing] void MonitoringDefaults(StreamingContext context){DeviceStates=new List<LightingPreset>();ShowDashboardOnStartup=true;MonitorSeconds=1;WindowLeft=0.5;WindowTop=0.5;WindowWidth=1240;WindowHeight=800;}
   [OnDeserialized] void UpgradeAmbientLaunch(StreamingContext context){
