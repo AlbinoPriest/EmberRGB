@@ -19,7 +19,7 @@ namespace EmberRGB {
   readonly List<Button> colourButtons = new List<Button>();
 
   void ConfigureUx() {
-   ConfigureLiveLighting();ConfigureUpdates();
+   ConfigureLiveLighting();ConfigureUpdates();Find<Button>("CopyDeviceColour").Click+=(s,e)=>OpenCopyColourMenu();
    Find<TextBlock>("AppVersion").Text="EmberRGB "+System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
    Find<Button>("QuitApp").Click+=(s,e)=>Quit();
    Find<Button>("OffButton").Click += async (s, e) => await ApplyOff();
@@ -95,11 +95,11 @@ namespace EmberRGB {
   }
   Task Scan() { if (aura == null) EmptyDevices(); return Task.FromResult(true); }
   void RenderDevices(ICollection<string> selection) {
-   zones.Clear(); deviceChecks.Clear(); Find<StackPanel>("Devices").Children.Clear();
+   zones.Clear(); deviceChecks.Clear(); ClearDeviceColourReadouts(); Find<StackPanel>("Devices").Children.Clear();
    foreach (var group in aura.Zones.GroupBy(z => z.DeviceName)) {
     string deviceName = group.Key;
     var label = new StackPanel();
-    label.Children.Add(new TextBlock { Text = FriendlyName(deviceName), FontWeight = FontWeights.Medium, FontSize = 14 });
+    label.Children.Add(DeviceColourHeading(deviceName));
     label.Children.Add(new TextBlock { Text = DeviceCaption(deviceName), Foreground = ThemeBrush("MutedBrush"), FontSize = 11, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap });
     var header = new CheckBox { Content = label, Style = (Style)window.FindResource("DeviceChoice"), ToolTip = deviceName, Margin = new Thickness(0) };
     System.Windows.Automation.AutomationProperties.SetName(header, FriendlyName(deviceName)); deviceChecks[deviceName] = header;
@@ -115,7 +115,7 @@ namespace EmberRGB {
     Find<StackPanel>("Devices").Children.Add(new Border { Child = stack, Margin = new Thickness(0, 0, 0, 11) });
    }
   }
-  void SelectDevices(bool selected) { foreach (var check in zones.Values) check.IsChecked = selected; LightingTargetsChanged(); }
+  void SelectDevices(bool selected) { if(!selected)lightingSelection=null; foreach (var check in zones.Values) check.IsChecked = selected; LightingTargetsChanged(); }
   void SelectionChanged() {
    if (!uxReady) return;
    foreach (var header in deviceChecks) {
@@ -125,6 +125,7 @@ namespace EmberRGB {
     if (label != null) ((TextBlock)label.Children[1]).Text = children.Any(x => x) && !children.All(x => x) ? children.Count(x => x) + " of " + children.Length + " zones selected" : DeviceCaption(header.Key);
    }
    var chosen = zones.Where(z => z.Value.IsChecked == true).Select(z => z.Key).ToArray();
+   RefreshDeviceColours(chosen);
    string[] names = chosen.Select(z => z.DeviceName).Distinct().ToArray(); int total = deviceChecks.Count;
    string summary = names.Length == 0 ? "Choose a device to get started" : names.Length == total && total > 1 ? "All " + total + " devices selected" : names.Length == 1 ? FriendlyName(names[0]) : names.Length + " devices selected";
    Find<TextBlock>("SelectionSummary").Text = summary;
@@ -153,23 +154,26 @@ namespace EmberRGB {
   async Task Connect(bool restore,bool automatic=false) {
    if(restore){await RestoreSavedLighting();return;}if(!automatic)CancelRestore();
    if (!await operation.WaitAsync(0)) return;
-   ICollection<string> selection = aura == null ? settings.Last == null ? null : settings.Last.Zones : zones.Where(z => z.Value.IsChecked == true).Select(z => z.Key.Key).ToList();
+   CaptureLightingSelection();
+   ICollection<string> selection = lightingSelection ?? (settings.Last == null ? null : settings.Last.Zones);
    bool wasDirty = dirty;
    try {
     busy = true; SelectionChanged(); State("Finding your lighting…", "Your current lighting will stay as it is."); Disconnect();
     if (Process.GetProcessesByName("SignalRgb").Length > 0) throw new IOException("Close SignalRGB lighting, then refresh devices.");
-    aura = new LightingHub(); await aura.DiscoverAsync(); sessionConnected = true;
+    sessionConnected = true;var backend = new LightingHub();aura = backend;await backend.DiscoverAsync();if(aura != backend)return;
+    lightingSelection = selection;
     uxSync = true; RenderDevices(selection); uxSync = false; dirty = wasDirty;
-    var hub = (LightingHub)aura; int count = aura.Zones.Select(z => z.DeviceName).Distinct().Count();
+    CaptureLightingSelection();
+    var hub = (LightingHub)aura; UpdateOpenRgbStatus(hub); int count = aura.Zones.Select(z => z.DeviceName).Distinct().Count();
     int missing=LightingStateMemory.Saved(settings).SelectMany(p=>p.Zones).Distinct().Except(aura.Zones.Select(z=>z.Key)).Count();if(missing>0)hub.Notes.Add(missing+" saved lighting zone(s) are unavailable. Their saved colours are retained.");
     State(count + " devices ready", hub.Notes.Count == 0 ? "Select devices, then choose a colour. Changes apply live." : "Some devices are unavailable. See Preferences for details.");
     Find<TextBox>("Diagnostics").Text = aura.Firmware + "\r\n\r\n" + String.Join("\r\n", hub.Devices.Select(d => d.Name + " · " + d.Version + " · " + (d.Allowed ? "enabled" : "excluded from writes")).ToArray()) + "\r\n" + String.Join("\r\n", hub.Notes) + "\r\n\r\nConfigured header sizes do not confirm attached LED counts. The GPU waterblock uses a motherboard header. Monitor Aura support is still separate.";
    } catch (Exception e) { uxSync = false; Disconnect(); State("Couldn't connect to lighting", e.GetBaseException().Message); }
-   finally { busy = false; SelectionChanged(); operation.Release(); }
+   finally { busy = false; SelectionChanged(); operation.Release(); ScheduleOpenRgbCheck(10); }
 
   }
-  void Disconnect() { CancelLiveLighting(); if (aura != null) { aura.Dispose(); aura = null; } zones.Clear(); deviceChecks.Clear(); EmptyDevices(); SelectionChanged(); if (tray != null) tray.Text = "EmberRGB · Disconnected"; }
-  void ReleaseLighting() { if (busy) return;CancelRestore(); sessionConnected = false; reconnect.Stop(); Disconnect(); State("Lighting access released", "You can open VIA now. Refresh devices to reconnect."); }
+  void Disconnect() { CaptureLightingSelection(); CancelLiveLighting(); if (aura != null) { aura.Dispose(); aura = null; } zones.Clear(); deviceChecks.Clear(); ClearDeviceColourReadouts(); EmptyDevices(); SelectionChanged(); if (tray != null) tray.Text = "EmberRGB · Disconnected"; }
+  void ReleaseLighting() { if (busy) return;CancelRestore(); sessionConnected = false; reconnect.Stop(); openRgbRecoveryTimer.Stop(); UpdateOpenRgbStatus(null); Disconnect(); State("Lighting access released", "You can open VIA now. Refresh devices to reconnect."); }
   LightingPreset ReadPreset() {
    bool needsColour = !draftOff && Find<RadioButton>("CycleMode").IsChecked != true;
    if (!ValidColour() && needsColour) throw new ArgumentException("Enter a hex colour such as #F39485.");
@@ -188,7 +192,7 @@ namespace EmberRGB {
     LightingStateMemory.Remember(settings,preset); dirty = false;
     try { settings.Save(); State(restore ? "Lighting restored" : "Lighting applied", "Your selected devices are updated."); }
     catch (Exception e) { State("Lighting applied; settings weren't saved", e.Message); }
-   } catch (Exception e) { State("Couldn't apply lighting", e.Message); if (e is IOException || e is ObjectDisposedException) Disconnect(); }
+   } catch (Exception e) { State("Couldn't apply lighting", e.Message); if (e is IOException || e is ObjectDisposedException) HandleLightingWriteFailure(); }
    finally { busy = false; SelectionChanged(); operation.Release(); }
   }
   async Task ApplyOff() {
@@ -198,7 +202,7 @@ namespace EmberRGB {
     if (aura == null) throw new ArgumentException("Refresh devices to connect your lighting.");
     var chosen = zones.Where(z => z.Value.IsChecked == true).Select(z => z.Key).ToArray(); if (chosen.Length == 0) throw new ArgumentException("Choose at least one device.");
     busy = true; SelectionChanged(); await aura.ApplyAsync(chosen, 0, 0, 0, 0);draftOff=true;var off=ReadPreset();off.Mode=0;LightingStateMemory.Remember(settings,off);dirty=false;SaveSettings();State("Selected lights are off", "Choose a colour to turn them back on.");
-   } catch (Exception e) { State("Couldn't turn off lighting", e.Message); if (e is IOException || e is ObjectDisposedException) Disconnect(); }
+   } catch (Exception e) { State("Couldn't turn off lighting", e.Message); if (e is IOException || e is ObjectDisposedException) HandleLightingWriteFailure(); }
    finally { busy = false; SelectionChanged(); operation.Release(); }
   }
   void SavePreset() {

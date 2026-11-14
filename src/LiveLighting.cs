@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -64,7 +64,7 @@ namespace EmberRGB {
      LightingStateMemory.Remember(settings,LightingStateMemory.Copy(edit,chosen.Select(z=>z.Key)));liveLightingUnsaved=true;liveLightingSaveTimer.Stop();liveLightingSaveTimer.Start();
     }
     if(!liveLightingEdits.HasChanges){dirty=false;State("Lighting updated","Changes apply live to the selected devices.");}
-   }catch(Exception e){CancelLiveLighting();State("Couldn't update lighting",e.GetBaseException().Message);if(e is System.IO.IOException||e is ObjectDisposedException)Disconnect();}
+   }catch(Exception e){CancelLiveLighting();State("Couldn't update lighting",e.GetBaseException().Message);if(e is System.IO.IOException||e is ObjectDisposedException)HandleLightingWriteFailure();}
    finally{liveLightingWriting=false;busy=false;SelectionChanged();operation.Release();if(liveLightingEdits.HasChanges&&!quitting)liveLightingTimer.Start();}
   }
   void LightingTargetsChanged(){

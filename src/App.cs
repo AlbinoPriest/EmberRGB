@@ -60,6 +60,7 @@ namespace EmberRGB {
    SetupTrayQuick();StartupLog.Write("Tray ready");
    window.Closing+=(s,e)=>{if(!quitting){e.Cancel=true;window.Hide();}};
    window.SourceInitialized+=(s,e)=>{var handle=new WindowInteropHelper(window).Handle;NativeChrome.Apply(handle);HwndSource.FromHwnd(handle).AddHook(Message);};
+   ConfigureOpenRgbRecovery();
    reconnect.Tick+=async(s,e)=>{reconnect.Stop();if(!operation.Wait(0)){reconnect.Start();return;}operation.Release();await Scan();if(sessionConnected && settings.Restore && settings.Last!=null)await Connect(true);};
    window.Loaded+=async(s,e)=>{StartupLog.Write("Rendering: "+TextOptions.GetTextFormattingMode(window)+"; DPI scale="+VisualTreeHelper.GetDpi(window).DpiScaleX);var networkStartup=StartSavedNetworkDetails();await Scan();if(Settings.Warning!=null)State("Settings need attention",Settings.Warning);if(settings.Restore && settings.Last!=null){sessionConnected=true;var restoring=RestoreSavedLighting();if(settings.AmbientOnLaunch)await StartAmbientAtLaunch();await restoring;}else if(connect)await Connect(false);if(settings.AmbientOnLaunch&&!ambientStartupAttempted)await StartAmbientAtLaunch();await networkStartup;StartupLog.Write("Startup complete; RGB="+(aura!=null)+"; ambient="+(ambient!=null));if(hidden&&!showRequested)window.Hide();window.Opacity=1;window.ShowActivated=true;window.ShowInTaskbar=true;if(Environment.GetCommandLineArgs().Contains("--quick-access"))OpenTrayQuick();};
    uxReady=true; SelectionChanged();MonitoringPage();if(startup)window.ShowActivated=false;if(hidden){window.Opacity=0;window.ShowActivated=false;window.ShowInTaskbar=false;}window.Show();application.Run();
@@ -73,10 +74,10 @@ namespace EmberRGB {
    if(msg==0x7E){DisplayChanged();QueueAmbientDisplayRecovery();AmbientRecoveryEvent();}
    if(HandleDisplayShortcut(msg,wParam)){handled=true;return IntPtr.Zero;}
    if(msg==0x219||(msg==0x218&&(wParam.ToInt32()==4||wParam.ToInt32()==7||wParam.ToInt32()==18)))InvalidateMouse();
-   if(msg==0x218&&wParam.ToInt32()==4){AmbientRecoveryEvent(true);CancelRestore();reconnect.Stop();Disconnect();}
-   else if(msg==0x219||(msg==0x218&&(wParam.ToInt32()==7||wParam.ToInt32()==18))){AmbientRecoveryEvent();reconnect.Stop();reconnect.Start();}
+   if(msg==0x218&&wParam.ToInt32()==4){AmbientRecoveryEvent(true);lightingSuspended=true;openRgbRecoveryTimer.Stop();CancelRestore();reconnect.Stop();Disconnect();}
+   else if(msg==0x219||(msg==0x218&&(wParam.ToInt32()==7||wParam.ToInt32()==18))){AmbientRecoveryEvent();lightingSuspended=false;ScheduleOpenRgbCheck(3);reconnect.Stop();reconnect.Start();}
    return IntPtr.Zero;
   }
-  async void Quit(){if(quitting||exitDraining)return;if(displayBusy){displayStatus.Text="Finishing a display change. Wait a moment before quitting.";return;}if(busy||ambientDisplayRecovering){State("Finishing a device command","Wait a moment, then choose Quit again.");return;}exitDraining=true;StopAmbientRecovery();StopAmbientDisplayRecovery();DisposeDisplays();UnregisterDisplayShortcuts();await FinishLiveControls();quitting=true;CloseMonitoringDetails();monitorNetwork.Dispose();monitorTimer.Stop();placementTimer.Stop();HideTrayQuick();reconnect.Stop();Disconnect();await CloseAmbientOwned();tray.Visible=false;tray.Dispose();window.Close();Application.Current.Shutdown();}
+  async void Quit(){if(quitting||exitDraining)return;if(displayBusy){displayStatus.Text="Finishing a display change. Wait a moment before quitting.";return;}if(busy||ambientDisplayRecovering){State("Finishing a device command","Wait a moment, then choose Quit again.");return;}exitDraining=true;openRgbRecoveryTimer.Stop();StopAmbientRecovery();StopAmbientDisplayRecovery();DisposeDisplays();UnregisterDisplayShortcuts();await FinishLiveControls();quitting=true;CloseMonitoringDetails();monitorNetwork.Dispose();monitorTimer.Stop();placementTimer.Stop();HideTrayQuick();reconnect.Stop();Disconnect();await CloseAmbientOwned();tray.Visible=false;tray.Dispose();window.Close();Application.Current.Shutdown();}
  }
 }
