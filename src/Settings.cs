@@ -27,6 +27,8 @@ namespace EmberRGB {
   [DataMember] public bool WindowMaximized;
   [DataMember] public bool AppNetworkEnabled;
   [DataMember] public bool? SidebarExpanded;
+  [DataMember] public string Appearance;
+  [DataMember] public string[] AppearanceColors;
   [OnDeserializing] void MonitoringDefaults(StreamingContext context){DeviceStates=new List<LightingPreset>();ShowDashboardOnStartup=true;MonitorSeconds=1;WindowLeft=0.5;WindowTop=0.5;WindowWidth=1240;WindowHeight=800;}
   [OnDeserialized] void UpgradeAmbientLaunch(StreamingContext context){
    // Older previews did not record an explicit choice. The unified app now

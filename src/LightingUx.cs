@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -91,7 +91,7 @@ namespace EmberRGB {
   static string ZoneName(AuraZone zone) { return zone.Name == "Motherboard lighting" ? "Polymo display" : zone.Name.Replace("Addressable RGB Header", "ARGB header"); }
   void EmptyDevices() {
    Find<StackPanel>("Devices").Children.Clear();
-   Find<StackPanel>("Devices").Children.Add(new TextBlock { Text = "Your devices will appear here after connecting.", TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(178, 176, 176)), Margin = new Thickness(12), FontSize = 12 });
+   Find<StackPanel>("Devices").Children.Add(new TextBlock { Text = "Your devices will appear here after connecting.", TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("MutedBrush"), Margin = new Thickness(12), FontSize = 12 });
   }
   Task Scan() { if (aura == null) EmptyDevices(); return Task.FromResult(true); }
   void RenderDevices(ICollection<string> selection) {
@@ -100,7 +100,7 @@ namespace EmberRGB {
     string deviceName = group.Key;
     var label = new StackPanel();
     label.Children.Add(new TextBlock { Text = FriendlyName(deviceName), FontWeight = FontWeights.Medium, FontSize = 14 });
-    label.Children.Add(new TextBlock { Text = DeviceCaption(deviceName), Foreground = new SolidColorBrush(Color.FromRgb(178, 176, 176)), FontSize = 11, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap });
+    label.Children.Add(new TextBlock { Text = DeviceCaption(deviceName), Foreground = ThemeBrush("MutedBrush"), FontSize = 11, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap });
     var header = new CheckBox { Content = label, Style = (Style)window.FindResource("DeviceChoice"), ToolTip = deviceName, Margin = new Thickness(0) };
     System.Windows.Automation.AutomationProperties.SetName(header, FriendlyName(deviceName)); deviceChecks[deviceName] = header;
     var stack = new StackPanel(); stack.Children.Add(header);
@@ -111,7 +111,7 @@ namespace EmberRGB {
      check.Click += (s, e) => LightingTargetsChanged();
     }
     header.Click += (s, e) => { foreach (var item in zones.Where(z => z.Key.DeviceName == deviceName)) item.Value.IsChecked = header.IsChecked == true; LightingTargetsChanged(); };
-    if (group.Count() > 1) stack.Children.Add(new Expander { Header = "Choose zones", Content = zonePanel, Foreground = new SolidColorBrush(Color.FromRgb(178, 176, 176)), FontSize = 11, Margin = new Thickness(10, 7, 0, 0) });
+    if (group.Count() > 1) stack.Children.Add(new Expander { Header = "Choose zones", Content = zonePanel, Foreground = ThemeBrush("MutedBrush"), FontSize = 11, Margin = new Thickness(10, 7, 0, 0) });
     Find<StackPanel>("Devices").Children.Add(new Border { Child = stack, Margin = new Thickness(0, 0, 0, 11) });
    }
   }
@@ -205,16 +205,16 @@ namespace EmberRGB {
    if (busy) return;
    try {
     var preset = ReadPreset();
-    var dialog = new Window { Title = "Save preset", Owner = window, Icon = window.Icon, Width = 430, Height = 270, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new SolidColorBrush(Color.FromRgb(23, 25, 28)), Foreground = new SolidColorBrush(Color.FromRgb(241, 237, 232)), FontFamily = new FontFamily("Segoe UI"), ShowInTaskbar = false };
+    var dialog = new Window { Title = "Save preset", Owner = window, Icon = window.Icon, Width = 430, Height = 270, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = ThemeBrush("CanvasBrush"), Foreground = ThemeBrush("TextBrush"), FontFamily = new FontFamily("Segoe UI"), ShowInTaskbar = false };
     var panel = new StackPanel { Margin = new Thickness(24) };
     panel.Children.Add(new TextBlock { Text = "Save this lighting", FontSize = 20, FontWeight=FontWeights.SemiBold });
-    panel.Children.Add(new TextBlock { Text = "Keeps this colour, brightness and device selection.", FontSize = 11, Margin = new Thickness(0, 8, 0, 14), Foreground = new SolidColorBrush(Color.FromRgb(178, 176, 176)) });
+    panel.Children.Add(new TextBlock { Text = "Keeps this colour, brightness and device selection.", FontSize = 11, Margin = new Thickness(0, 8, 0, 14), Foreground = ThemeBrush("MutedBrush") });
     var name = new TextBox { Text = String.IsNullOrWhiteSpace(preset.Name) ? "My lighting" : preset.Name, MaxLength = 80, Style = (Style)window.FindResource(typeof(TextBox)) };
     System.Windows.Automation.AutomationProperties.SetName(name, "Preset name"); panel.Children.Add(name);
-    var hint = new TextBlock { FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(243, 148, 133)), Margin = new Thickness(0, 7, 0, 12) }; panel.Children.Add(hint);
+    var hint = new TextBlock { FontSize = 10, Foreground = ThemeBrush("AccentBrush"), Margin = new Thickness(0, 7, 0, 12) }; panel.Children.Add(hint);
     var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
     var cancel = new Button { Content = "Cancel", IsCancel = true, Style = (Style)window.FindResource(typeof(Button)), Margin = new Thickness(0, 0, 8, 0) };
-    var save = new Button { Content = "Save preset", IsDefault = true, Style = (Style)window.FindResource(typeof(Button)), Background = new SolidColorBrush(Color.FromRgb(243, 148, 133)), Foreground = new SolidColorBrush(Color.FromRgb(36, 27, 27)) };
+    var save = new Button { Content = "Save preset", IsDefault = true, Style = (Style)window.FindResource(typeof(Button)), Background = ThemeBrush("AccentBrush"), Foreground = ThemeBrush("OnAccentBrush") };
     buttons.Children.Add(cancel); buttons.Children.Add(save); panel.Children.Add(buttons); dialog.Content = panel;
     Action validate = () => { bool exists = settings.Presets.Any(p => String.Equals(p.Name, name.Text.Trim(), StringComparison.OrdinalIgnoreCase)); hint.Text = exists ? "This name already exists. Saving will update that preset." : ""; save.Content = exists ? "Update preset" : "Save preset"; save.IsEnabled = name.Text.Trim().Length > 0; };
     name.TextChanged += (s, e) => validate(); validate(); save.Click += (s, e) => dialog.DialogResult = true;
@@ -240,7 +240,7 @@ namespace EmberRGB {
     var content = new StackPanel { Orientation = Orientation.Horizontal };
     content.Children.Add(new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Fill = (Brush)new BrushConverter().ConvertFromString(preset.Colour), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center });
     content.Children.Add(new TextBlock { Text = preset.Name, FontSize = 11 });
-    var button = new Button { Content = content, Padding = new Thickness(11, 7, 11, 7), Margin = new Thickness(0, 0, 8, 5), BorderBrush = activePreset == preset.Name ? new SolidColorBrush(Color.FromRgb(243, 148, 133)) : new SolidColorBrush(Color.FromRgb(70, 75, 83)) };
+    var button = new Button { Content = content, Padding = new Thickness(11, 7, 11, 7), Margin = new Thickness(0, 0, 8, 5), BorderBrush = activePreset == preset.Name ? ThemeBrush("AccentBrush") : ThemeBrush("TrackBrush") };
     System.Windows.Automation.AutomationProperties.SetName(button, "Load preset " + preset.Name);
     button.Click += (s, e) => { LoadPreset(preset);CancelRestore();QueueLiveLighting();SelectionChanged();State(preset.Name + " selected",liveLightingEdits.HasChanges||liveLightingWriting?"Updating its saved devices.":aura==null?"Refresh devices to connect your lighting.":"No saved targets are connected. Refresh devices when they are available."); }; panel.Children.Add(button);
    }

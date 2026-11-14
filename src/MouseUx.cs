@@ -75,7 +75,7 @@ namespace EmberRGB {
    Find<TextBlock>("MouseDetails").Text="Reported active stage: "+(state.ActiveStage==0?"unavailable":state.ActiveStage.ToString())+". Low-battery threshold: "+(state.LowBatteryRaw<0?"unavailable":Math.Round(state.LowBatteryRaw*100.0/255)+"% (read-only)")+".\nDPI, polling and sleep settings retained after closing the control connection in testing. Power-cycle persistence is not yet verified. Button remapping, macros and calibration are not included.";
    var stages=Find<WrapPanel>("MouseStages");stages.Children.Clear();
    if(state.StageX.Length==0)stages.Children.Add(new TextBlock{Text="Stage table unavailable. Refresh to try again.",FontSize=12});
-   for(int i=0;i<state.StageX.Length;i++)stages.Children.Add(new Border{CornerRadius=new CornerRadius(9),Background=new SolidColorBrush(Color.FromRgb(41,45,51)),Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,0,8,8),Child=new TextBlock{Text=(i+1)+" · "+state.StageX[i]+(state.StageX[i]==state.StageY[i]?" DPI":" / "+state.StageY[i]+" DPI"),FontSize=12}});
+   for(int i=0;i<state.StageX.Length;i++)stages.Children.Add(new Border{CornerRadius=new CornerRadius(9),Background=ThemeBrush("RaisedBrush"),Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,0,8,8),Child=new TextBlock{Text=(i+1)+" · "+state.StageX[i]+(state.StageX[i]==state.StageY[i]?" DPI":" / "+state.StageY[i]+" DPI"),FontSize=12}});
    mouseSync=false;MouseDraft();
   }
   void InvalidateMouse() {

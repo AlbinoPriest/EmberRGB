@@ -9,7 +9,7 @@ namespace EmberRGB {
  public sealed partial class App {
   readonly List<TextBlock> navigationLabels=new List<TextBlock>();int shellLayout=-1;
   void ConfigureShell(){
-   Find<Image>("HeaderMark").Source=AppIcon.Mark();
+   Find<Image>("HeaderMark").Source=AppIcon.Mark(ThemeBrush("AccentBrush"));
    string[] ids=NavigationIds;
    for(int i=0;i<ids.Length;i++){var button=Find<Button>(ids[i]);button.Style=(Style)window.FindResource("NavigationButton");button.BorderThickness=new Thickness(0);button.MinHeight=40;button.Margin=new Thickness(0,0,0,3);string text=button.Content.ToString();var row=new StackPanel{Orientation=Orientation.Horizontal};row.Children.Add(new SidebarIcon{Kind=NavigationIcon(ids[i]),Width=20,Height=20,VerticalAlignment=VerticalAlignment.Center,IsActive=ids[i]==activeNavigation});var label=new TextBlock{Text=text,FontSize=13,Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};row.Children.Add(label);navigationLabels.Add(label);button.Content=row;button.ToolTip=text;System.Windows.Automation.AutomationProperties.SetName(button,text);}
    Navigation(activeNavigation);

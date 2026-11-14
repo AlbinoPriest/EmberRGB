@@ -37,8 +37,10 @@ namespace EmberRGB {
    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(application.Dispatcher));
    application.DispatcherUnhandledException+=(s,e)=>StartupLog.Write("Unhandled UI failure: "+e.Exception);
    using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI")) window=(Window)XamlReader.Load(xaml);
+   InitializeAppearance();
    activation=new AppActivation(Show);window.Closed+=(s,e)=>activation.Dispose();
    application.MainWindow=window; window.Icon=AppIcon.WindowIcon(); ConfigureUx(); ConfigureMouse(); ConfigureAmbient();ConfigureMonitoring();ConfigureMonitoringDetails();ConfigureSystemSpecs();ConfigureDisplays();ConfigureHomeAssistant();ConfigureShell();
+   ConfigureAppearance();
    wheel=new ColourWheel();Find<ContentControl>("WheelHost").Content=wheel;
    wheel.ColourChanged+=c=>{Find<TextBox>("Hex").Text="#"+c.R.ToString("X2")+c.G.ToString("X2")+c.B.ToString("X2");DraftChanged();};
    Find<TextBox>("Hex").TextChanged+=(s,e)=>Preview();

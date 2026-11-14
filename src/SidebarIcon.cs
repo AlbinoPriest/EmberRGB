@@ -10,9 +10,6 @@ namespace EmberRGB {
   public static readonly DependencyProperty IsActiveProperty=DependencyProperty.Register("IsActive",typeof(bool),typeof(SidebarIcon),new FrameworkPropertyMetadata(false,FrameworkPropertyMetadataOptions.AffectsRender));
   public bool IsActive {get{return (bool)GetValue(IsActiveProperty);}set{SetValue(IsActiveProperty,value);}}
   static Geometry Shape(string data){var shape=Geometry.Parse(data);shape.Freeze();return shape;}
-  static Pen Ink(string hex,double thickness){var pen=new Pen((Brush)new BrushConverter().ConvertFromString(hex),thickness){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round,LineJoin=PenLineJoin.Round};pen.Freeze();return pen;}
-  static readonly Pen muted=Ink("#B2B0B0",1.5),active=Ink("#F39485",1.5),strip=Ink("#F39485",1.7),stripMuted=Ink("#B2B0B0",1.7);
-  static readonly Brush sidebarFill=new SolidColorBrush(Color.FromRgb(29,31,35));
   static readonly Geometry[] shapes={
    Shape("M 3,3 L 3,21 L 24,21 M 7,15 L 11,11 L 15,14 L 22,6"),
    Shape("M 3,6 L 25,6 L 25,18 L 3,18 Z M 1,4 L 1,21 M 7,18 L 7,21 M 11,18 L 11,21 M 15,18 L 15,21 M 6,9 L 8,9 M 6,12 L 8,12 M 6,15 L 8,15 M 16,8 A 4,4 0 1 0 16,16 A 4,4 0 1 0 16,8"),
@@ -23,13 +20,14 @@ namespace EmberRGB {
    Shape("M 3,3 L 25,3 L 25,18 L 3,18 Z M 14,18 L 14,22 M 9,22 L 19,22"),
    Shape("M 3,11 L 14,2 L 25,11 M 6,9 L 6,22 L 22,22 L 22,9 M 11,22 L 11,15 L 17,15 L 17,22")
   };
+  static Pen Ink(Brush brush,double thickness){return new Pen(brush,thickness){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round,LineJoin=PenLineJoin.Round};}
   static readonly Geometry ambientStrip=Shape("M 2,16 L 2,5 Q 2,2 5,2 L 23,2 Q 26,2 26,5 L 26,16");
   protected override void OnRender(DrawingContext dc){
    base.OnRender(dc);double scale=Math.Min(ActualWidth/28,ActualHeight/24);if(scale<=0)return;
    dc.PushTransform(new TranslateTransform((ActualWidth-28*scale)/2,(ActualHeight-24*scale)/2));dc.PushTransform(new ScaleTransform(scale,scale));
-   var pen=IsActive?active:muted;dc.DrawGeometry(null,pen,shapes[(int)Kind]);
-   if(Kind==SidebarIconKind.Ambient)dc.DrawGeometry(null,IsActive?strip:stripMuted,ambientStrip);
-   if(Kind==SidebarIconKind.Preferences){var fill=sidebarFill;dc.DrawEllipse(fill,pen,new Point(10,5),2.5,2.5);dc.DrawEllipse(fill,pen,new Point(18,12),2.5,2.5);dc.DrawEllipse(fill,pen,new Point(10,19),2.5,2.5);}
+   var ink=AppearancePalette.DrawingBrush(this,IsActive?"AccentBrush":"MutedBrush");var pen=Ink(ink,1.5);dc.DrawGeometry(null,pen,shapes[(int)Kind]);
+   if(Kind==SidebarIconKind.Ambient)dc.DrawGeometry(null,Ink(ink,1.7),ambientStrip);
+   if(Kind==SidebarIconKind.Preferences){var fill=AppearancePalette.DrawingBrush(this,"ChromeBrush");dc.DrawEllipse(fill,pen,new Point(10,5),2.5,2.5);dc.DrawEllipse(fill,pen,new Point(18,12),2.5,2.5);dc.DrawEllipse(fill,pen,new Point(10,19),2.5,2.5);}
    dc.Pop();dc.Pop();
   }
  }
