@@ -54,6 +54,11 @@ namespace EmberRGB {
     if (editorialMonitoringHeading.Visibility != Visibility.Visible || monitorMeters["Gpu"].Visibility != Visibility.Collapsed ||
       editorialLoadGraphs["Gpu"].Visibility != Visibility.Visible || editorialLoadGraphs["Gpu"].History == null)
      throw new Exception("Editorial layout did not show its heading and load history");
+    if (processorPanel.BorderThickness.Top != 1 || secondaryPanel.BorderThickness.Top != 1 ||
+      monitorAppsCard.Background != Brushes.Transparent ||
+      monitorProcessorGrid.ColumnDefinitions[1].Width.Value != 1 ||
+      editorialVramRow.Visibility != Visibility.Visible || monitorVram.Visibility != Visibility.Collapsed)
+     throw new Exception("Editorial panel grouping or aligned VRAM row is missing");
     if (!keys.Select(key => monitorText[key].Text).SequenceEqual(values) ||
       keys.Any(key => monitorText[key].Visibility != Visibility.Visible) ||
       driveRows.Count != 3 || processRows.Count != 4 || monitorSortButtons.Count != 5)
@@ -77,7 +82,8 @@ namespace EmberRGB {
    UpdateShellLayout(1240,800);
    if (editorialMonitoringHeading.Visibility != Visibility.Collapsed || monitorMeters["Gpu"].Visibility != Visibility.Visible ||
      monitorMeters["CpuClock"].Visibility != Visibility.Visible || editorialLoadGraphs["Gpu"].Visibility != Visibility.Collapsed ||
-     monitorCpuCard.CornerRadius.TopLeft != 14)
+     monitorCpuCard.CornerRadius.TopLeft != 14 || processorPanel.BorderThickness.Top != 0 ||
+     monitorProcessorGrid.ColumnDefinitions[1].Width.Value != 14)
     throw new Exception("Switching back did not restore Classic styling");
   }
  }

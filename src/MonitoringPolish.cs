@@ -7,7 +7,7 @@ namespace EmberRGB {
   ScrollViewer monitorProcessScroller;
   void ProcessCardMouseWheel(object sender,MouseWheelEventArgs e){if(monitoringPage==null)return;if((Keyboard.Modifiers&ModifierKeys.Shift)!=0&&monitorProcessScroller.ScrollableWidth>0)monitorProcessScroller.ScrollToHorizontalOffset(monitorProcessScroller.HorizontalOffset-e.Delta);else{int lines=SystemParameters.WheelScrollLines;double distance=lines<0?monitoringPage.ViewportHeight:System.Math.Max(1,lines)*18;monitoringPage.ScrollToVerticalOffset(monitoringPage.VerticalOffset-e.Delta/120.0*distance);}e.Handled=true;}
   double monitorContentWidth;
-  Border MonitorCardWithLeader(StackPanel body,string key){var leader=monitorLeaderRows[key];body.Children.Remove(leader);var grid=new Grid();grid.RowDefinitions.Add(new RowDefinition());grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});grid.Children.Add(body);Grid.SetRow(leader,1);grid.Children.Add(leader);return MonitorCard(grid);}
+  Border MonitorCardWithLeader(StackPanel body,string key){var leader=monitorLeaderRows[key];body.Children.Remove(leader);var grid=new Grid();grid.RowDefinitions.Add(new RowDefinition());grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});grid.Children.Add(body);Grid.SetRow(leader,1);grid.Children.Add(leader);var rule=MonitorRule(1,VerticalAlignment.Top);Grid.SetRow(rule,1);leaderRules.Add(rule);grid.Children.Add(rule);return MonitorCard(grid);}
   void AlignEnvironmentCards(){int count=0;foreach(UIElement child in monitorEnvironment.Children)if(child.Visibility==Visibility.Visible)count++;monitorEnvironment.Columns=System.Math.Max(1,System.Math.Min(count,monitorContentWidth<760?2:4));foreach(FrameworkElement child in monitorEnvironment.Children)child.Margin=new Thickness(6,0,6,count>monitorEnvironment.Columns?6:0);}
   void ApplyMonitorDensity(bool dense){
    monitorDense=dense;if(monitorNetworkRates==null)return;
@@ -19,9 +19,15 @@ namespace EmberRGB {
    foreach(string key in new[]{"Cpu","Gpu"})foreach(string suffix in key=="Cpu"?new[]{"Temperature","Clock","EClock","Fan"}:new[]{"Temperature","Hotspot","Clock","MemoryClock","Fan"}){var meter=monitorMeters[key+suffix];if(key!="Gpu"||suffix!="Fan")meter.Visibility=editorial?Visibility.Collapsed:Visibility.Visible;meter.Height=dense?3:5;meter.Margin=new Thickness(0,dense?2:5,0,suffix=="Fan"?0:dense?5:10);}
    foreach(var leader in monitorLeaderRows.Values)leader.Margin=new Thickness(0,dense?6:10,0,0);
    monitorNetworkNote.Visibility=Visibility.Visible;monitorNetworkNote.Margin=new Thickness(0,dense?3:4,0,dense?2:6);monitorNetworkNote.TextTrimming=TextTrimming.CharacterEllipsis;
-   for(int i=0;i<2;i++){var block=monitorNetworkRates.Children[i];Grid.SetColumn(block,0);Grid.SetRow(block,i);}
+   for(int i=0;i<2;i++){var block=monitorNetworkRates.Children[i];Grid.SetColumn(block,0);Grid.SetRow(block,i);((FrameworkElement)block).Margin=new Thickness(0,0,0,10);}
    monitorText["Download"].FontSize=monitorText["Upload"].FontSize=20;
-   monitorMiddleGrid.Margin=new Thickness(0,dense?6:14,0,dense?6:14);monitorEnvironment.Margin=new Thickness(-6,dense?8:12,-6,0);
+   secondaryPanel.Margin=new Thickness(0,dense?6:14,0,dense?6:14);monitorEnvironment.Margin=new Thickness(-6,dense?8:12,-6,0);
+   monitorNetworkRates.Margin = new Thickness(0,10,0,0);
+   foreach(var key in new[]{"SystemPower","Coolant"}) {
+    monitorText[key].HorizontalAlignment=editorial?HorizontalAlignment.Right:HorizontalAlignment.Left;
+    monitorText[key].FontSize=editorial?12:16;
+    monitorText[key].Margin=editorial?new Thickness(0):new Thickness(12,0,0,0);
+   }
    if (editorial) ApplyEditorialDensity();
    else foreach (var row in monitorProcessorRows.Values) {
     var readings = (StackPanel)row.Children[1];
