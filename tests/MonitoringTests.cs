@@ -137,10 +137,12 @@ namespace EmberRGB {
    var battery=app.Find<TextBlock>("HeaderMouseBattery");
    root.Measure(new Size(width,height));root.Arrange(new Rect(0,0,width,height));root.UpdateLayout();
    var batteryBounds=battery.TransformToAncestor(root).TransformBounds(new Rect(battery.RenderSize));
-   if(battery.Text!="Viper V3 Pro · 100%"||app.Find<Button>("QuickAccess")!=null||batteryBounds.Left<0||batteryBounds.Right>width+1)
-    throw new Exception("Title-bar battery: text=["+battery.Text+"], bounds="+batteryBounds+", viewport="+width+", visibility="+battery.Visibility);
+   var batteryRuns=battery.Inlines.OfType<System.Windows.Documents.Run>().ToList();
+   Func<string> batteryLabel=()=>String.Concat(batteryRuns.Select(run=>run.Text));
+   if(batteryLabel()!="Viper V3 Pro · 100%"||app.Find<Button>("QuickAccess")!=null||batteryBounds.Left<0||batteryBounds.Right>width+1)
+    throw new Exception("Title-bar battery: text=["+batteryLabel()+"], bounds="+batteryBounds+", viewport="+width+", visibility="+battery.Visibility);
    app.MarkHeaderBatteryUnavailable();
-   if(battery.Text!="Viper V3 Pro · ~100%" || !((string)battery.ToolTip).Contains("Last read at"))throw new Exception("A sleeping mouse needs its last known level and timestamp.");
+   if(batteryLabel()!="Viper V3 Pro · ~100%" || !((string)battery.ToolTip).Contains("Last read at"))throw new Exception("A sleeping mouse needs its last known level and timestamp.");
    if(page=="Monitoring"&&width==960&&height==640&&app.processRows.Count>=4){var row=app.processRows[3].Root;var bounds=row.TransformToAncestor(root).TransformBounds(new Rect(row.RenderSize));if(bounds.Bottom>height-8)throw new Exception("Compact dashboard must show four process rows without scrolling");}
    if(app.Find<Grid>("PageIntro").Visibility!=Visibility.Collapsed)throw new Exception("Legacy page heading duplicates the integrated header");
    Action render=()=>{var bitmap=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);bitmap.Render(root);if(preview!=null){var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using(var output=File.Create(preview))encoder.Save(output);}};

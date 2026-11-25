@@ -59,8 +59,8 @@ When upgrading, quit the installed app and its bundled companion if setup report
 
 | Feature | Dependency / setup |
 | :--- | :--- |
-| **Motherboard and RAM lighting** | Device lighting discovers an existing [OpenRGB](https://openrgb.org/) SDK server on `127.0.0.1:6742`. The tested setup uses OpenRGB 1.1 / SDK protocol 6. A stopped installed service can be started from Device lighting. |
-| **RGB RAM access** | The tested system requires the official signed [PawnIO](https://pawnio.eu/) driver and suitable OpenRGB hardware access. |
+| **Motherboard and RAM lighting** | Device lighting discovers an existing [OpenRGB](https://openrgb.org/) SDK server on `127.0.0.1:6742`. The tested setup uses OpenRGB 1.1 / SDK protocol 6. Device lighting can start a verified installed service, or acquire the pinned official Windows package after checking its integrity. |
+| **RGB RAM access** | The tested system requires the official signed [PawnIO](https://pawnio.eu/) driver. Device lighting offers the pinned signed installer and checks its publisher before requesting Windows approval. |
 | **Keyboard** | The tested GMMK Pro uses its existing compatible VIA RGB Matrix firmware. Release VIA's configurator while EmberRGB owns the lighting interface. |
 | **Ambient strip** | Open Ambient lighting to connect the bundled companion and choose a physical monitor and strip layout. New profiles start the companion on demand. Upgrades keep saved launch choices. |
 | **Hardware sensors** | Windows supplies basic activity, model names and inventory. On supported NVIDIA drivers EmberRGB can also read temperature, clocks and power. Enable HWiNFO64 shared memory for previously mapped deep sensors, including water inlet, PSU, fan and hotspot. HWiNFO's non-Pro feed has a 12-hour session limit. |

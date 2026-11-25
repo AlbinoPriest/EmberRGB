@@ -43,10 +43,11 @@ jobs:
       - name: Exercise setup from a clean standard-user profile
         run: |
           .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.0-rc.1-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview)
-      - name: Compare matched dashboard and tray workloads
+      - name: Exercise protected registrations on the disposable runner
+        run: .\candidate\tests\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.0-rc.1-Setup.exe) -ProtectedIntegrations
+      - name: Verify pinned optional hardware packages
         if: "!cancelled() && steps.package.outcome == 'success'"
-        run: |
-          .\candidate\tests\Measure-Runner.ps1 -BaselineExe (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview\EmberRGB.exe) -CandidateExe (Resolve-Path .\candidate\bin\package\EmberRGB.exe) -CandidateRevision '${{ github.event.pull_request.head.sha }}' -Output (Resolve-Path evidence)
+        run: .\candidate\tests\Test-HardwarePackages.ps1 -Assembly .\candidate\bin\package\EmberRGB.exe -Report .\evidence\hardware-packages.json
       - name: Keep validation evidence inside the private repository
         if: always() && github.event.repository.private
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -55,5 +56,51 @@ jobs:
           path: |
             evidence/*
             EmberRGB-0.14.0-rc.1-Setup.exe
+          retention-days: 7
+          if-no-files-found: warn
+  profile:
+    if: github.head_ref == 'feature/bundled-hardware' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        workload: [pair-1, pair-2, pair-3, helpers]
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 54084df688a3a5f13abc64b347c1efceaac3d0f4
+          path: baseline
+          persist-credentials: false
+      - name: Build both revisions on this runner
+        run: |
+          .\baseline\build.ps1
+          .\candidate\build.ps1
+          New-Item -ItemType Directory evidence | Out-Null
+      - name: Run matched workloads
+        env:
+          WORKLOAD: ${{ matrix.workload }}
+          REVISION: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $pair = @{BaselineExe=(Resolve-Path .\baseline\bin\EmberRGB.exe); CandidateExe=(Resolve-Path .\candidate\bin\EmberRGB.exe); CandidateRevision=$env:REVISION; Output=(Resolve-Path evidence)}
+          if ($env:WORKLOAD -eq 'helpers') {
+            .\candidate\tests\Measure-HelperRunner.ps1 @pair -BrokerFixtureExe (Resolve-Path .\candidate\bin\HomeAssistantTests.exe)
+          } else {
+            .\candidate\tests\Measure-Runner.ps1 @pair -Trials ([int]$env:WORKLOAD.Substring(5))
+          }
+      - name: Preserve paired measurements
+        if: always() && github.event.repository.private
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: resources-${{ matrix.workload }}-${{ github.event.pull_request.head.sha }}
+          path: evidence/*.json
           retention-days: 7
           if-no-files-found: warn

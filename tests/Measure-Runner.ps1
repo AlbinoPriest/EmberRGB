@@ -1,7 +1,8 @@
 param([Parameter(Mandatory)][string]$BaselineExe,
       [Parameter(Mandatory)][string]$CandidateExe,
       [Parameter(Mandatory)][string]$CandidateRevision,
-      [Parameter(Mandatory)][string]$Output)
+      [Parameter(Mandatory)][string]$Output,
+      [ValidateRange(1,3)][int[]]$Trials = @(1,2,3))
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
     throw 'This comparison uses a disposable GitHub-hosted Windows profile.'
@@ -35,7 +36,7 @@ function Sample($scenario) {
     if ($app.HasExited -or $app.Id -notin $data.Processes.PID) { throw "$scenario lost the application process." }
 }
 try {
-    for ($trial = 1; $trial -le 3; $trial++) {
+    foreach ($trial in $Trials) {
         $order = if ($trial % 2) { 'baseline','candidate' } else { 'candidate','baseline' }
         foreach ($label in $order) {
             [IO.File]::WriteAllText($profile,$fixture)
