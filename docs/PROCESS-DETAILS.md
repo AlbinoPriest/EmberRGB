@@ -16,7 +16,7 @@ Independent live localhost tests verified both directions separately for TCP/UDP
 
 ## Window layout
 
-The integrated 40-pixel header carries the current page, Quick access and native window actions. The minimum window is 720 × 480. Below 1080 pixels the sidebar uses labelled tooltips and icons. Monitoring cards reflow into rows, lighting stacks its device list above its controls, and page content scrolls while apply actions remain available. The process table retains readable column widths with horizontal scrolling at the narrowest sizes. Window size/display preferences remain in use.
+The integrated 40-pixel header carries the current page, Quick access and native window actions. The minimum window is 720 × 480. Below 1080 pixels the sidebar uses labelled tooltips and icons. Monitoring cards reflow into rows, lighting stacks its device list above its controls, and page content scrolls while apply actions remain available. The process table shares the dashboard viewport. App names shorten first, and both traffic columns stay visible at compact sizes. Window size/display preferences remain in use.
 
 Offscreen renders of the production layout were checked at 1240 × 760, 960 × 640 and 720 × 480, plus compact Lighting and Mouse pages. Mixed-DPI transitions, all Windows Snap interactions and prolonged traffic workloads still require validation.
 

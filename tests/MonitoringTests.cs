@@ -101,7 +101,7 @@ namespace EmberRGB {
    sample.Sensors.Add(new SensorReading{Key="notebook:fan",Label="CPU fan",Sensor="Notebook firmware",Unit="RPM",Value=0});
    sample.Processes.Add(new ProcessUsage{Name="chrome",Id=3,Cpu=1,CpuKnown=true,Memory=200000000,Gpu=0,Download=2048,Upload=1024});
    sample.Processes.Add(new ProcessUsage{Name="wmiprvse",Id=4,Cpu=3,CpuKnown=true,Memory=24000000,Gpu=null,Download=1024,Upload=0});
-   sample.Processes.Add(new ProcessUsage{Name="dwm",Id=5,Cpu=0.2,CpuKnown=true,Memory=94000000,Gpu=0.14,Download=0,Upload=0});
+   sample.Processes.Add(new ProcessUsage{Name="Fixture process with a very long executable name that must never widen the network columns",Id=5,Cpu=0.2,CpuKnown=true,Memory=94000000,Gpu=0.14,Download=0,Upload=0});
    sample.Processes.Add(new ProcessUsage{Name="svchost",Id=6,Cpu=0.4,CpuKnown=true,Memory=56000000,Gpu=null,Download=100,Upload=5000});
    sample.Apps=AppUsageGroups.Group(sample.Processes);
    systemSpecsInventory=new SystemSpecInventory{MemoryModel="DDR5 SODIMM"};
@@ -139,7 +139,14 @@ namespace EmberRGB {
    foreach(var size in new[]{new Size(720,480),new Size(1098,703),new Size(1240,800)}) {
     UpdateShellLayout(size.Width,size.Height);
     CaptureDashboard(root,size,directory,"fixture-laptop-"+(int)size.Width+"x"+(int)size.Height+"-traffic-on");
-    if(monitorProcessScroller.ScrollableWidth>1)throw new Exception("Down and Up need horizontal scrolling at "+size);
+    if(monitorProcessScroller.ScrollableWidth>1)throw new Exception("Down and Up need horizontal scrolling at "+size+" · viewport "+monitorProcessScroller.ViewportWidth+", extent "+monitorProcessScroller.ExtentWidth);
+    var first=processRows[0];
+    foreach(var field in new[]{first.Cpu,first.Gpu,first.Memory,first.Download,first.Upload}) {
+     var text=new FormattedText(field.Text,System.Globalization.CultureInfo.CurrentCulture,field.FlowDirection,
+      new Typeface(field.FontFamily,field.FontStyle,field.FontWeight,field.FontStretch),field.FontSize,field.Foreground);
+     if(field.ActualWidth+1<text.Width)throw new Exception("Top apps value "+field.Text+" clipped at "+size);
+    }
+    if(first.Name.ActualWidth<45)throw new Exception("Top apps has no space for app identity at "+size);
     var cell=processRows[0].Upload;
     Rect bounds=cell.TransformToAncestor(monitorProcessScroller).TransformBounds(new Rect(cell.RenderSize));
     if(cell.ActualWidth<=0||bounds.Right>monitorProcessScroller.ActualWidth+1)throw new Exception("Upload clipped at "+size);
