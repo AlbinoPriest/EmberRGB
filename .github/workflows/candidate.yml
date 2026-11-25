@@ -41,6 +41,19 @@ jobs:
           if ($LASTEXITCODE) { throw 'Windows hardware inventory failed.' }
           & .\candidate\bin\package\MonitoringTests.exe --live-dashboard evidence
           if ($LASTEXITCODE) { throw 'Windows Monitoring layouts failed.' }
+          # Keep two small review images available to the private CI log reader.
+          # The artifact retains every lossless rendering at its original size.
+          Add-Type -AssemblyName System.Drawing
+          foreach ($view in 'live-720x480-expanded','live-1240x800-collapsed') {
+            $bitmap = [Drawing.Image]::FromFile((Resolve-Path "evidence/$view.png"))
+            $buffer = [IO.MemoryStream]::new()
+            try {
+              $bitmap.Save($buffer,[Drawing.Imaging.ImageFormat]::Jpeg)
+              Write-Output "::group::Review image $view"
+              Write-Output ("DASHBOARD_IMAGE $view " + [Convert]::ToBase64String($buffer.ToArray()))
+              Write-Output "::endgroup::"
+            } finally { $buffer.Dispose(); $bitmap.Dispose() }
+          }
       - name: Exercise setup from a clean standard-user profile
         run: |
           .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.0-rc.1-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview)
