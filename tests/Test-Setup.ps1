@@ -55,7 +55,7 @@ function Invoke-Sql($Db,[string]$Sql) {
  $view = $Db.OpenView($Sql)
  try { $view.Execute() } finally { $view.Close(); [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view) }
 }
-$msi = Join-Path $work 'rollback-fixture.msi'
+$msi = Join-Path $work 'EmberRGB.msi'
 $assembly = [Reflection.Assembly]::LoadFile($setup)
 $embedded = $assembly.GetManifestResourceStream('Ember.Setup.Msi')
 $file = [IO.File]::Create($msi)
@@ -70,13 +70,12 @@ if ($ExpectServerPolicyRefusal) {
  return
 }
 $windowsInstaller = New-Object -ComObject WindowsInstaller.Installer
-$db = $windowsInstaller.OpenDatabase($msi,1)
+$authoring = Join-Path $work 'transform-authoring.msi'
+$transform = Join-Path $work 'rollback.mst'
+Copy-Item -LiteralPath $msi -Destination $authoring
+$reference = $windowsInstaller.OpenDatabase($msi,0)
+$db = $windowsInstaller.OpenDatabase($authoring,1)
 try {
- # The database below is changed to inject a failure. Windows Installer requires
- # a distinct package code for different MSI bytes, including for a test fixture.
- $summary = $db.SummaryInformation(1)
- try { $summary.Property(9) = [guid]::NewGuid().ToString('B').ToUpperInvariant(); $summary.Persist() }
- finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($summary) }
  $view = $db.OpenView("SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = 'ProductCode'")
  $view.Execute()
  $record = $view.Fetch()
@@ -89,7 +88,15 @@ try {
  Invoke-Sql $db "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Target``) VALUES ('FixtureFailure', 19, 'Intentional rollback fixture')"
  Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('FixtureFailure', 'EMBER_FIXTURE_FAIL=1', 6501)"
  $db.Commit()
-} finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($db); [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($windowsInstaller) }
+ [void]$db.GenerateTransform($reference,$transform)
+ Check (Test-Path -LiteralPath $transform -PathType Leaf) 'Could not generate the fault-injection transform'
+ $db.CreateTransformSummaryInfo($reference,$transform,0,0)
+} finally {
+ [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($db)
+ [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($reference)
+}
+# Only the original immutable media is installed. Faults are test-only MST actions.
+function Read-Registration { return $windowsInstaller.ProductState($product) }
 $msiexec = Join-Path ([Environment]::SystemDirectory) 'msiexec.exe'
 if ($ProtectedIntegrations) {
  # On a disposable admin CI account exercise real demand-task and service ownership.
@@ -97,7 +104,7 @@ if ($ProtectedIntegrations) {
  $protectedRoot = Join-Path $env:ProgramFiles 'EmberRGB'
  $protectedData = Join-Path $env:ProgramData 'EmberRGB'
  if ((Test-Path $protectedRoot) -or (Test-Path $protectedData) -or (Get-Service EmberRGB.HomeAssistant,RustDesk -ErrorAction SilentlyContinue) -or (Get-ScheduledTask -TaskName 'EmberRGB.Network.*' -ErrorAction SilentlyContinue)) { throw 'Protected lifecycle tests require a clean, disposable Windows runner.' }
- Run $msiexec ('/i "'+$msi+'" /qn /norestart')
+ Run $msiexec ('/i "'+$msi+'" TRANSFORMS="'+$transform+'" /qn /norestart')
  $sid = $identity.User.Value
  Run (Join-Path $app 'EmberRGB.Network.exe') ("--install "+$sid)
  Run (Join-Path $app 'EmberRGB.HomeAssistant.exe') ("--install "+$sid)
@@ -182,6 +189,14 @@ New-Item -ItemType Directory -Path $data -Force | Out-Null
 $settings = Join-Path $data 'settings.json'
 [IO.File]::WriteAllText($settings,'{"StartMinimized":true,"Fixture":"preserve existing preferences"}')
 $settingsHash = (Get-FileHash $settings).Hash
+$networkHelper = Join-Path $app 'EmberRGB.Network.exe'
+$updateHelper = Join-Path $app 'EmberRGB.Update.exe'
+$networkHash = (Get-FileHash $networkHelper).Hash
+$updateHash = (Get-FileHash $updateHelper).Hash
+Remove-Item -LiteralPath $networkHelper
+[IO.File]::WriteAllText($updateHelper,'damaged fixture')
+Run $setup '/quiet'
+Check ((Get-FileHash $networkHelper).Hash -eq $networkHash -and (Get-FileHash $updateHelper).Hash -eq $updateHash -and (Get-FileHash $settings).Hash -eq $settingsHash) 'Re-running the same setup did not repair the missing/corrupt files while keeping settings'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 New-Item -Path $runKey -Force | Out-Null
 $foreignCommand = '"C:\SomeOtherInstallation\External.exe" --startup'
@@ -221,8 +236,19 @@ $approvalKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Startup
 New-Item -Path $approvalKey -Force | Out-Null
 $approval = [byte[]]@(3,0,0,0,0,0,0,0,0,0,0,0)
 New-ItemProperty -Path $approvalKey -Name 'EmberRGB.lnk' -Value $approval -PropertyType Binary -Force | Out-Null
+if ($LegacyPackageDirectory) {
+ $savedStartup = [IO.File]::ReadAllBytes($startup)
+ Run $setup '/quiet'
+ Check ((Get-FileHash $exe).Hash -eq $installedHash -and (Get-FileHash $companion).Hash -eq $installedCompanion) 'Ordinary legacy upgrade did not replace the application and companion'
+ Check ((Get-FileHash $settings).Hash -eq $settingsHash -and $shell.CreateShortcut($startup).TargetPath -eq $exe) 'Ordinary legacy upgrade lost settings or startup'
+ Run $msiexec "/x $product /qn /norestart"
+ Get-ChildItem -LiteralPath $LegacyPackageDirectory -Force | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $app -Recurse -Force }
+ [IO.File]::WriteAllBytes($startup,$savedStartup)
+}
 $rollbackLog = Join-Path $work 'rollback.log'
-Run $msiexec ('/i "'+$msi+'" /qn /norestart EMBER_FIXTURE_FAIL=1 /l*v "'+$rollbackLog+'"') 1603
+Write-Output "Product state before interrupted legacy migration: $(Read-Registration)"
+Run $msiexec ('/i "'+$msi+'" TRANSFORMS="'+$transform+'" /qn /norestart EMBER_FIXTURE_FAIL=1 /l*v "'+$rollbackLog+'"') 1603
+Write-Output "Product state after interrupted legacy migration: $(Read-Registration)"
 Check ((Get-Content $rollbackLog -Raw).Contains('Intentional rollback fixture')) 'MSI failed before the rollback fixture'
 Check ((Get-FileHash $exe).Hash -eq $oldHash -and (Get-FileHash $settings).Hash -eq $settingsHash -and (Get-FileHash $startup).Hash -eq $startupHash) 'Rollback lost previous files, preferences or startup'
 if ($oldCompanion) { Check ((Get-FileHash $companion).Hash -eq $oldCompanion) 'Rollback lost the older companion' }

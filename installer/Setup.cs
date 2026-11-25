@@ -1,5 +1,8 @@
 using System;
 using System.Diagnostics;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -92,9 +95,50 @@ internal static class Setup {
         }
     }
 
+    // Read the identity from the digest-checked media. Query only unmanaged MSI
+    // registrations for the invoking SID; different products take the normal
+    // Windows Installer upgrade/downgrade path.
+    private static string ExistingProductOptions(string msi) {
+        uint database = 0, view = 0, record = 0;
+        try {
+            CheckMsi(MsiOpenDatabase(msi, IntPtr.Zero, out database));
+            CheckMsi(MsiDatabaseOpenView(database, "SELECT `Value` FROM `Property` WHERE `Property` = 'ProductCode'", out view));
+            CheckMsi(MsiViewExecute(view, 0));
+            CheckMsi(MsiViewFetch(view, out record));
+            uint size = 39;
+            var code = new StringBuilder((int)size);
+            CheckMsi(MsiRecordGetString(record, 1, code, ref size));
+            var state = new StringBuilder(8);
+            size = (uint)state.Capacity;
+            const uint userUnmanaged = 2;
+            uint result = MsiGetProductInfoEx(code.ToString(), null, userUnmanaged, "State", state, ref size);
+            if (result == 1605) return ""; // unknown product in this installation context
+            CheckMsi(result);
+            // Re-cache the known media, rewrite missing/equal/older files and
+            // repair registrations. Windows Installer preserves newer files.
+            return state.ToString() == "1" ? "ADDLOCAL=Complete REINSTALLMODE=vemus " :
+                "ADDLOCAL=Complete REINSTALL=ALL REINSTALLMODE=vemus ";
+        } finally {
+            if (record != 0) MsiCloseHandle(record);
+            if (view != 0) MsiCloseHandle(view);
+            if (database != 0) MsiCloseHandle(database);
+        }
+    }
+
+    private static void CheckMsi(uint code) {
+        if (code != 0) throw new Win32Exception((int)code);
+    }
+    [DllImport("msi.dll", CharSet=CharSet.Unicode)] private static extern uint MsiOpenDatabase(string path, IntPtr readOnly, out uint database);
+    [DllImport("msi.dll", CharSet=CharSet.Unicode)] private static extern uint MsiDatabaseOpenView(uint database, string query, out uint view);
+    [DllImport("msi.dll")] private static extern uint MsiViewExecute(uint view, uint parameters);
+    [DllImport("msi.dll")] private static extern uint MsiViewFetch(uint view, out uint record);
+    [DllImport("msi.dll", CharSet=CharSet.Unicode)] private static extern uint MsiRecordGetString(uint record, uint field, StringBuilder value, ref uint length);
+    [DllImport("msi.dll", CharSet=CharSet.Unicode)] private static extern uint MsiGetProductInfoEx(string code, string userSid, uint context, string property, StringBuilder value, ref uint length);
+    [DllImport("msi.dll")] private static extern uint MsiCloseHandle(uint handle);
+
     private static int RunInstaller(string msi, bool quiet, bool launch) {
             string log = Path.Combine(Path.GetTempPath(), "EmberRGB-Setup-" + Guid.NewGuid().ToString("N") + ".log");
-            string options = "/i \"" + msi + "\" " + (quiet ? "/qn " : "/qb ") + "/norestart /l*v \"" + log + "\"";
+            string options = "/i \"" + msi + "\" " + ExistingProductOptions(msi) + (quiet ? "/qn " : "/qb ") + "/norestart /l*v \"" + log + "\"";
             var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"), options) { UseShellExecute = false };
             int result;
             using (var process = Process.Start(start)) { process.WaitForExit(); result = process.ExitCode; }
