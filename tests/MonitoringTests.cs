@@ -73,6 +73,7 @@ namespace EmberRGB {
     evidence.Add(label+" · header widths CPU "+app.monitorText["CpuName"].ActualWidth.ToString("0")+" px, GPU "+app.monitorText["GpuName"].ActualWidth.ToString("0")+" px");
    }
    File.WriteAllLines(Path.Combine(directory,"live-dashboard.txt"),evidence);
+   app.VerifyLaptopDashboard(root,directory);
 
    var longNames=new MonitorSnapshot{CpuName="Fixture CPU with a deliberately long model number and a full architecture description",
     GpuName="Fixture graphics adapter with a deliberately long manufacturer, chip name and board revision",Cpu=24,Gpu=12};
@@ -85,6 +86,66 @@ namespace EmberRGB {
    }
    app.window.Close();
    Console.WriteLine(String.Join(Environment.NewLine,evidence));
+  }
+
+  void VerifyLaptopDashboard(FrameworkElement root,string directory) {
+   var sample=new MonitorSnapshot{
+    CpuName="AMD Ryzen 9 6900HS with Radeon Graphics",GpuName="AMD Radeon RX 6800S",
+    Cpu=9,Gpu=0.14,WindowsCpuClock=3260,GpuTemperature=41,GpuClock=502,CpuFan=0,GpuFan=2300,
+    CpuFanSource="Notebook firmware",GpuFanSource="Notebook firmware",MemoryTotal=30UL*1073741824,
+    MemoryAvailable=6UL*1073741824,MemoryDataRate=4800,MemoryDataRateSource="Firmware configuration",
+    ProcessSampleAt=DateTime.UtcNow,SensorStatus="Laptop fixture"
+   };
+   sample.Disks.Add(new DiskUsage{Name="C:\\",Total=1000000000,Free=450000000});
+   sample.Links.Add(new MonitorLink{Name="Wi-Fi",Type="Wi-Fi",BitsPerSecond=1000000000});
+   sample.Sensors.Add(new SensorReading{Key="notebook:fan",Label="CPU fan",Sensor="Notebook firmware",Unit="RPM",Value=0});
+   sample.Processes.Add(new ProcessUsage{Name="chrome",Id=3,Cpu=1,CpuKnown=true,Memory=200000000,Gpu=0,Download=2048,Upload=1024});
+   sample.Processes.Add(new ProcessUsage{Name="wmiprvse",Id=4,Cpu=3,CpuKnown=true,Memory=24000000,Gpu=null,Download=1024,Upload=0});
+   sample.Processes.Add(new ProcessUsage{Name="dwm",Id=5,Cpu=0.2,CpuKnown=true,Memory=94000000,Gpu=0.14,Download=0,Upload=0});
+   sample.Processes.Add(new ProcessUsage{Name="svchost",Id=6,Cpu=0.4,CpuKnown=true,Memory=56000000,Gpu=null,Download=100,Upload=5000});
+   sample.Apps=AppUsageGroups.Group(sample.Processes);
+   systemSpecsInventory=new SystemSpecInventory{MemoryModel="DDR5 SODIMM"};
+   preferredSeen[0]=preferredSeen[1]=false;
+   monitorNetwork.Ready=false;
+   RenderMonitoring(sample);
+   if(slotLabels[0].Text!="Windows CPU clock" || slotLabels[1].Text!="Memory available" ||
+      monitorText["Gpu"].Text!=Percent(0.14,true) || monitorText["Gpu"].Text=="0%" || monitorText["CpuClock"].Text!="3260 MHz" ||
+      monitorOptionalRows["CpuEClockLine"].Visibility!=Visibility.Collapsed || monitorOptionalRows["CpuFanLine"].Visibility!=Visibility.Visible ||
+      monitorText["CpuFan"].Text!="0 RPM" || monitorOptionalRows["GpuFanLine"].Visibility!=Visibility.Visible ||
+      monitorTrafficAction.Visibility!=Visibility.Visible || processRows.Any(r=>r.Download.Text!="—"||r.Upload.Text!="—"))
+    throw new Exception("Laptop clock/fans, sub-percent GPU, automatic slots or uncollected process traffic are misrepresented.");
+   var raw=MetricChoices(sample).Single(m=>m.Id=="Sensor:notebook:fan");
+   SelectSlot(0,raw,false);SelectSlot(1,SlotById["PsuOutput"],false);
+   if(slotValues[0].Text!="0 RPM"||slotValues[1].Text!="Unavailable"||slotLabels[1].Text!="PSU output"||
+      SavedMetric(settings.FirstMetric).Read(sample)!=0||SavedMetric(settings.SecondMetric).Id!="PsuOutput")
+    throw new Exception("Independent metric selection did not preserve zero, missing value or settings identity.");
+   sample.Sensors.Clear();RenderMonitoring(sample);
+   if(slotLabels[0].Text!=raw.Label||slotValues[0].Text!="Unavailable")throw new Exception("Missing selected channel silently changed identity.");
+   SelectSlot(0,SlotById["WindowsCpuClock"],false);SelectSlot(1,SlotById["GpuTemperature"],false);
+   settings.SidebarExpanded=true;
+   UpdateShellLayout(1098,703);
+   CaptureDashboard(root,new Size(1098,703),directory,"fixture-laptop-1098x703-traffic-off");
+
+   var pressed=processRows[0].Root.Tag as AppUsage;
+   BeginProcessClick(processRows[0].Root);
+   monitorNetwork.Ready=true;monitorSort="Down";monitorAscending=false;RenderMonitoring(sample);
+   if(processRows[0].Name.Text!="Chrome" || FinishProcessClick(processRows[0].Root)!=pressed ||
+      processRows[0].Download.Text!=MonitorBytes(2048)+"/s" || processRows[0].Upload.Text!=MonitorBytes(1024)+"/s" ||
+      monitorTrafficAction.Visibility!=Visibility.Collapsed || monitorSortButtons["Down"].Visibility!=Visibility.Visible)
+    throw new Exception("Down/Up failed to render or an app moved under a pending click.");
+   monitorSort="Up";RenderMonitorProcesses(sample);
+   if(processRows[0].Name.Text!="Service Host" || processRows[0].Upload.Text!=MonitorBytes(5000)+"/s")
+    throw new Exception("Upload sorting failed.");
+   foreach(var size in new[]{new Size(720,480),new Size(1098,703),new Size(1240,800)}) {
+    UpdateShellLayout(size.Width,size.Height);
+    CaptureDashboard(root,size,directory,"fixture-laptop-"+(int)size.Width+"x"+(int)size.Height+"-traffic-on");
+    if(monitorProcessScroller.ScrollableWidth>1)throw new Exception("Down and Up need horizontal scrolling at "+size);
+    var cell=processRows[0].Upload;
+    Rect bounds=cell.TransformToAncestor(monitorProcessScroller).TransformBounds(new Rect(cell.RenderSize));
+    if(cell.ActualWidth<=0||bounds.Right>monitorProcessScroller.ActualWidth+1)throw new Exception("Upload clipped at "+size);
+   }
+   monitorNetwork.Ready=false;monitorSort="CPU";
+   SelectSlot(0,null,false);SelectSlot(1,null,false);
   }
 
   void CaptureDashboard(FrameworkElement root,Size size,string directory,string name) {
@@ -105,6 +166,7 @@ namespace EmberRGB {
    if(memoryLabel.Text.Length>0 && (memoryLabel.ActualWidth<=0 || labelBounds.Right>indicatorBounds.Left-2 ||
       memoryLabel.TextTrimming!=TextTrimming.CharacterEllipsis || !Equals(memoryLabel.ToolTip,memoryLabel.Text)))
     throw new Exception(name+" · RAM model overlaps the detail indicator or cannot expose its full name.");
+   foreach(var slot in slotPickers)if(slot.RenderSize.Width<=10||slot.RenderSize.Height<8)throw new Exception(name+" · Metric selection is clipped.");
    var bitmap=new RenderTargetBitmap((int)size.Width,(int)size.Height,96,96,PixelFormats.Pbgra32);
    bitmap.Render(root);
    var encoder=new PngBitmapEncoder();
@@ -122,7 +184,7 @@ namespace EmberRGB {
    if(app.monitorTimer.IsEnabled||app.MonitoringVisible)throw new Exception("Hidden monitoring must not run a timer.");
    var fixture=new MonitorSnapshot{Cpu=27,Gpu=12,CpuTemperature=43,GpuTemperature=31,CpuClock=4200,GpuClock=350,CpuFan=980,MemoryTotal=32UL*1024*1024*1024,MemoryAvailable=16UL*1024*1024*1024,Download=81920,Upload=10240,CpuName="Intel Core i7-13700K",GpuName="NVIDIA GeForce RTX 4080",SensorStatus="Fixture"};
    fixture.Disks.Add(new DiskUsage{Name="C:\\",Total=1000,Free=500});fixture.Processes.Add(new ProcessUsage{Name="First",Id=1,Cpu=5,CpuKnown=true,Memory=1024});fixture.Processes.Add(new ProcessUsage{Name="Second",Id=2,Cpu=1,CpuKnown=true,Memory=2048});
-   app.RenderMonitoring(fixture);if(app.monitorOptionalRows["GpuFanLine"].Visibility!=Visibility.Collapsed||app.monitorOptionalRows["GpuFanBar"].Visibility!=Visibility.Collapsed)throw new Exception("Unassigned GPU cooling must collapse both row and bar");if(app.monitorEnvironment.Visibility!=Visibility.Collapsed)throw new Exception("Missing PSU/coolant must not invent values");fixture.CpuPower=66;fixture.GpuPower=26;app.RenderMonitoring(fixture);if(app.monitorEnvironment.Visibility!=Visibility.Collapsed||!app.monitorText["CpuPower"].Text.Contains("66 W")||!app.monitorText["GpuPower"].Text.Contains("26 W"))throw new Exception("Component watts must live in headers without empty strip");fixture.PsuPowerOut=148;fixture.CoolantTemperature=25;app.RenderMonitoring(fixture);if(app.monitorEnvironment.Visibility!=Visibility.Visible||!app.monitorText["SystemPower"].Text.Contains("148"))throw new Exception("PSU/coolant values not exposed");var diskRow=app.driveRows[0].Root;var processRow=app.processRows[0].Root;app.RenderMonitoring(fixture);
+   app.RenderMonitoring(fixture);if(app.monitorOptionalRows["GpuFanLine"].Visibility!=Visibility.Collapsed||app.monitorOptionalRows["GpuFanBar"].Visibility!=Visibility.Collapsed)throw new Exception("Unassigned GPU cooling must collapse both row and bar");if(app.monitorEnvironment.Visibility!=Visibility.Visible||app.slotLabels[0].Text!="Fastest core clock"||app.slotLabels[1].Text!="Memory available")throw new Exception("Missing PSU/coolant must leave two useful laptop metric slots.");fixture.CpuPower=66;fixture.GpuPower=26;app.RenderMonitoring(fixture);if(app.monitorEnvironment.Visibility!=Visibility.Visible||!app.monitorText["CpuPower"].Text.Contains("66 W")||!app.monitorText["GpuPower"].Text.Contains("26 W"))throw new Exception("Component watts must live in headers without empty strip");fixture.PsuPowerOut=148;fixture.CoolantTemperature=25;app.RenderMonitoring(fixture);if(app.monitorEnvironment.Visibility!=Visibility.Visible||!app.monitorText["SystemPower"].Text.Contains("148"))throw new Exception("PSU/coolant values not exposed");var diskRow=app.driveRows[0].Root;var processRow=app.processRows[0].Root;app.RenderMonitoring(fixture);
    if(!Object.ReferenceEquals(diskRow,app.driveRows[0].Root)||!Object.ReferenceEquals(processRow,app.processRows[0].Root))throw new Exception("Unchanged samples rebuilt visual rows");
    app.monitorSortMemory=true;app.RenderMonitorProcesses(fixture);if(app.processRows[0].Name.Text!="Second"||!Object.ReferenceEquals(processRow,app.processRows[0].Root))throw new Exception("Sorting must update existing rows");app.monitorSortMemory=false;app.monitorSort="RAM";app.monitorAscending=true;app.RenderMonitorProcesses(fixture);if(app.processRows[0].Name.Text!="First")throw new Exception("Ascending sort failed");app.monitorAscending=false;app.monitorSort="CPU";
    foreach(var process in fixture.Processes){process.Gpu=process.Cpu;process.Download=process.Cpu*100;process.Upload=process.Cpu*10;}fixture.Processes.Add(new ProcessUsage{Name="Unknown",Id=90,Memory=0});app.monitorNetwork.Ready=true;foreach(string metric in new[]{"CPU","GPU","RAM","Down","Up"})foreach(bool ascending in new[]{false,true}){app.monitorSort=metric;app.monitorAscending=ascending;app.RenderMonitorProcesses(fixture);string expected=metric=="RAM"?(ascending?"Unknown":"Second"):(ascending?"Second":"First");if(app.processRows[0].Name.Text!=expected||((AppUsage)app.processRows[0].Root.Tag).Name!=expected)throw new Exception("Sort/detailed-row identity failed: "+metric+" ascending="+ascending);if(metric!="RAM"&&app.processRows[2].Name.Text!="Unknown")throw new Exception("Unavailable sort values must remain last");}app.monitorNetwork.Ready=false;app.monitorSort="Down";app.monitorAscending=true;app.RenderMonitorProcesses(fixture);if(app.processRows[0].Name.Text!="First")throw new Exception("Unavailable app traffic was sorted using stale rates");app.monitorSort="CPU";app.monitorAscending=false;

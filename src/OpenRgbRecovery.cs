@@ -81,7 +81,7 @@ namespace EmberRGB {
     UpdateOpenRgbStatus(hub);
     if (hub.OpenRgbStatus != null) {
      nextCheck = 10;
-     State("Some lighting devices are unavailable", hub.Zones.Count > 0
+     State(hub.DeviceSummary, hub.Zones.Count > 0
       ? "Connected devices can still be controlled." : "Waiting for the lighting backend.");
      return;
     }
@@ -123,7 +123,7 @@ namespace EmberRGB {
     LightingStateMemory.Copy(preset, preset.Zones.Where(key => key.StartsWith("openrgb:", StringComparison.Ordinal))))
     .Where(preset => preset.Zones.Count > 0).ToArray();
    if (!settings.Restore || saved.Length == 0) {
-    State("OpenRGB reconnected", "Your lighting devices are ready.");
+    State(hub.DeviceSummary, hub.Zones.Count==0?"See Device lighting for discovery details.":"Your lighting devices are ready.");
     return;
    }
 

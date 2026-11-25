@@ -33,7 +33,13 @@ namespace EmberRGB {
   public static List<HidInfo> Enumerate(ushort vendor, ushort product) {
    return Enumerate("vid_" + vendor.ToString("X4") + "&pid_" + product.ToString("X4"));
   }
-  static List<HidInfo> Enumerate(string id) {
+  internal static string InstanceFromPath(string path) {
+   if(String.IsNullOrEmpty(path) || !path.StartsWith(@"\\?\",StringComparison.Ordinal))return null;
+   int suffix=path.LastIndexOf("#{",StringComparison.Ordinal);
+   return suffix>4 ? path.Substring(4,suffix-4).Replace('#','\\') : null;
+  }
+  internal static List<HidInfo> PointingProducts(HashSet<string> instances) { return Enumerate(null,instances); }
+  static List<HidInfo> Enumerate(string id,HashSet<string> instances=null) {
    var result=new List<HidInfo>(); Guid guid; HidD_GetHidGuid(out guid);
    IntPtr set=SetupDiGetClassDevs(ref guid,null,IntPtr.Zero,18);
    if(set==new IntPtr(-1)) throw new Win32Exception();
@@ -48,6 +54,7 @@ namespace EmberRGB {
      if(!SetupDiGetDeviceInterfaceDetail(set,ref data,detail,length,out length,IntPtr.Zero)) continue;
      string path=Marshal.PtrToStringUni(IntPtr.Add(detail,4));
      if (path == null || (id != null && path.IndexOf(id, StringComparison.OrdinalIgnoreCase) < 0)) continue;
+     if(instances!=null && !instances.Contains(InstanceFromPath(path)))continue;
      using(var file=CreateFile(path,0,3,IntPtr.Zero,3,0,IntPtr.Zero)) {
       if(file.IsInvalid) continue;
       var a=new Attributes(); a.Size=Marshal.SizeOf(a); if(!HidD_GetAttributes(file,ref a)) continue;

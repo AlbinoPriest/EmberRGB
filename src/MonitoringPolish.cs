@@ -35,7 +35,7 @@ namespace EmberRGB {
     foreach (FrameworkElement item in readings.Children)
      if (!(item is MonitorMeter)) item.Margin = new Thickness(0);
    }
-   UpdateMonitorFanVisibility();
+   UpdateOptionalMonitorRows();
    networkDetailsButton.Margin=new Thickness(0,dense?5:10,0,0);
    foreach(var row in processRows){row.Root.MinHeight=18;row.Root.Margin=new Thickness(0,dense||editorial?1:3,0,dense||editorial?1:3);}foreach(var row in driveRows){row.Meter.Height=editorial?3:5;row.Meter.Margin=new Thickness(0,dense||editorial?3:5,0,3);row.Free.Margin=new Thickness(0,0,0,dense||editorial?0:5);}
   }

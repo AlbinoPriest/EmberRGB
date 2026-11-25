@@ -8,14 +8,14 @@ namespace EmberRGB {
   Unknown, MemoryClock, Fan, CpuHeaderFan, CpuTemperature, CpuPower, CpuUtility,
   CoreClock, PerformanceCoreClock, EfficiencyCoreClock, EffectiveClock,
   GpuTemperature, GpuLoad, GpuClock, GpuHotspot, GpuMemoryClock, GpuPower,
-  GpuMemoryAllocated, GpuMemoryAvailable, PsuOutput, PsuInput, EstimatedPsuInput, WaterIn
+  GpuMemoryAllocated, GpuMemoryAvailable, PsuOutput, PsuInput, EstimatedPsuInput, WaterIn, GpuFanRpm
  }
 
  public sealed class SensorReading {
   public string Key, Sensor, Label, Unit, Device, Provider;
   internal int? GpuIndex;
   internal string GpuModel;
-  internal bool IsGpuMetric {get{return Metric>=SensorMetric.GpuTemperature && Metric<=SensorMetric.GpuMemoryAvailable;}}
+  internal bool IsGpuMetric {get{return (Metric>=SensorMetric.GpuTemperature && Metric<=SensorMetric.GpuMemoryAvailable) || Metric==SensorMetric.GpuFanRpm;}}
   public SensorMetric Metric;
   public double Value;
 
@@ -29,11 +29,12 @@ namespace EmberRGB {
  }
 
  [Flags]
- internal enum GpuFields { None=0, Temperature=1, GraphicsClock=2, MemoryClock=4, Power=8, All=15 }
+ internal enum GpuFields { None=0, Temperature=1, GraphicsClock=2, MemoryClock=4, Power=8, Hotspot=16, FanRpm=32, All=63 }
 
  internal struct GpuSensorRequest {
   public GpuFields Missing;
   public string Model;
+  public bool CpuThermal;public int IntervalMs;
   public bool AcceptsModel(string model) {
    return !String.IsNullOrWhiteSpace(model) && (Model==null || String.Equals(Model,model,StringComparison.OrdinalIgnoreCase));
   }
@@ -43,6 +44,8 @@ namespace EmberRGB {
     case SensorMetric.GpuClock:return GpuFields.GraphicsClock;
     case SensorMetric.GpuMemoryClock:return GpuFields.MemoryClock;
     case SensorMetric.GpuPower:return GpuFields.Power;
+    case SensorMetric.GpuFanRpm:return GpuFields.FanRpm;
+    case SensorMetric.GpuHotspot:return GpuFields.Hotspot;
     default:return GpuFields.None;
    }
   }
@@ -95,13 +98,16 @@ namespace EmberRGB {
   internal static SensorMetric Classify(SensorReading reading) {
    string sensor = reading.Sensor ?? "", label = reading.Label ?? "", unit = reading.Unit;
    bool temperature = unit == "°C" || unit == "C" || unit == "℃";
-   if (unit == "RPM")
-    return label == "CPU" && sensor.IndexOf("Nuvoton", StringComparison.OrdinalIgnoreCase) >= 0
-     ? SensorMetric.CpuHeaderFan : SensorMetric.Fan;
+   if (unit == "RPM") {
+    if (reading.GpuIndex.HasValue && label=="GPU Fan") return SensorMetric.GpuFanRpm;
+    bool cpuHeader=label=="CPU" && sensor.IndexOf("Nuvoton",StringComparison.OrdinalIgnoreCase)>=0;
+    bool cpuTach=(label=="CPU Fan" || label=="CPU Fan Speed") && sensor.StartsWith("ASUS",StringComparison.OrdinalIgnoreCase);
+    return cpuHeader || cpuTach ? SensorMetric.CpuHeaderFan : SensorMetric.Fan;
+   }
    if (sensor.Equals("Memory Timings", StringComparison.OrdinalIgnoreCase) && label == "Memory Clock" && unit == "MHz")
     return SensorMetric.MemoryClock;
    if (sensor.StartsWith("CPU [#0]", StringComparison.OrdinalIgnoreCase)) {
-    if (label == "CPU Package" && temperature) return SensorMetric.CpuTemperature;
+    if ((label == "CPU Package" || (label=="CPU (Tctl/Tdie)" && sensor.IndexOf("AMD",StringComparison.OrdinalIgnoreCase)>=0)) && temperature) return SensorMetric.CpuTemperature;
     if (label == "CPU Package Power" && unit == "W") return SensorMetric.CpuPower;
     if (label == "Total CPU Utility" && unit == "%") return SensorMetric.CpuUtility;
     if (unit == "MHz") {
@@ -138,19 +144,22 @@ namespace EmberRGB {
  // The shared feed preserves configured fan mappings. The driver only reads
  // missing fields for one unambiguously identified NVIDIA adapter.
  internal sealed class SensorSources : IDisposable {
-  readonly ISensorSource shared, driver;
+  readonly ISensorSource shared, defaultDriver, amd;
+  readonly WddmSensorSource wddm;
+  ISensorSource driver;
+  string lastIdentity;
   double nextShared, nextDriver;
   bool driverActive;
-  internal SensorSources(ISensorSource shared, ISensorSource driver) {
+  internal SensorSources(ISensorSource shared,ISensorSource driver,ISensorSource amd=null,WddmSensorSource wddm=null) {
    this.shared = shared;
-   this.driver = driver;
+   defaultDriver=driver;this.amd=amd;this.wddm=wddm;
   }
 
   static List<SensorReading> TryRead(ISensorSource source, GpuSensorRequest request, double now, ref double retry) {
    if (now < retry) return null;
    try {
     var readings = source.Read(request);
-    if (readings.Count > 0) return readings;
+    if (readings.Count > 0 || source is AmdSensorSource) return readings;
    } catch (IOException) {
    } catch (UnauthorizedAccessException) {
    } catch (DllNotFoundException) {
@@ -162,26 +171,50 @@ namespace EmberRGB {
    return null;
   }
 
-  internal void Read(MonitorSnapshot snapshot, double now, bool dashboard,string selected=null,bool ambiguous=false) {
+  internal void Read(MonitorSnapshot snapshot,double now,bool dashboard,string selected=null,bool ambiguous=false,
+   string luid=null,uint vendor=0,bool amdCpu=false,int intervalMs=1000) {
    var rows=TryRead(shared,new GpuSensorRequest{Missing=GpuFields.All},now,ref nextShared);
    var request=dashboard?GpuSensorRequest.Select(ref rows,selected,ambiguous):new GpuSensorRequest();
+   request.CpuThermal=dashboard && !ambiguous && amdCpu && (rows==null || !rows.Any(r=>r.Metric==SensorMetric.CpuTemperature && r.HasValidValue));
+   request.IntervalMs=Math.Max(1000,Math.Min(5000,intervalMs));
    bool hasShared=rows!=null && rows.Any(r=>r.Metric!=SensorMetric.Unknown && r.HasValidValue);
+   if(hasShared)snapshot.Sensors=rows;
+   ISensorSource target=vendor==0x1002?amd:(vendor==0x10de || (amd==null && vendor==0)?defaultDriver:null);
+   if(driver!=target || !String.Equals(lastIdentity,luid??selected,StringComparison.OrdinalIgnoreCase)) {
+    if(driver!=null)driver.Dispose();
+    driver=target;driverActive=false;nextDriver=0;lastIdentity=luid??selected;
+   }
    List<SensorReading> supplemental=null;
-   if(request.Missing!=GpuFields.None) {
+   if(driver!=null && (request.Missing!=GpuFields.None || (request.CpuThermal && driver==amd))) {
     supplemental=TryRead(driver,request,now,ref nextDriver);
     driverActive=supplemental!=null;
-   } else if(driverActive) {
-    driver.Dispose();driverActive=false;
+   } else if(driverActive){driver.Dispose();driverActive=false;}
+   bool hasDriver=false;
+   if(supplemental!=null && supplemental.Count>0) {
+    var accepted=supplemental.Where(r=>r.HasValidValue && request.AcceptsModel(r.Sensor) &&
+      ((request.CpuThermal && r.Metric==SensorMetric.CpuTemperature) || (request.Missing & GpuSensorRequest.Field(r.Metric))!=0)).ToList();
+    if(accepted.Count>0){
+     snapshot.Sensors=new List<SensorReading>(snapshot.Sensors);snapshot.Sensors.AddRange(accepted);hasDriver=true;
+    }
    }
-   if(supplemental!=null) {
-    snapshot.Sensors=hasShared?new List<SensorReading>(rows):new List<SensorReading>();
-    snapshot.Sensors.AddRange(supplemental.Where(r=>r.HasValidValue && request.AcceptsModel(r.Sensor) &&
-      (request.Missing & GpuSensorRequest.Field(r.Metric))!=0));
-   } else if(hasShared) snapshot.Sensors=rows;
-   bool hasDriver=supplemental!=null && snapshot.Sensors.Count>(hasShared?rows.Count:0);
-   string provider=hasShared?(hasDriver?shared.Name+" + "+driver.Name:shared.Name):hasDriver?driver.Name:null;
-   snapshot.SensorStatus=provider==null?"Optional sensors unavailable":"Live sensors · "+provider;
+   bool hasWindows=false;
+   if(dashboard && wddm!=null && !String.IsNullOrEmpty(luid)){
+    // Windows counters are bound directly to LUID, even on identical models.
+    GpuFields missing=GpuFields.All;
+    foreach(var r in snapshot.Sensors)if(r.HasValidValue)missing &= ~GpuSensorRequest.Field(r.Metric);
+    var extra=wddm.Read(luid,selected,missing);
+    if(extra.Count>0){
+     if(hasShared && !hasDriver)snapshot.Sensors=new List<SensorReading>(snapshot.Sensors);
+     snapshot.Sensors.AddRange(extra);hasWindows=true;
+    }
+   }else if(wddm!=null)wddm.Dispose();
+   var providers=new List<string>();
+   if(hasShared)providers.Add(shared.Name);
+   if(hasDriver)providers.Add(driver.Name);
+   if(hasWindows)providers.Add(WddmSensorSource.Provider);
+   snapshot.SensorStatus=providers.Count==0?"Optional sensors unavailable":"Live sensors · "+String.Join(" + ",providers);
   }
-  public void Dispose() { shared.Dispose(); driver.Dispose(); driverActive = false; }
+  public void Dispose() { shared.Dispose();if(driver!=null)driver.Dispose();if(wddm!=null)wddm.Dispose();driverActive=false; }
+
  }
 }

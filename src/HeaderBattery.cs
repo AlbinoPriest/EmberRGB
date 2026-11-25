@@ -28,7 +28,7 @@ namespace EmberRGB {
    } catch (MouseReceiverMissingException) {
     if (generation==mouseGeneration && !quitting) {
      headerBatteryTimer.Stop();
-     MarkHeaderBatteryUnavailable();
+     ForgetHeaderBattery();
     }
    } catch (Exception) {
     if (generation==mouseGeneration && !quitting) MarkHeaderBatteryUnavailable();
@@ -43,11 +43,14 @@ namespace EmberRGB {
    if (label==null) return;
    var percentage=Find<System.Windows.Documents.Run>("HeaderMousePercentage");
    label.Visibility=System.Windows.Visibility.Visible;
+   Find<System.Windows.Documents.Run>("HeaderMouseName").Text=MouseAdapterModel.WirelessName+" · ";
    percentage.Text=headerBatteryPercent+"%";
    label.ToolTip="Viper V3 Pro battery"+(charging?" · Charging":"")+" · Updated at "+DateTime.Now.ToString("t");
    System.Windows.Automation.AutomationProperties.SetName(label,"Viper V3 Pro battery "+percentage.Text);
    System.Windows.Automation.AutomationProperties.SetHelpText(label,(string)label.ToolTip);
   }
+
+  void ForgetHeaderBattery() { headerBatteryPercent=-1; headerBatteryReadAt=DateTime.MinValue; MarkHeaderBatteryUnavailable(); }
 
   void MarkHeaderBatteryUnavailable() {
    var label=Find<TextBlock>("HeaderMouseBattery");

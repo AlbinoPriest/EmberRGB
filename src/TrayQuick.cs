@@ -76,18 +76,22 @@ namespace EmberRGB {
    var solid=QuickButton("QuickAmbientStatic","Static",async()=>await QuickAmbientChange("static",null));var screen=QuickButton("QuickAmbientScreen","Screen sync",async()=>await QuickAmbientChange("screen",null));
    var modes=new Grid{Margin=new Thickness(0,0,0,12)};modes.ColumnDefinitions.Add(new ColumnDefinition());modes.ColumnDefinitions.Add(new ColumnDefinition());solid.Margin=new Thickness(5,0,0,0);Grid.SetColumn(solid,1);modes.Children.Add(screen);modes.Children.Add(solid);ambientPanel.Children.Add(modes);
    ambientPanel.Children.Add(QuickColours("QuickAmbientColours",quickAmbientColours,hex=>QuickAmbientChange("static",hex),true));body.Children.Add(QuickCard(ambientPanel));
-   var mousePanel=new StackPanel();var mouseHeader=new Grid();mouseHeader.Children.Add(QuickText("Viper V3 Pro",14));
+   var mousePanel=new StackPanel();var mouseHeader=new Grid();
+   mouseHeader.ColumnDefinitions.Add(new ColumnDefinition());
+   mouseHeader.ColumnDefinitions.Add(new ColumnDefinition { Width=GridLength.Auto });
+   var mouseTitle=QuickName(QuickText("Pointing devices",14),"QuickMouseModel");
+   mouseTitle.TextTrimming=TextTrimming.CharacterEllipsis; mouseHeader.Children.Add(mouseTitle);
    var battery=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};
    var icon=new Grid{Width=28,Height=14,Margin=new Thickness(0,0,7,0)};icon.Children.Add(new Border{BorderThickness=new Thickness(1),BorderBrush=ThemeBrush("MutedBrush"),CornerRadius=new CornerRadius(3),Width=25,Height=13,HorizontalAlignment=HorizontalAlignment.Left});
    icon.Children.Add(QuickName(new Border{Width=0,Height=7,CornerRadius=new CornerRadius(1),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(3,0,0,0),Background=ThemeBrush("AccentBrush")},"QuickMouseBatteryFill"));
    icon.Children.Add(new Border{Width=2,Height=5,Background=ThemeBrush("MutedBrush"),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,CornerRadius=new CornerRadius(1)});
-   battery.Children.Add(icon);battery.Children.Add(QuickName(QuickText("—",12),"QuickMouseBattery"));mouseHeader.Children.Add(battery);mousePanel.Children.Add(mouseHeader);
+   battery.Children.Add(icon);battery.Children.Add(QuickName(QuickText("—",12),"QuickMouseBattery"));Grid.SetColumn(battery,1);mouseHeader.Children.Add(QuickName(battery,"QuickBatteryPanel"));mousePanel.Children.Add(mouseHeader);
    var mouseInfo=new StackPanel();mouseInfo.Children.Add(QuickNote("QuickMouseStatus"));
    var polling=QuickName(new ComboBox{Width=106,FontSize=12,VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(9,7,9,7)},"QuickMousePolling");
    polling.Style=(Style)System.Windows.Markup.XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ComboBox'><Setter Property='Foreground' Value='{DynamicResource TextBrush}'/><Setter Property='Background' Value='{DynamicResource TrayFieldBrush}'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBox'><Grid><ToggleButton Focusable='False' IsChecked='{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}'><ToggleButton.Template><ControlTemplate TargetType='ToggleButton'><Border Background='{DynamicResource TrayFieldBrush}' BorderBrush='{DynamicResource FieldOutlineBrush}' BorderThickness='1' CornerRadius='8'><TextBlock Text='⌄' Foreground='{DynamicResource TextBrush}' HorizontalAlignment='Right' VerticalAlignment='Center' Margin='0,0,9,0'/></Border></ControlTemplate></ToggleButton.Template></ToggleButton><ContentPresenter Content='{TemplateBinding SelectionBoxItem}' Margin='10,8,24,8' IsHitTestVisible='False'/><Popup Name='PART_Popup' IsOpen='{TemplateBinding IsDropDownOpen}' Placement='Bottom' AllowsTransparency='True' Focusable='False'><Border Background='{DynamicResource TrayFieldBrush}' BorderBrush='{DynamicResource FieldOutlineBrush}' BorderThickness='1' CornerRadius='8' Padding='4' MinWidth='106'><ItemsPresenter/></Border></Popup></Grid><ControlTemplate.Triggers><Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.5'/></Trigger><Trigger Property='IsKeyboardFocusWithin' Value='True'><Setter Property='Background' Value='{DynamicResource SelectionBrush}'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter><Setter Property='ItemContainerStyle'><Setter.Value><Style TargetType='ComboBoxItem'><Setter Property='Foreground' Value='{DynamicResource TextBrush}'/><Setter Property='Padding' Value='9,7'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBoxItem'><Border x:Name='Surface' Background='Transparent' CornerRadius='5' Padding='{TemplateBinding Padding}'><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property='IsHighlighted' Value='True'><Setter TargetName='Surface' Property='Background' Value='{DynamicResource SelectionBrush}'/></Trigger><Trigger Property='IsSelected' Value='True'><Setter TargetName='Surface' Property='Background' Value='{DynamicResource SelectionBrush}'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></Setter.Value></Setter></Style>");
    foreach(int rate in RazerProtocol.PollingRates)polling.Items.Add(new ComboBoxItem{Content=rate+" Hz",Tag=rate});
    System.Windows.Automation.AutomationProperties.SetName(polling,"Mouse polling rate");polling.SelectionChanged+=async(s,e)=>{var item=polling.SelectedItem as ComboBoxItem;if(!quickMouseSync&&item!=null)await QuickSetPolling((int)item.Tag);};
-   var refresh=QuickIcon("QuickMouseRefresh","\uE72C","Refresh mouse battery and polling rate",async()=>await QuickRefreshMouse());refresh.Margin=new Thickness(5,0,0,0);
+   var refresh=QuickIcon("QuickMouseRefresh","\uE72C","Refresh connected pointing devices",async()=>await QuickRefreshMouse());refresh.Margin=new Thickness(5,0,0,0);
    var mouseControls=QuickHeader(mouseInfo,QuickRow(polling,refresh));mouseControls.Margin=new Thickness(0,10,0,0);mousePanel.Children.Add(mouseControls);body.Children.Add(mousePanel);
 
    BuildDisplayQuick(body);
@@ -123,12 +127,19 @@ namespace EmberRGB {
   }
   async Task ReadQuickMouse(){
    int generation=mouseGeneration;
-   try{var state=await Task.Run(()=>{using(var mouse=new RazerMouse())return mouse.ReadQuickState();});if(generation!=mouseGeneration)throw new IOException("Devices changed. Refresh the mouse.");quickMouse=state;quickMouseError=null;PublishHeaderBattery(state.BatteryRaw,state.ChargeKnown&&state.Charging);}
-   catch(Exception e){quickMouse=null;quickMouseError=e.GetBaseException().Message;MarkHeaderBatteryUnavailable();}
+   try {
+    var inventory=await ReadPointing(generation);
+    if(!inventory.HasReceiver && inventory.Error==null) {
+     quickMouse=null;quickMouseError=null;ForgetHeaderBattery();return;
+    }
+    var state=await Task.Run(()=>{using(var mouse=new RazerMouse())return mouse.ReadQuickState();});
+    if(generation!=mouseGeneration)return;
+    quickMouse=state;quickMouseError=null;PublishHeaderBattery(state.BatteryRaw,state.ChargeKnown&&state.Charging);
+   } catch(Exception e) { if(generation==mouseGeneration){ quickMouse=null;quickMouseError=e.GetBaseException().Message;MarkHeaderBatteryUnavailable(); } }
   }
   async Task QuickRefreshMouse(){
    if(!await operation.WaitAsync(0))return;
-   try{quickReading=true;busy=true;SelectionChanged();AmbientDraft();await ReadQuickMouse();}
+   try{pointingRead=null;quickReading=true;busy=true;SelectionChanged();AmbientDraft();await ReadQuickMouse();}
    finally{quickReading=false;busy=false;operation.Release();SelectionChanged();AmbientDraft();UpdateTrayQuick();}
   }
   async Task QuickSetPolling(int rate){
@@ -172,11 +183,16 @@ namespace EmberRGB {
    Quick<WrapPanel>("QuickAmbientColours").IsEnabled=CanControlAmbient(ambient)&&!busy;
    foreach(var item in quickAmbientColours)QuickChoice(item.Value,ambient!=null&&ambient.Settings.Mode=="static"&&String.Equals(ambient.Settings.Colour,item.Key,StringComparison.OrdinalIgnoreCase));
    Quick<Button>("QuickAmbientToggle").IsEnabled=CanControlAmbient(ambient)&&!busy;QuickChoice(Quick<Button>("QuickAmbientToggle"),ambient!=null&&ambient.Running);string playback=ambient!=null&&ambient.Running?"Pause ambient lighting":"Start ambient lighting";Quick<Button>("QuickAmbientToggle").ToolTip=playback;System.Windows.Automation.AutomationProperties.SetName(Quick<Button>("QuickAmbientToggle"),playback);
+   var mouseTitle=Quick<TextBlock>("QuickMouseModel");
+   mouseTitle.Text=quickMouse!=null ? MouseAdapterModel.WirelessName : pointing==null ? "Pointing devices" : pointing.Heading;
+   mouseTitle.ToolTip=pointing==null ? null : pointing.Details;
+   int? osBattery=pointing!=null && pointing.Devices.Length==1 ? pointing.Devices[0].WindowsBattery : null;
+   Quick<StackPanel>("QuickBatteryPanel").Visibility=quickMouse!=null || osBattery.HasValue ? Visibility.Visible : Visibility.Collapsed;
    bool knownBattery=quickMouse!=null&&quickMouse.BatteryRaw>=0;
-   Quick<TextBlock>("QuickMouseBattery").Text=knownBattery?quickMouse.BatteryPercent+"%"+(quickMouse.ChargeKnown&&quickMouse.Charging?" · charging":""):"—";
-   Quick<Border>("QuickMouseBatteryFill").Width=knownBattery?19.0*quickMouse.BatteryRaw/255:0;
-   Quick<TextBlock>("QuickMouseStatus").Text=quickReading?"Reading mouse…":quickMouse==null?(quickMouseError??"Open to refresh battery and polling rate."):"Polling rate";
-   var polling=Quick<ComboBox>("QuickMousePolling");quickMouseSync=true;try{polling.IsEnabled=!busy&&quickMouse!=null;polling.SelectedItem=quickMouse==null?null:polling.Items.Cast<ComboBoxItem>().FirstOrDefault(i=>(int)i.Tag==quickMouse.Polling);}finally{quickMouseSync=false;}
+   Quick<TextBlock>("QuickMouseBattery").Text=knownBattery?quickMouse.BatteryPercent+"%"+(quickMouse.ChargeKnown&&quickMouse.Charging?" · charging":""):osBattery.HasValue?osBattery.Value+"%":"—";
+   Quick<Border>("QuickMouseBatteryFill").Width=knownBattery?19.0*quickMouse.BatteryRaw/255:osBattery.HasValue?19.0*osBattery.Value/100:0;
+   Quick<TextBlock>("QuickMouseStatus").Text=quickReading?"Reading mouse…":quickMouse==null?(quickMouseError??(pointing==null ? "Refresh to identify devices." : pointing.Devices.Length==0 ? "No connected pointing devices reported." : "Windows pointer speed is available on the Mouse page.")):"Polling rate";
+   var polling=Quick<ComboBox>("QuickMousePolling");polling.Visibility=quickMouse==null ? Visibility.Collapsed : Visibility.Visible;quickMouseSync=true;try{polling.IsEnabled=!busy&&quickMouse!=null;polling.SelectedItem=quickMouse==null?null:polling.Items.Cast<ComboBoxItem>().FirstOrDefault(i=>(int)i.Tag==quickMouse.Polling);}finally{quickMouseSync=false;}
    Quick<Button>("QuickMouseRefresh").IsEnabled=!busy;Quick<Button>("QuickQuit").IsEnabled=!busy;
   }
   void PlaceTrayQuick(){

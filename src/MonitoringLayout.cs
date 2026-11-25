@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
@@ -178,10 +179,16 @@ namespace EmberRGB {
    }
   }
 
-  void UpdateMonitorFanVisibility() {
-   bool assigned = !string.IsNullOrEmpty(settings.GpuFanSensor);
-   monitorOptionalRows["GpuFanLine"].Visibility = assigned ? Visibility.Visible : Visibility.Collapsed;
-   monitorOptionalRows["GpuFanBar"].Visibility = assigned && settings.MonitoringLayout != EditorialMonitoring ? Visibility.Visible : Visibility.Collapsed;
+  void OptionalReading(string key,bool show) {
+   monitorOptionalRows[key+"Line"].Visibility=show?Visibility.Visible:Visibility.Collapsed;
+   monitorOptionalRows[key+"Bar"].Visibility=show&&!IsEditorialMonitoring?Visibility.Visible:Visibility.Collapsed;
+  }
+  void UpdateOptionalMonitorRows() {
+   var sample=monitorLast;
+   OptionalReading("CpuEClock",sample!=null&&sample.CpuEClock.HasValue);
+   OptionalReading("CpuFan",!String.IsNullOrEmpty(settings.CpuFanSensor)||(sample!=null&&sample.CpuFan.HasValue));
+   OptionalReading("GpuFan",!String.IsNullOrEmpty(settings.GpuFanSensor)||(sample!=null&&sample.GpuFan.HasValue));
+   OptionalReading("GpuHotspot",sample!=null&&sample.GpuHotspot.HasValue);
   }
 
   void ApplyEditorialDensity() {

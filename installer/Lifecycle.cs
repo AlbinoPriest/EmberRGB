@@ -35,6 +35,8 @@ internal static class Lifecycle {
                         bool removeSettings = pending != null && Object.Equals(pending.GetValue("RemoveSettings"), 1);
                         return FinishUninstall(interactive, removeSettings);
                     }
+                case "--approved-remove":
+                    return NetworkRegistration.Approved(args);
                 case "protected":
                     return RemoveProtected(args[1]);
                 case "cleanup":
@@ -168,6 +170,8 @@ internal static class Lifecycle {
             using (var sha = SHA256.Create()) {
                 if (Convert.ToBase64String(sha.ComputeHash(locked)) != Convert.ToBase64String(sha.ComputeHash(packaged)))
                     throw new IOException("The uninstall helper did not match the installed package.");
+                if (HomeAssistantSetup.OwnerSid != sid)
+                    return NetworkRegistration.Approve(image,"remove");
                 using (var process = Process.Start(new ProcessStartInfo(image, "protected " + sid)
                         { UseShellExecute = true, Verb = "runas" })) {
                     process.WaitForExit();

@@ -99,6 +99,7 @@ namespace EmberRGB {
  public enum MouseFeatures { None = 0, Battery = 1, Dpi = 2, Polling = 4, Sleep = 8, OnboardDetails = 16 }
 
  public sealed class MouseAdapterModel {
+  internal const string WirelessName="Viper V3 Pro";
   public readonly string Name;
   public readonly MouseFeatures Features;
   MouseAdapterModel(string name, MouseFeatures features) { Name = name; Features = features; }
@@ -132,11 +133,6 @@ namespace EmberRGB {
   // without opening an input stream, replacing a driver or intercepting input.
   public RazerMouse() : this(false) { }
   public RazerMouse(bool describeOtherModels) {
-   foreach(string name in new[]{"RazerSynapse","RazerAppEngine","Razer Synapse","RzEngineMon"}){
-    var found = Process.GetProcessesByName(name);
-    foreach (var process in found) process.Dispose();
-    if (found.Length > 0) throw new IOException("Close Razer Synapse before using mouse settings, then refresh. EmberRGB does not stop or uninstall Razer services.");
-   }
    ownership=new Mutex(false,"Local\\EmberRGB.ViperV3Pro.Settings");bool acquired=false;
    try {
    try{acquired=ownership.WaitOne(0);}catch(AbandonedMutexException){acquired=true;}
@@ -151,6 +147,11 @@ namespace EmberRGB {
    }
    if(devices.Length==0)throw new MouseReceiverMissingException();
    if(devices.Length>1)throw new IOException("Multiple receivers found; connect one Viper V3 Pro receiver.");
+   foreach(string name in new[]{"RazerSynapse","RazerAppEngine","Razer Synapse","RzEngineMon"}){
+    var found = Process.GetProcessesByName(name);
+    foreach (var process in found) process.Dispose();
+    if (found.Length > 0) throw new IOException("Close Razer Synapse before using mouse settings, then refresh. EmberRGB does not stop or uninstall Razer services.");
+   }
    handle=CreateFile(devices[0].Path,0,3,IntPtr.Zero,3,0,IntPtr.Zero);
    if(handle.IsInvalid){int error=Marshal.GetLastWin32Error();handle.Dispose();throw new Win32Exception(error,"Windows could not open the mouse settings interface.");}
    }catch{if(acquired)ownership.ReleaseMutex();ownership.Dispose();throw;}

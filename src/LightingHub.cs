@@ -21,6 +21,15 @@ namespace EmberRGB {
   public string Firmware {get{return String.Join("\r\n",new[]{rgb==null?"OpenRGB unavailable":rgb.Firmware,keyboard==null?"VIA keyboard unavailable":keyboard.Firmware});}}
   internal bool CanStartService { get; private set; }
   internal bool CanInstallOpenRgb { get; private set; }
+  internal string Unavailable(RgbDevice device) { return rgb==null ? "SDK unavailable." : rgb.Unavailable(device); }
+  internal string DeviceSummary {
+   get {
+    int count=Zones.Select(z=>z.DeviceName).Distinct().Count();
+    if(count>0)return count==1?"1 controllable lighting device":count+" controllable lighting devices";
+    if(rgb==null)return "Lighting backend unavailable";
+    return Devices.Count>0?"Detected lights · no writable zones":"No lighting controllers reported";
+   }
+  }
   internal string HeaderNote { get { return rgb == null ? null : rgb.HeaderNote; } }
   internal int SavedSize(RgbDevice device, int index) { return rgb.SavedSize(device,index); }
   internal Task SizeHeader(RgbDevice device, int index, int count) {
@@ -133,7 +142,7 @@ namespace EmberRGB {
     if(disposed)return;
     if(candidates.Length==1){
      try{keyboard=new ViaKeyboard(candidates[0]);await keyboard.DiscoverAsync();}catch(Exception e){if(keyboard!=null)keyboard.Dispose();keyboard=null;Notes.Add("Keyboard: "+e.GetBaseException().Message);}
-    }else Notes.Add(candidates.Length==0?"VIA keyboard is absent or its raw interface is held by another application.":"Multiple matching VIA keyboards found; direct control is disabled until one can be identified uniquely.");
+    }else if(candidates.Length>1)Notes.Add("Multiple matching VIA keyboards found; direct control is disabled until one can be identified uniquely.");
    }
    if(!disposed&&keyboard!=null)foreach(var z in keyboard.Zones){Zones.Insert(0,z);owners.Add(z,keyboard);}
   }

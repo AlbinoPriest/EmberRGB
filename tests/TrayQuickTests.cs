@@ -34,6 +34,11 @@ namespace EmberRGB {
    var selected=QuickAmbientOptions(original,"static","#8cbfff");
    CheckQuick(selected.Mode=="static"&&selected.Colour=="#8CBFFF"&&selected.Brightness==55&&selected.Top==41&&selected.Reverse&&selected.StartWithWindows&&original.Mode=="screen"&&original.Colour=="#FF541F","Ambient quick change preserves unrelated live settings and does not mutate its input");
    app.RenderAmbient(new Reply{Ok=true,GuardsProcessId=true,ProcessId=37,Title="Running",Detail="Fixture",Running=true,SettingsKey="fixture",Settings=original,Displays=new[]{new Display{Id="fixture",Name="Test display"}}});
+   app.pointing=new PointingInventory(new[]{new PointingDevice{Name="Logitech fixture",Instance="USB\\fixture",Transport="USB"}});
+   app.RenderWindowsPointers(app.pointing,null);app.MouseDraft();
+   CheckQuick(app.Find<TextBlock>("MouseModel").Text=="Logitech fixture" && app.Quick<TextBlock>("QuickMouseModel").Text=="Logitech fixture" &&
+    app.Find<Border>("MouseControls").Visibility==Visibility.Collapsed && app.Quick<ComboBox>("QuickMousePolling").Visibility==Visibility.Collapsed &&
+    app.Quick<StackPanel>("QuickBatteryPanel").Visibility==Visibility.Collapsed,"Generic device name and controls on the page and in Quick Access");
    app.quickMouse=new QuickMouseState{Polling=8000,BatteryRaw=187,ChargeKnown=true};app.UpdateTrayQuick();
    CheckQuick(app.Quick<Button>("QuickAmbientToggle").IsEnabled&&app.Quick<Button>("QuickAmbientToggle").ToolTip.ToString()=="Pause ambient lighting","Live ambient state enables Pause");
    CheckQuick(app.Quick<TextBlock>("QuickMouseBattery").Text=="73%"&&app.Quick<Border>("QuickMouseBatteryFill").Width>0,"Battery percentage and fill");

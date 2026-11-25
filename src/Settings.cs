@@ -20,7 +20,12 @@ namespace EmberRGB {
   [DataMember] public int Mode;
   [DataMember] public List<string> Zones=new List<string>();
  }
+ [DataContract] public sealed class MetricSlotSetting {
+  [DataMember] public string Id;
+  [DataMember(EmitDefaultValue=false)] public string Label,Unit;
+ }
  [DataContract] public sealed class Settings {
+  [DataMember(EmitDefaultValue=false)] public MetricSlotSetting FirstMetric,SecondMetric;
   [DataMember] public List<LightingPreset> Presets=new List<LightingPreset>();
   [DataMember] public LightingPreset Last;
   [DataMember] public List<LightingPreset> DeviceStates=new List<LightingPreset>();

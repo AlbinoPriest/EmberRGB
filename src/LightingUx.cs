@@ -81,13 +81,13 @@ namespace EmberRGB {
   static string FriendlyName(string name) {
    if (name == "GMMK Pro ISO") return "Keyboard";
    if (name.StartsWith("G.Skill DDR5")) return name.EndsWith("0x71") ? "Memory 1" : name.EndsWith("0x73") ? "Memory 2" : "Memory";
-   if (name.IndexOf("Z690", StringComparison.OrdinalIgnoreCase) >= 0) return "Motherboard";
+   if (name=="ROG Maximus Z690 Hero") return "Motherboard";
    return name;
   }
   static string DeviceCaption(string name) {
    if (name == "GMMK Pro ISO") return "GMMK Pro ISO";
    if (name.StartsWith("G.Skill DDR5")) return "G.Skill DDR5";
-   return "Polymo & connected ARGB";
+   return name=="ROG Maximus Z690 Hero"?"Polymo & connected ARGB":"OpenRGB · Static colour and Off";
   }
   static string ZoneName(AuraZone zone) { return zone.Name == "Motherboard lighting" ? "Polymo display" : zone.Name.Replace("Addressable RGB Header", "ARGB header"); }
   void EmptyDevices() {
@@ -107,7 +107,7 @@ namespace EmberRGB {
     var stack = new StackPanel(); stack.Children.Add(header);
     var zonePanel = new StackPanel();
     foreach (var zone in group) {
-     var check = new CheckBox { Content = ZoneName(zone), IsChecked = selection == null || selection.Contains(zone.Key), FontSize = 11, Margin = new Thickness(8, 5, 0, 3) };
+     var check = new CheckBox { Content = ZoneName(zone), IsChecked = selection==null ? !zone.SelectExplicitly : selection.Contains(zone.Key), FontSize = 11, Margin = new Thickness(8, 5, 0, 3) };
      zones[zone] = check; if (group.Count() > 1) zonePanel.Children.Add(check);
      check.Click += (s, e) => LightingTargetsChanged();
     }
@@ -115,7 +115,17 @@ namespace EmberRGB {
     if (group.Count() > 1) stack.Children.Add(new Expander { Header = "Choose zones", Content = zonePanel, Foreground = ThemeBrush("MutedBrush"), FontSize = 11, Margin = new Thickness(10, 7, 0, 0) });
     Find<StackPanel>("Devices").Children.Add(new Border { Child = stack, Margin = new Thickness(0, 0, 0, 11) });
    }
-   AddHardwareSetup(aura as LightingHub);
+   var hub=aura as LightingHub;
+   if(hub!=null) {
+    var panel=Find<StackPanel>("Devices");
+    foreach(var device in hub.Devices.Where(d=>hub.Unavailable(d)!=null))
+     panel.Children.Add(new TextBlock {Text=device.DisplayName+" · "+hub.Unavailable(device),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,6),Foreground=ThemeBrush("MutedBrush")});
+    if(hub.Zones.Count==0 && hub.Devices.Count==0)panel.Children.Add(new TextBlock {Text=hub.OpenRgbStatus!=null ?
+     "OpenRGB discovery is unavailable. A laptop keyboard appears here when a backend exposes its lighting." :
+     "OpenRGB is connected and reports no controllers. Some laptop keyboards expose their lighting only through their manufacturer.",
+     TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,8)});
+   }
+   AddHardwareSetup(hub);
   }
   void SelectDevices(bool selected) { if(!selected)lightingSelection=null; foreach (var check in zones.Values) check.IsChecked = selected; LightingTargetsChanged(); }
   void SelectionChanged() {
@@ -173,8 +183,12 @@ namespace EmberRGB {
     CaptureLightingSelection();
     var hub = (LightingHub)aura; UpdateOpenRgbStatus(hub); int count = aura.Zones.Select(z => z.DeviceName).Distinct().Count();
     int missing=LightingStateMemory.Saved(settings).SelectMany(p=>p.Zones).Distinct().Except(aura.Zones.Select(z=>z.Key)).Count();if(missing>0)hub.Notes.Add(missing+" saved lighting zone(s) are unavailable. Their saved colours are retained.");
-    State(count + " devices ready", hub.Notes.Count == 0 ? "Select devices, then choose a colour. Changes apply live." : String.Join(" ",hub.Notes.Where(note=>note!=hub.OpenRgbStatus)));
-    Find<TextBox>("Diagnostics").Text = aura.Firmware + "\r\n\r\n" + String.Join("\r\n", hub.Devices.Select(d => d.Name + " · " + d.Version + " · " + (d.Allowed ? "enabled" : "excluded from writes")).ToArray()) + "\r\n" + String.Join("\r\n", hub.Notes) + "\r\n\r\nConfigured header sizes do not confirm attached LED counts. The GPU waterblock uses a motherboard header. Monitor Aura support is still separate.";
+    string details=String.Join(" ",hub.Notes.Where(note=>note!=hub.OpenRgbStatus));
+    if(details.Length==0 && count>0)details="Select devices, then choose a colour. Changes apply live.";
+    if(details.Length==0 && count==0 && hub.Devices.Count>0)details="See each controller below for its capabilities.";
+    State(hub.DeviceSummary,details);
+    Find<TextBox>("Diagnostics").Text=aura.Firmware+"\r\n\r\n"+String.Join("\r\n",hub.Devices.Select(d=>d.DisplayName+" · "+d.Version+" · "+(hub.Unavailable(d)??"Colour controls available")))+"\r\n"+String.Join("\r\n",hub.Notes);
+
    } catch (Exception e) { uxSync = false; Disconnect(); State("Couldn't connect to lighting", e.GetBaseException().Message); }
    finally { busy = false; SelectionChanged(); operation.Release(); ScheduleOpenRgbCheck(10); }
 

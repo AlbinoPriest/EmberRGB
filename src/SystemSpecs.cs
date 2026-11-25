@@ -97,10 +97,17 @@ namespace EmberRGB {
     if (!String.IsNullOrEmpty(inventory.CpuModel) && (inventory.ProcessorCount==1 || sample.CpuName=="Processor")) sample.CpuName=inventory.CpuModel;
     var selected=inventory.DashboardAdapter;
     if (selected!=null) {
-     if (!GraphicsAdapterInfo.MatchesSensor(inventory.Adapters, selected, sample.GpuName)) {
+     bool matched=GraphicsAdapterInfo.MatchesSensor(inventory.Adapters,selected,sample.GpuName);
+     if(!matched) {
+      var gpuRows=sample.Sensors.Where(r=>r.IsGpuMetric&&r.HasValidValue).ToList();
+      matched=gpuRows.Count>0&&gpuRows.All(r=>r.Provider==WddmSensorSource.Provider &&
+       String.Equals(r.Device,selected.Luid,StringComparison.OrdinalIgnoreCase));
+     }
+     if (!matched) {
       sample.Gpu=sample.GpuTemperature=sample.GpuClock=sample.GpuHotspot=sample.GpuMemoryClock=null;
       sample.GpuPower=sample.GpuMemoryAllocated=sample.GpuMemoryTotal=null;
-      sample.GpuLoadSource=null;
+      sample.GpuLoadSource=sample.GpuClockSource=sample.GpuTemperatureSource=sample.GpuHotspotSource=null;
+      if(String.IsNullOrEmpty(settings.GpuFanSensor)){sample.GpuFan=null;sample.GpuFanSource=null;}
      }
      sample.GpuName=selected.Name;
      gpuIdentity=selected.Luid;

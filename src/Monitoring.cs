@@ -56,6 +56,8 @@ namespace EmberRGB {
   public double? Cpu,Gpu,CpuTemperature,GpuTemperature,CpuClock,GpuClock,CpuFan,GpuFan;
   public double? CpuEClock,GpuHotspot,GpuMemoryClock,CpuAverageClock,CpuEffectiveClock,CpuUtility,CpuPower,GpuPower,PsuPowerOut,PsuPowerIn,CoolantTemperature;
   public double? MemoryDataRate,GpuMemoryAllocated,GpuMemoryTotal;public string MemoryDataRateSource;public List<MonitorLink> Links=new List<MonitorLink>();
+  public DateTime? ProcessSampleAt;public double? WindowsCpuClock;
+  public string CpuTemperatureSource,CpuFanSource,GpuFanSource,GpuClockSource,GpuTemperatureSource,GpuHotspotSource;
   public string CpuClockLabel="Fastest core",PsuName,CoolantSource;public bool PsuPowerInEstimated;
   public List<SensorReading> CpuCoreClocks=new List<SensorReading>();
   public ulong MemoryTotal,MemoryAvailable;public double? Download,Upload;
@@ -71,20 +73,30 @@ namespace EmberRGB {
   [StructLayout(LayoutKind.Sequential)] struct Memory {public uint Length,Load;public ulong TotalPhysical,AvailablePhysical,TotalPage,AvailablePage,TotalVirtual,AvailableVirtual,AvailableExtended;}
   [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Memory memory);
   [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle,out long kernel,out long user);
-  long lastIdle,lastTotal;double lastTime,lastProcessTime=-3;readonly Stopwatch clock=Stopwatch.StartNew();readonly SensorSources sensorSources=new SensorSources(new HwInfoSource(),new NvidiaSensorSource());
+  long lastIdle,lastTotal;double lastTime,lastProcessTime=-3;readonly Stopwatch clock=Stopwatch.StartNew();readonly SensorSources sensorSources=new SensorSources(new HwInfoSource(),new NvidiaSensorSource(),new AmdSensorSource(),new WddmSensorSource());
+  readonly WindowsProcessorClock osClock=new WindowsProcessorClock();
+  readonly AsusNotebookFans notebookFans=new AsusNotebookFans();
+  DateTime? processSampleAt;
   readonly Dictionary<string,Tuple<long,long>> network=new Dictionary<string,Tuple<long,long>>();
   ProcessCounters counters;public ProcessNetworkClient Network;public string ProcessStatus;
   List<ProcessUsage> processes=new List<ProcessUsage>();List<AppUsage> apps=new List<AppUsage>();List<DiskUsage> disks=new List<DiskUsage>();double lastDisk=-60;
-  public MonitorSnapshot Read(string cpuFanKey=null,string gpuFanKey=null,string gpuModel=null,bool ambiguousGpu=false){
+  public MonitorSnapshot Read(string cpuFanKey=null,string gpuFanKey=null,string gpuModel=null,bool ambiguousGpu=false,SystemSpecInventory inventory=null,int intervalMs=1000){
    double now=clock.Elapsed.TotalSeconds;var result=new MonitorSnapshot();
    long idle,kernel,user;if(GetSystemTimes(out idle,out kernel,out user)){long total=kernel+user;if(lastTotal>0&&total>lastTotal)result.Cpu=Clamp(100.0*(total-lastTotal-(idle-lastIdle))/(total-lastTotal));lastIdle=idle;lastTotal=total;}
    var memory=new Memory{Length=(uint)Marshal.SizeOf(typeof(Memory))};if(GlobalMemoryStatusEx(ref memory)){result.MemoryTotal=memory.TotalPhysical;result.MemoryAvailable=memory.AvailablePhysical;}
-   ReadSensorFeed(result,cpuFanKey,gpuFanKey,true,gpuModel,ambiguousGpu);
+   var dashboardAdapter=inventory==null?null:inventory.DashboardAdapter;
+   bool amdCpu=inventory!=null && inventory.ProcessorCount==1 && !String.IsNullOrEmpty(inventory.CpuModel) && inventory.CpuModel.IndexOf("AMD",StringComparison.OrdinalIgnoreCase)>=0;
+   ReadSensorFeed(result,cpuFanKey,gpuFanKey,true,gpuModel,ambiguousGpu,dashboardAdapter,amdCpu,intervalMs);
+   if(!result.CpuClock.HasValue)result.WindowsCpuClock=osClock.Read();
+   bool existingEc=result.Sensors.Any(r=>r.Provider=="HWiNFO" && r.Sensor!=null && r.Sensor.IndexOf(" EC",StringComparison.OrdinalIgnoreCase)>=0);
+   string board=inventory==null?null:inventory.BoardModel;
+   notebookFans.Apply(result,board,!existingEc && !result.CpuFan.HasValue && String.IsNullOrEmpty(cpuFanKey),
+    !existingEc && !result.GpuFan.HasValue && String.IsNullOrEmpty(gpuFanKey));
    double received=0,sent=0;bool hasNetwork=false;var active=new HashSet<string>();
    try{foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces().Where(a=>a.OperationalStatus==OperationalStatus.Up&&(a.NetworkInterfaceType==NetworkInterfaceType.Ethernet||a.NetworkInterfaceType==NetworkInterfaceType.Wireless80211)&&a.Description.IndexOf("virtual",StringComparison.OrdinalIgnoreCase)<0)){
     try{var stats=adapter.GetIPStatistics();result.Links.Add(new MonitorLink{Name=adapter.Name,Type=adapter.NetworkInterfaceType==NetworkInterfaceType.Wireless80211?"Wi-Fi":"Ethernet",BitsPerSecond=adapter.Speed});Tuple<long,long> old;active.Add(adapter.Id);if(lastTime>0&&now>lastTime&&network.TryGetValue(adapter.Id,out old)&&stats.BytesReceived>=old.Item1&&stats.BytesSent>=old.Item2){received+=(stats.BytesReceived-old.Item1)/(now-lastTime);sent+=(stats.BytesSent-old.Item2)/(now-lastTime);hasNetwork=true;}network[adapter.Id]=Tuple.Create(stats.BytesReceived,stats.BytesSent);}catch{}
    }}catch{}foreach(var key in network.Keys.Where(k=>!active.Contains(k)).ToArray())network.Remove(key);lastTime=now;if(hasNetwork){result.Download=received;result.Upload=sent;}
-   if(now-lastProcessTime>=3){processes=ReadProcesses(now);apps=AppUsageGroups.Group(processes);lastProcessTime=now;}result.Processes=processes;result.Apps=apps;result.ProcessStatus=ProcessStatus;result.GpuAdapterLoads=counters==null?null:counters.AdapterLoads;
+   if(now-lastProcessTime>=3){processes=ReadProcesses(now);apps=AppUsageGroups.Group(processes);lastProcessTime=now;processSampleAt=DateTime.UtcNow;}result.ProcessSampleAt=processSampleAt;result.Processes=processes;result.Apps=apps;result.ProcessStatus=ProcessStatus;result.GpuAdapterLoads=counters==null?null:counters.AdapterLoads;
    if(now-lastDisk>=30){
     var found=new List<DiskUsage>();
     try{
@@ -99,15 +111,19 @@ namespace EmberRGB {
    return result;
   }
   public MonitorSnapshot ReadSensors(string cpuFanKey=null,string gpuFanKey=null){var result=new MonitorSnapshot();ReadSensorFeed(result,cpuFanKey,gpuFanKey,false);return result;}
-  void ReadSensorFeed(MonitorSnapshot result,string cpuFanKey,string gpuFanKey,bool dashboard,string gpuModel=null,bool ambiguousGpu=false) {
-   sensorSources.Read(result,clock.Elapsed.TotalSeconds,dashboard,gpuModel,ambiguousGpu);
+  void ReadSensorFeed(MonitorSnapshot result,string cpuFanKey,string gpuFanKey,bool dashboard,string gpuModel=null,bool ambiguousGpu=false,GraphicsAdapterInfo adapter=null,bool amdCpu=false,int intervalMs=1000) {
+   sensorSources.Read(result,clock.Elapsed.TotalSeconds,dashboard,gpuModel,ambiguousGpu,adapter==null?null:adapter.Luid,adapter==null?0:adapter.VendorId,amdCpu,intervalMs);
    if(result.Sensors.Count!=0)FillSensors(result,cpuFanKey,gpuFanKey);
   }
   List<ProcessUsage> ReadProcesses(double now){
-   try{if(counters==null)counters=new ProcessCounters();var result=counters.Read();var rates=Network==null?null:Network.Read();if(rates!=null)foreach(var process in result){NetworkRate rate;process.Download=rates.TryGetValue(process.Id,out rate)?rate.Download:0;process.Upload=rate==null?0:rate.Upload;}ProcessStatus=Network==null||!Network.Connected?"Enable app network details for traffic by app":Network.Status;return result;}
+   try{if(counters==null)counters=new ProcessCounters();var result=counters.Read();var rates=Network==null?null:Network.Read(result.Select(process=>process.Id));if(rates!=null)foreach(var process in result){
+    NetworkRate rate;
+    if(rates.TryGetValue(process.Id,out rate)){process.Download=rate.Download;process.Upload=rate.Upload;}
+    else if(!Network.AccountScoped){process.Download=0;process.Upload=0;}
+   }ProcessStatus=Network==null||!Network.Connected?"Enable app network details for traffic by app":Network.Status;return result;}
    catch(Exception e){if(counters!=null){counters.Dispose();counters=null;}ProcessStatus=e.Message;return new List<ProcessUsage>();}
   }
-  public void Dispose(){sensorSources.Dispose();if(counters!=null){counters.Dispose();counters=null;}}
+  public void Dispose(){notebookFans.Dispose();sensorSources.Dispose();if(counters!=null){counters.Dispose();counters=null;}}
   internal static bool UsedSensor(SensorReading reading){
    if(reading.Metric!=SensorMetric.Unknown)return true;
    if(reading.Provider!=null)return false;
@@ -119,8 +135,9 @@ namespace EmberRGB {
    return row.Sensor.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)
     ? row.Sensor.Substring(prefix.Length).Split(':')[0].Trim() : row.Sensor;
   }
+  static string Source(SensorReading row){return row==null?null:(row.Provider??"HWiNFO")+" · "+row.Label;}
   static double? Value(SensorReading row){return row==null?(double?)null:row.Value;}
-  static bool Fan(SensorReading row){return row.Metric==SensorMetric.Fan || row.Metric==SensorMetric.CpuHeaderFan;}
+  static bool Fan(SensorReading row){return row.Metric==SensorMetric.Fan || row.Metric==SensorMetric.CpuHeaderFan || row.Metric==SensorMetric.GpuFanRpm;}
   public static void FillSensors(MonitorSnapshot s,string cpuFanKey,string gpuFanKey) {
    // Legacy callers also construct raw HWiNFO rows. Real shared-memory
    // descriptors are classified once when the producer's table changes.
@@ -134,8 +151,8 @@ namespace EmberRGB {
    var gpu=s.Sensors.FirstOrDefault(r=>r.IsGpuMetric && r.HasValidValue);
    s.CpuName=Model(cpu,"CPU [#0]: ")??"Processor";
    s.GpuName=gpu==null?"Graphics":gpu.GpuModel??gpu.Sensor??"Graphics";
-   s.CpuTemperature=value(SensorMetric.CpuTemperature);
-   s.GpuTemperature=value(SensorMetric.GpuTemperature);
+   s.CpuTemperature=value(SensorMetric.CpuTemperature);s.CpuTemperatureSource=Source(first(SensorMetric.CpuTemperature));
+   s.GpuTemperature=value(SensorMetric.GpuTemperature);s.GpuTemperatureSource=Source(first(SensorMetric.GpuTemperature));
    s.Gpu=value(SensorMetric.GpuLoad);
    var load=first(SensorMetric.GpuLoad);
    s.GpuLoadSource=load==null?null:(load.Provider??"HWiNFO")+" · GPU core load";
@@ -151,8 +168,8 @@ namespace EmberRGB {
    s.CpuUtility=value(SensorMetric.CpuUtility);
    s.CpuPower=value(SensorMetric.CpuPower);
    s.GpuPower=value(SensorMetric.GpuPower);
-   s.GpuClock=value(SensorMetric.GpuClock);
-   s.GpuHotspot=value(SensorMetric.GpuHotspot);
+   s.GpuClock=value(SensorMetric.GpuClock);s.GpuClockSource=Source(first(SensorMetric.GpuClock));
+   s.GpuHotspot=value(SensorMetric.GpuHotspot);s.GpuHotspotSource=Source(first(SensorMetric.GpuHotspot));
    s.GpuMemoryClock=value(SensorMetric.GpuMemoryClock);
    var psuOut=first(SensorMetric.PsuOutput);
    Func<SensorReading,bool> samePsu=r=>psuOut==null || String.Equals(r.Device??r.Sensor,psuOut.Device??psuOut.Sensor,StringComparison.Ordinal);
@@ -169,8 +186,10 @@ namespace EmberRGB {
    s.GpuMemoryAllocated=allocated*1048576;
    s.GpuMemoryTotal=(allocated+available)*1048576;
    var fans=s.Sensors.Where(r=>Fan(r) && r.HasValidValue);
-   s.CpuFan=String.IsNullOrEmpty(cpuFanKey)?value(SensorMetric.CpuHeaderFan):Value(fans.FirstOrDefault(r=>r.Key==cpuFanKey));
-   s.GpuFan=String.IsNullOrEmpty(gpuFanKey)?null:Value(fans.FirstOrDefault(r=>r.Key==gpuFanKey));
+   var cpuFan=String.IsNullOrEmpty(cpuFanKey)?first(SensorMetric.CpuHeaderFan):fans.FirstOrDefault(r=>r.Key==cpuFanKey);
+   var gpuFan=String.IsNullOrEmpty(gpuFanKey)?first(SensorMetric.GpuFanRpm):fans.FirstOrDefault(r=>r.Key==gpuFanKey);
+   s.CpuFan=Value(cpuFan);s.CpuFanSource=Source(cpuFan);
+   s.GpuFan=Value(gpuFan);s.GpuFanSource=Source(gpuFan);
   }
  }
 }

@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 namespace EmberRGB {
  internal sealed class GraphicsAdapterInfo {
-  public string Name, Luid;
+  public string Name, Luid; public uint VendorId;
   public ulong DedicatedVideoBytes, SharedSystemBytes;
 
   // Prefer the adapter with the most dedicated video memory. DXGI enumeration
@@ -60,7 +60,7 @@ namespace EmberRGB {
       Marshal.ThrowExceptionForHR(describe(adapter, out info));
       if ((info.Flags & 2) != 0) continue; // DXGI_ADAPTER_FLAG_SOFTWARE
       results.Add(new GraphicsAdapterInfo {
-       Name = info.Name.Trim(), Luid = "0x" + info.LuidHigh.ToString("x8") + "_0x" + info.LuidLow.ToString("x8"),
+       VendorId=info.VendorId, Name = info.Name.Trim(), Luid = "0x" + info.LuidHigh.ToString("x8") + "_0x" + info.LuidLow.ToString("x8"),
        DedicatedVideoBytes = info.DedicatedVideo.ToUInt64(), SharedSystemBytes = info.SharedSystem.ToUInt64()
       });
      } finally { Marshal.Release(adapter); }

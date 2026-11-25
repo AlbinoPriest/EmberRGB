@@ -16,6 +16,10 @@ class StartupSettingsTests {
   using(var stream=new MemoryStream()){s.AmbientOnLaunch=false;new DataContractJsonSerializer(typeof(Settings)).WriteObject(stream,s);stream.Position=0;s=(Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(stream);Check(!s.AmbientOnLaunch&&s.AmbientLaunchConfigured,"User's later opt-out survives serialization/restart");}
   s=Read("{\"Presets\":[]}");Check(s.ShowDashboardOnStartup&&s.MonitorSeconds==1&&s.WindowWidth==1240,"Legacy settings get dashboard defaults");
   s=Read("{\"Presets\":[],\"ShowDashboardOnStartup\":false,\"MonitorSeconds\":5,\"WindowScreen\":\"display-test\",\"WindowLeft\":0.7}");Check(!s.ShowDashboardOnStartup&&s.MonitorSeconds==5&&s.WindowScreen=="display-test"&&s.WindowLeft==0.7,"Explicit dashboard startup and placement choices survive loading");
+  Check(s.FirstMetric==null&&s.SecondMetric==null,"Older profiles lost automatic metric defaults.");
+  s.FirstMetric=new MetricSlotSetting{Id="CpuFan"};s.SecondMetric=new MetricSlotSetting{Id="Sensor:example",Label="Inlet",Unit="°C"};
+  using(var stream=new MemoryStream()){var serializer=new DataContractJsonSerializer(typeof(Settings));serializer.WriteObject(stream,s);stream.Position=0;s=(Settings)serializer.ReadObject(stream);}
+  Check(s.FirstMetric.Id=="CpuFan"&&s.SecondMetric.Id=="Sensor:example"&&s.SecondMetric.Label=="Inlet"&&s.SecondMetric.Unit=="°C","Independent dashboard metric settings lost in a round trip.");
   Console.WriteLine("PASS: on-demand companion default, legacy migration and explicit startup opt-out persistence; user settings not accessed.");return 0;
  }catch(Exception e){Console.Error.WriteLine(e);return 1;}}
 }

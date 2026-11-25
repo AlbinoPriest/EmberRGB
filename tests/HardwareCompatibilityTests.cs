@@ -102,10 +102,92 @@ class HardwareCompatibilityTests {
   } finally { listener.Stop(); }
  }
 
+ static void PortablePointers() {
+  const string container="02c42a37-0bc0-4ac0-8c97-3d0169a44c10";
+  var logitech=new PointingDevice{Name="MX Anywhere",Instance="mouse-a",Container=container,Transport="Bluetooth"};
+  var pad=new PointingDevice{Name="Precision touchpad",Instance="touch",Transport="I²C",Touchpad=true};
+  var devices=new PointingInventory(new[]{logitech,pad});
+  int batteryReads=0;devices.ReadBluetoothBatteries(id=>{batteryReads++;return 0;});
+  Check(!devices.HasReceiver && devices.Heading=="2 pointing devices" && devices.Details.Contains("MX Anywhere") &&
+   devices.Details.Contains("Windows battery 0%") && batteryReads==1,"Generic USB/Bluetooth/touchpad labels and actual zero battery");
+  devices=new PointingInventory(new[]{logitech,new PointingDevice{Name="Second mouse",Instance="mouse-b",Container=container,Transport="Bluetooth"}});
+  batteryReads=0;devices.ReadBluetoothBatteries(id=>{batteryReads++;return 42;});
+  Check(batteryReads==0 && devices.Devices.Length==2,"One receiver can expose several distinct products; do not attribute shared battery");
+  Check(WindowsPointingDevices.PrecisionPad("HID_DEVICE_SYSTEM_MOUSE\0HID_DEVICE_UP:000D_U:0005") &&
+   !WindowsPointingDevices.PrecisionPad("HID_DEVICE_UP:000D_U:0004"),"Precision touchpad usage only, excluding touchscreen");
+  Check(Hid.InstanceFromPath(@"\\?\HID#VID_046D&PID_1234#abc#{device}")==@"HID\VID_046D&PID_1234\abc","Match HID product strings to the exact PnP instance");
+  int value=10,writes=0;
+  Action<int> write=next=>{value=next;writes++;};
+  WindowsPointerSpeed.Apply(10,10,()=>value,write);
+  WindowsPointerSpeed.Apply(10,12,()=>value,write);
+  bool refused=false;try{WindowsPointerSpeed.Apply(10,11,()=>value,write);}catch(IOException){refused=true;}
+  Check(refused && writes==1 && value==12,"Apply only deliberate Windows speed changes and check for stale settings");
+  refused=false;try{WindowsPointerSpeed.Apply(12,13,()=>value,next=>{});}catch(IOException){refused=true;}
+  Check(refused,"Refuse failed Windows speed readback");
+ }
+ static byte[] Laptop(bool direct,uint colour) {
+  using(var stream=new MemoryStream())
+  using(var w=new BinaryWriter(stream)) {
+   w.Write(0u);w.Write(5u);
+   foreach(string s in new[]{"Fixture laptop keyboard","ASUS","SDK fixture","1","serial","USB: fixture"}) Text(w,s);
+   w.Write((ushort)2);w.Write(direct?1u:0u);
+   Text(w,"Rainbow");foreach(uint field in new uint[9])w.Write(field);w.Write((ushort)0);
+   Text(w,"Direct");foreach(uint field in new uint[]{1,32,0,0,0,0,0,0,1})w.Write(field);w.Write((ushort)0);
+   w.Write((ushort)1);Text(w,"Keyboard");w.Write(1u);w.Write(1u);w.Write(1u);w.Write(1u);w.Write((ushort)0);
+   w.Write((ushort)1);Text(w,"LED");w.Write(0u);w.Write((ushort)1);w.Write(colour);
+   stream.Position=0;w.Write((uint)stream.Length);return stream.ToArray();
+  }
+ }
+ static void GenericSdk() {
+  var initial=OpenRgb.Parse(0,Laptop(false,0));
+  Check(initial.Effect("Static")=="Direct" && initial.Effect("Off")=="Direct" && initial.Effect("Breathing")==null,"Reported per-LED mode enables one-shot colour and Off for an unfamiliar laptop");
+  Check(OpenRgbLighting.AccessReason(initial,new[]{initial,initial},n=>false).Contains("ambiguous"),"Ambiguous controller identity");
+  Check(OpenRgbLighting.AccessReason(initial,new[]{initial},n=>n=="LightingService").Contains("ASUS Aura"),"Concurrent lighting owner");
+  initial.Modes[1].Fields[1]|=512;Check(!initial.Allowed,"Avoid automatically persisted mode");
+  initial.Modes[1].Fields[1]=0;Check(!initial.Allowed,"Mode name alone must not enable raw colour frames");
+  initial.Modes[1].Fields[1]=32;initial.Vendor="Robobloq";Check(!initial.Allowed,"Ambient strip must retain one writer");
+  initial.Vendor="Other";var staticMode=initial.Modes[1];staticMode.Name="Static";staticMode.Fields[1]=64;staticMode.Fields[8]=2;
+  staticMode.Fields[4]=1;staticMode.Fields[5]=1;staticMode.Colours=new[]{0u};
+  Check(initial.Effect("Off")=="Static","Controller-wide Static can apply black through its explicit palette");
+  staticMode.Colours=new uint[0];Check(!initial.Allowed,"Read-only if the mode exposes no writable palette");
+
+  var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
+  try {
+   var writes=new List<uint>();
+   var server=Task.Run(()=>{
+    using(var client=listener.AcceptTcpClient())using(var reader=new BinaryReader(client.GetStream()))using(var writer=new BinaryWriter(client.GetStream())) {
+     client.ReceiveTimeout=5000;bool selected=false;uint colour=0;
+     while(true) {
+      var magic=reader.ReadBytes(4);if(magic.Length==0)return;
+      uint id=reader.ReadUInt32(),cmd=reader.ReadUInt32();byte[] body=reader.ReadBytes(checked((int)reader.ReadUInt32()));
+      byte[] reply;
+      if(cmd==40)reply=BitConverter.GetBytes(6u);
+      else if(cmd==50)continue;
+      else if(cmd==0)reply=BitConverter.GetBytes(1u);
+      else if(cmd==1)reply=Laptop(selected,colour);
+      else if(cmd==1101){selected=true;writes.Add(cmd);continue;}
+      else if(cmd==1050){Check(selected,"Select generic Direct before sending colours");colour=BitConverter.ToUInt32(body,6);writes.Add(cmd);continue;}
+      else throw new Exception("Unexpected lighting command "+cmd);
+      writer.Write(magic);writer.Write(id);writer.Write(cmd);writer.Write((uint)reply.Length);writer.Write(reply);writer.Flush();
+     }
+    }
+   });
+   using(var backend=new OpenRgbLighting(new OpenRgb(((IPEndPoint)listener.LocalEndpoint).Port),null,null,name=>false)) {
+    backend.DiscoverAsync().GetAwaiter().GetResult();
+    Check(backend.Zones.Count==1 && backend.Zones[0].SelectExplicitly && backend.Supports(backend.Zones,"Static"),"Discover generic SDK zone without selecting it");
+    Check(writes.Count==0,"Discovery cannot write lighting");
+    backend.ApplyAsync(backend.Zones,12,34,56,1).GetAwaiter().GetResult();
+    Check(backend.Zones.Single().Colour.Hex=="#0C2238","Generic controller frame readback");
+   }
+   server.GetAwaiter().GetResult();
+   Check(writes.SequenceEqual(new uint[]{1101,1050}),"A single acknowledged colour change needs no ongoing frame loop");
+  } finally { listener.Stop(); }
+ }
+
  static int Main() {
   string folder=Path.Combine(Path.GetTempPath(),"EmberRGB-Headers-"+Guid.NewGuid().ToString("N"));
   try {
-   HeaderIdentity(folder); SizingReadback(true); SizingReadback(false);
+   PortablePointers(); GenericSdk(); HeaderIdentity(folder); SizingReadback(true); SizingReadback(false);
    Check(LightingOwnership.Conflict(0,1)==null && LightingOwnership.Conflict(1,1)!=null &&
     LightingOwnership.Conflict(0,2)!=null,"Active vendor controller or duplicate OpenRGB instances must block writes");
    Check(LightingOwnership.MayStartService(true,0) && !LightingOwnership.MayStartService(false,0) &&
@@ -126,7 +208,7 @@ class HardwareCompatibilityTests {
    Check(OpenRgbService.ExactCommand("\""+image+"\"",image) && !OpenRgbService.ExactCommand(image,image) &&
     !OpenRgbService.ExactCommand("\""+image+"\" --other",image) && !OpenRgbService.ExactCommand(@"D:\OpenRGB.exe",image),
     "Only the official MSI service command is accepted");
-   Console.WriteLine("PASS: physical header identity, persistence, bounds, SDK resize/readback, refusal paths and ownership decisions.");
+   Console.WriteLine("PASS: pointer inventory and speed, Bluetooth attribution, generic SDK discovery, explicit selection and readback, physical header persistence and ownership.");
    return 0;
   } catch (Exception e) { Console.Error.WriteLine(e); return 1; }
   finally { if(Directory.Exists(folder))Directory.Delete(folder,true); }

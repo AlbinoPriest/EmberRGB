@@ -14,15 +14,19 @@ namespace EmberRGB {
   internal bool IsConnected { get { return sdk.IsConnected; } }
   readonly string headerFile;
   readonly Func<bool> restoreSizes;
+  readonly Func<string,bool> processRunning;
   ArgbHeaderSizes sizes;
   internal int SavedSize(RgbDevice device, int index) { return sizes == null ? 0 : sizes.Saved(device,index); }
+  readonly Dictionary<RgbDevice,string> unavailable=new Dictionary<RgbDevice,string>();
+  internal string Unavailable(RgbDevice device) { string reason; return unavailable.TryGetValue(device,out reason)?reason:null; }
   internal string HeaderNote { get; private set; }
 
   public OpenRgbLighting() : this(new OpenRgb()) { }
-  internal OpenRgbLighting(OpenRgb sdk, string headerFile = null, Func<bool> restoreSizes = null) {
+  internal OpenRgbLighting(OpenRgb sdk, string headerFile = null, Func<bool> restoreSizes = null, Func<string,bool> processRunning = null) {
    this.sdk = sdk;
    this.headerFile = headerFile;
    this.restoreSizes = restoreSizes;
+   this.processRunning=processRunning??(name=>LightingOwnership.ProcessCount(name)>0);
    Zones = new List<AuraZone>();
   }
   public Task DiscoverAsync() {
@@ -30,17 +34,40 @@ namespace EmberRGB {
     sdk.Connect();
     Devices = sdk.Discover();
     if (headerFile != null) ReadHeaderSizes();
-    foreach (var device in Devices.Where(d => d.Allowed && Devices.Count(other => other.Key == d.Key) == 1))
-     for (int index = 0; index < device.Zones.Count; index++) {
-      var physical = device.Zones[index];
-      if (physical.Count == 0) continue;
-      var zone = new AuraZone { Name = physical.Name == "Aura Mainboard" ? "Motherboard lighting" : physical.Name,
-       DeviceName = device.DisplayName, Key = "openrgb:" + device.Key + ":" + index, Start = physical.Start,
-       Count = physical.Count, Colour = ZoneColour.FromRgbDevice(device, physical) };
+    var running=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
+    foreach (var device in Devices) {
+     string reason=AccessReason(device,Devices,name=>{
+      bool present;
+      if(!running.TryGetValue(name,out present))running[name]=present=processRunning(name);
+      return present;
+     });
+     if(reason!=null) { unavailable[device]=reason;continue; }
+     string title=device.DisplayName;
+     if(Devices.Count(d=>d.DisplayName==title)>1)title+=" · "+(String.IsNullOrWhiteSpace(device.Serial)?device.Location:device.Serial);
+     for (int index=0;index<device.Zones.Count;index++) {
+      var physical=device.Zones[index];
+      if(physical.Count==0)continue;
+      var zone=new AuraZone {Name=device.VerifiedBoard && physical.Name=="Aura Mainboard"?"Motherboard lighting":physical.Name,
+       DeviceName=title, Key="openrgb:"+device.Key+":"+index, Start=physical.Start,Count=physical.Count,
+       SelectExplicitly=!device.VerifiedBoard && !device.VerifiedMemory,Colour=ZoneColour.FromRgbDevice(device,physical)};
       Zones.Add(zone);
-      map.Add(zone, Tuple.Create(device,index));
+      map.Add(zone,Tuple.Create(device,index));
      }
+    }
    });
+  }
+  internal static string AccessReason(RgbDevice device,IEnumerable<RgbDevice> inventory,Func<string,bool> running) {
+   if(device.AmbientOwned)return "Controlled by AmbientLite.";
+   if(device.Incomplete)return "Waiting for the backend to finish identification.";
+   if(inventory.Count(d=>d.Key==device.Key)!=1)return "Read-only · Controller identity is ambiguous.";
+   if(!device.Zones.Any(z=>z.Count>0))return "No configured LEDs.";
+   if(device.Effect("Static")==null)return "Read-only · No supported writable static colour mode.";
+   string owner=LightingOwnership.VendorConflict(device,running);
+   return owner==null?null:"Close "+owner+" and refresh to control this device.";
+  }
+  void RequireOwner(RgbDevice device) {
+   string owner=LightingOwnership.VendorConflict(device,processRunning);
+   if(owner!=null)throw new IOException("Close "+owner+" and refresh devices before changing "+device.DisplayName+".");
   }
   void ReadHeaderSizes() {
    try {
@@ -77,16 +104,18 @@ namespace EmberRGB {
     sizes.Save();
    });
   }
-  public bool Supports(IEnumerable<AuraZone> zones,string effect){var groups=zones.Where(map.ContainsKey).Select(z=>map[z].Item1).Distinct().ToArray();return groups.Length>0 && groups.All(d=>d.Type==0?effect=="Static"||effect=="Off":d.Modes.Any(m=>m.Name==effect));}
-  public Task ApplyAsync(IEnumerable<AuraZone> selection,byte r,byte g,byte b,int mode){var selected=selection.ToArray();if(selected.Length==0)throw new InvalidOperationException("Choose at least one lighting zone.");foreach(var z in selected)if(!map.ContainsKey(z))throw new InvalidOperationException("The selected zone is no longer connected.");string effect=mode==0?"Off":mode==1?"Static":mode==2?"Breathing":mode==4?"Spectrum Cycle":null;if(effect==null || !Supports(selected,effect))throw new InvalidOperationException("The selected devices do not share this hardware effect.");return Task.Run(()=>{uint colour=(uint)(r|(g<<8)|(b<<16));int completed=0;try{foreach(var group in selected.GroupBy(z=>map[z].Item1)){bool board=group.Key.Type==0;var readback=sdk.Apply(group.Key,group.Select(z=>map[z].Item2),mode==0?0:colour,board?"Direct":effect);UpdateColours(group.Key,readback);completed++;}}catch(Exception e){throw new IOException("Verified "+completed+" device(s) before stopping; settings may be partial. "+e.Message,e);}});}
+  public bool Supports(IEnumerable<AuraZone> zones,string effect){var groups=zones.Where(map.ContainsKey).Select(z=>map[z].Item1).Distinct().ToArray();return groups.Length>0 && groups.All(d=>d.Effect(effect)!=null);}
+  public Task ApplyAsync(IEnumerable<AuraZone> selection,byte r,byte g,byte b,int mode){var selected=selection.ToArray();if(selected.Length==0)throw new InvalidOperationException("Choose at least one lighting zone.");foreach(var z in selected)if(!map.ContainsKey(z))throw new InvalidOperationException("The selected zone is no longer connected.");string effect=mode==0?"Off":mode==1?"Static":mode==2?"Breathing":mode==4?"Spectrum Cycle":null;if(effect==null || !Supports(selected,effect))throw new InvalidOperationException("The selected devices do not share this hardware effect.");return Task.Run(()=>{uint colour=(uint)(r|(g<<8)|(b<<16));int completed=0;try{foreach(var group in selected.GroupBy(z=>map[z].Item1)){RequireOwner(group.Key);var readback=sdk.Apply(group.Key,group.Select(z=>map[z].Item2),mode==0?0:colour,group.Key.Effect(effect));UpdateColours(group.Key,readback);completed++;}}catch(Exception e){throw new IOException("Verified "+completed+" device(s) before stopping; settings may be partial. "+e.Message,e);}});}
   public Task ApplyValuesAsync(IEnumerable<LightingValue> values){
    var edits=values.ToArray();if(edits.Length==0)throw new InvalidOperationException("Choose at least one lighting zone.");foreach(var edit in edits)if(!map.ContainsKey(edit.Zone))throw new InvalidOperationException("The selected zone is no longer connected.");
    return Task.Run(()=>{foreach(var group in edits.GroupBy(v=>map[v.Zone].Item1)){
-    bool board=group.Key.Type==0,staticColours=group.All(v=>v.Mode==0||v.Mode==1);int mode=group.First().Mode;
-    if(board&&!staticColours)throw new InvalidOperationException("Motherboard lighting supports Static and Off only.");
+    RequireOwner(group.Key);
+    bool staticColours=group.All(v=>v.Mode==0||v.Mode==1);int mode=group.First().Mode;
+    if(group.Key.Type==0&&!staticColours)throw new InvalidOperationException("Motherboard lighting supports Static and Off only.");
     if(!staticColours&&group.Any(v=>v.Mode!=mode))throw new InvalidOperationException("A controller cannot restore different hardware effects at the same time.");
-    string effect=board&&staticColours?"Direct":staticColours&&group.Any(v=>v.Mode==1)?"Static":mode==0?"Off":mode==1?"Static":mode==2?"Breathing":mode==4?"Spectrum Cycle":null;
-    if(effect==null)throw new InvalidOperationException("Unknown saved lighting effect.");
+    string requested=staticColours&&group.Any(v=>v.Mode==1)?"Static":mode==0?"Off":mode==1?"Static":mode==2?"Breathing":mode==4?"Spectrum Cycle":null;
+    string effect=group.Key.Effect(requested);
+    if(effect==null)throw new InvalidOperationException("The controller does not report the saved effect.");
     var colours=group.ToDictionary(v=>map[v.Zone].Item2,v=>v.Mode==0?0u:(uint)(v.Red|(v.Green<<8)|(v.Blue<<16)));UpdateColours(group.Key,sdk.ApplyZones(group.Key,colours,effect));
    }});
   }
