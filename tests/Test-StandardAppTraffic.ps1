@@ -58,6 +58,11 @@ try {
             # A partial uninstall can leave an exactly identified task after
             # its protected executable disappeared. The packaged cleanup must
             # still verify and remove that registration for its owner SID.
+            $closing=[Diagnostics.Stopwatch]::StartNew()
+            while ((Get-ScheduledTask -TaskName ('EmberRGB.Network.'+$account.SID.Value)).State -eq 'Running') {
+                if ($closing.Elapsed.TotalSeconds -gt 15) {throw 'Protected app traffic helper did not exit after disconnect.'}
+                Start-Sleep -Milliseconds 150
+            }
             Remove-Item -LiteralPath (Join-Path $env:ProgramFiles 'EmberRGB\Network\EmberRGB.Network.exe')
         }
         $arguments='--approved-'+$action+' '+$account.SID.Value+' '+$client.Id+' '+$pipe
@@ -77,7 +82,9 @@ try {
     if (Get-ScheduledTask -TaskName ('EmberRGB.Network.'+$account.SID.Value) -ErrorAction SilentlyContinue) {throw 'The protected task survived cleanup.'}
     if (Test-Path (Join-Path $env:ProgramFiles 'EmberRGB\Network\EmberRGB.Network.exe')) {throw 'The unshared protected helper survived cleanup.'}
 } finally {
-    if (Test-Path -LiteralPath (Join-Path $result 'traffic.log')) {
+    $trace=Get-Item -LiteralPath (Join-Path $result 'traffic.log') -ErrorAction SilentlyContinue
+    if ($trace -and $account -and $trace.Length -lt 65536 -and !($trace.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+        (Get-Acl -LiteralPath $trace.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value -eq $account.SID.Value) {
         [void][IO.Directory]::CreateDirectory((Split-Path ([IO.Path]::GetFullPath($Evidence))))
         Copy-Item -LiteralPath (Join-Path $result 'traffic.log') -Destination $Evidence
         Get-Content -LiteralPath $Evidence
