@@ -1,0 +1,908 @@
+{
+  "workflowRun": 45607640445,
+  "samples": [
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 98.96,
+          "PrivateWorkingSetMiB": 43.73,
+          "PrivateCommitMiB": 78.22,
+          "MeanBusiestGpuEnginePercent": 0
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-Minimized-1.json",
+      "Job": "profile (pair-1)",
+      "JobId": 139182604956
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0.99405,
+          "WorkingSetMiB": 105.25,
+          "PrivateWorkingSetMiB": 46.56,
+          "PrivateCommitMiB": 77.79,
+          "MeanBusiestGpuEnginePercent": 0.13
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-Monitoring-1.json",
+      "Job": "profile (pair-1)",
+      "JobId": 139182604956
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 55.5,
+          "PrivateWorkingSetMiB": 25.98,
+          "PrivateCommitMiB": 78.12,
+          "MeanBusiestGpuEnginePercent": 0
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-TrayIdle-1.json",
+      "Job": "profile (pair-1)",
+      "JobId": 139182604956
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 99.85,
+          "PrivateWorkingSetMiB": 42.67,
+          "PrivateCommitMiB": 72.86,
+          "MeanBusiestGpuEnginePercent": 0
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-Minimized-1.json",
+      "Job": "profile (pair-1)",
+      "JobId": 139182604956
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0.96854,
+          "WorkingSetMiB": 104.7,
+          "PrivateWorkingSetMiB": 44.17,
+          "PrivateCommitMiB": 72.28,
+          "MeanBusiestGpuEnginePercent": 0.136
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-Monitoring-1.json",
+      "Job": "profile (pair-1)",
+      "JobId": 139182604956
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 52.84,
+          "PrivateWorkingSetMiB": 25.89,
+          "PrivateCommitMiB": 73.45,
+          "MeanBusiestGpuEnginePercent": 0
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-TrayIdle-1.json",
+      "Job": "profile (pair-1)",
+      "JobId": 139182604956
+    },
+    {
+      "File": "startup.json",
+      "Launches": [
+        {
+          "Build": "baseline",
+          "Revision": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+          "Trial": 1,
+          "ResponsiveWindowMs": 2614,
+          "RamShownMs": 3365,
+          "CpuModelShownMs": null,
+          "ExpectedCPU": "AMD EPYC 7763 64-Core Processor",
+          "Kind": "Warm filesystem, with UI Automation readiness observation"
+        },
+        {
+          "Build": "candidate",
+          "Revision": "4168ab8dee8024c7470d4584825d338dd822332b",
+          "Trial": 1,
+          "ResponsiveWindowMs": 889,
+          "RamShownMs": 1256,
+          "CpuModelShownMs": 1256,
+          "ExpectedCPU": "AMD EPYC 7763 64-Core Processor",
+          "Kind": "Warm filesystem, with UI Automation readiness observation"
+        }
+      ],
+      "Job": "profile (pair-1)",
+      "JobId": 139182604956
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 99.79,
+          "PrivateWorkingSetMiB": 44.62,
+          "PrivateCommitMiB": 77.39,
+          "MeanBusiestGpuEnginePercent": 0
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-Minimized-2.json",
+      "Job": "profile (pair-2)",
+      "JobId": 139182604957
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0.83982,
+          "WorkingSetMiB": 105.56,
+          "PrivateWorkingSetMiB": 46.86,
+          "PrivateCommitMiB": 78.15,
+          "MeanBusiestGpuEnginePercent": 0.122
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-Monitoring-2.json",
+      "Job": "profile (pair-2)",
+      "JobId": 139182604957
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 50.83,
+          "PrivateWorkingSetMiB": 27.18,
+          "PrivateCommitMiB": 77.29,
+          "MeanBusiestGpuEnginePercent": 0
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-TrayIdle-2.json",
+      "Job": "profile (pair-2)",
+      "JobId": 139182604957
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 100.74,
+          "PrivateWorkingSetMiB": 43.36,
+          "PrivateCommitMiB": 72.95,
+          "MeanBusiestGpuEnginePercent": 0
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-Minimized-2.json",
+      "Job": "profile (pair-2)",
+      "JobId": 139182604957
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0.89084,
+          "WorkingSetMiB": 104.93,
+          "PrivateWorkingSetMiB": 44.29,
+          "PrivateCommitMiB": 72.62,
+          "MeanBusiestGpuEnginePercent": 0.134
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-Monitoring-2.json",
+      "Job": "profile (pair-2)",
+      "JobId": 139182604957
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 54.76,
+          "PrivateWorkingSetMiB": 26.76,
+          "PrivateCommitMiB": 72.84,
+          "MeanBusiestGpuEnginePercent": 0
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-TrayIdle-2.json",
+      "Job": "profile (pair-2)",
+      "JobId": 139182604957
+    },
+    {
+      "File": "startup.json",
+      "Launches": [
+        {
+          "Build": "candidate",
+          "Revision": "4168ab8dee8024c7470d4584825d338dd822332b",
+          "Trial": 2,
+          "ResponsiveWindowMs": 2875,
+          "RamShownMs": 3611,
+          "CpuModelShownMs": 3617,
+          "ExpectedCPU": "AMD EPYC 7763 64-Core Processor",
+          "Kind": "Warm filesystem, with UI Automation readiness observation"
+        },
+        {
+          "Build": "baseline",
+          "Revision": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+          "Trial": 2,
+          "ResponsiveWindowMs": 682,
+          "RamShownMs": 1309,
+          "CpuModelShownMs": null,
+          "ExpectedCPU": "AMD EPYC 7763 64-Core Processor",
+          "Kind": "Warm filesystem, with UI Automation readiness observation"
+        }
+      ],
+      "Job": "profile (pair-2)",
+      "JobId": 139182604957
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 98.69,
+          "PrivateWorkingSetMiB": 43.72,
+          "PrivateCommitMiB": 81.43,
+          "MeanBusiestGpuEnginePercent": 0
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-Minimized-3.json",
+      "Job": "profile (pair-3)",
+      "JobId": 139182604976
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0.44008,
+          "WorkingSetMiB": 107.48,
+          "PrivateWorkingSetMiB": 48.79,
+          "PrivateCommitMiB": 80.36,
+          "MeanBusiestGpuEnginePercent": 0.083
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-Monitoring-3.json",
+      "Job": "profile (pair-3)",
+      "JobId": 139182604976
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 39.45,
+          "PrivateWorkingSetMiB": 23.98,
+          "PrivateCommitMiB": 81.32,
+          "MeanBusiestGpuEnginePercent": 0
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-TrayIdle-3.json",
+      "Job": "profile (pair-3)",
+      "JobId": 139182604976
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 95.66,
+          "PrivateWorkingSetMiB": 39.37,
+          "PrivateCommitMiB": 71.77,
+          "MeanBusiestGpuEnginePercent": 0
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-Minimized-3.json",
+      "Job": "profile (pair-3)",
+      "JobId": 139182604976
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0.59529,
+          "WorkingSetMiB": 104.58,
+          "PrivateWorkingSetMiB": 44.07,
+          "PrivateCommitMiB": 72.22,
+          "MeanBusiestGpuEnginePercent": 0.088
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-Monitoring-3.json",
+      "Job": "profile (pair-3)",
+      "JobId": 139182604976
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 45.3,
+          "PrivateWorkingSetMiB": 25.38,
+          "PrivateCommitMiB": 71.63,
+          "MeanBusiestGpuEnginePercent": 0
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-TrayIdle-3.json",
+      "Job": "profile (pair-3)",
+      "JobId": 139182604976
+    },
+    {
+      "File": "startup.json",
+      "Launches": [
+        {
+          "Build": "baseline",
+          "Revision": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+          "Trial": 3,
+          "ResponsiveWindowMs": 1954,
+          "RamShownMs": 2410,
+          "CpuModelShownMs": null,
+          "ExpectedCPU": "AMD EPYC 9V45 96-Core Processor",
+          "Kind": "Warm filesystem, with UI Automation readiness observation"
+        },
+        {
+          "Build": "candidate",
+          "Revision": "4168ab8dee8024c7470d4584825d338dd822332b",
+          "Trial": 3,
+          "ResponsiveWindowMs": 686,
+          "RamShownMs": 930,
+          "CpuModelShownMs": 930,
+          "ExpectedCPU": "AMD EPYC 9V45 96-Core Processor",
+          "Kind": "Warm filesystem, with UI Automation readiness observation"
+        }
+      ],
+      "Job": "profile (pair-3)",
+      "JobId": 139182604976
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe",
+        "EmberRGB.Network.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 2,
+          "CpuPercentMachine": 1.08309,
+          "WorkingSetMiB": 128.1,
+          "PrivateWorkingSetMiB": 49.83,
+          "PrivateCommitMiB": 92.07,
+          "MeanBusiestGpuEnginePercent": 0.205
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-Etw-1.json",
+      "Job": "profile (helpers)",
+      "JobId": 139182605016
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe",
+        "EmberRGB.Network.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 2,
+          "CpuPercentMachine": 1.00678,
+          "WorkingSetMiB": 127.23,
+          "PrivateWorkingSetMiB": 49.18,
+          "PrivateCommitMiB": 91.35,
+          "MeanBusiestGpuEnginePercent": 0.192
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-Etw-2.json",
+      "Job": "profile (helpers)",
+      "JobId": 139182605016
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe",
+        "EmberRGB.Network.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 2,
+          "CpuPercentMachine": 1.00658,
+          "WorkingSetMiB": 127.18,
+          "PrivateWorkingSetMiB": 49.28,
+          "PrivateCommitMiB": 91.53,
+          "MeanBusiestGpuEnginePercent": 0.184
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-Etw-3.json",
+      "Job": "profile (helpers)",
+      "JobId": 139182605016
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.HomeAssistant.exe",
+        "HomeAssistantTests.exe",
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 2,
+          "CpuPercentMachine": 0.95534,
+          "WorkingSetMiB": 124.31,
+          "PrivateWorkingSetMiB": 47.26,
+          "PrivateCommitMiB": 90.78,
+          "MeanBusiestGpuEnginePercent": 0.149
+        },
+        {
+          "Group": "Additional workload components",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 17.41,
+          "PrivateWorkingSetMiB": 3.34,
+          "PrivateCommitMiB": 17.34,
+          "MeanBusiestGpuEnginePercent": null
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-HomeAssistant-1.json",
+      "Job": "profile (helpers)",
+      "JobId": 139182605016
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.HomeAssistant.exe",
+        "HomeAssistantTests.exe",
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 2,
+          "CpuPercentMachine": 1.07184,
+          "WorkingSetMiB": 123.96,
+          "PrivateWorkingSetMiB": 47.19,
+          "PrivateCommitMiB": 90.51,
+          "MeanBusiestGpuEnginePercent": 0.142
+        },
+        {
+          "Group": "Additional workload components",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 17.22,
+          "PrivateWorkingSetMiB": 3.3,
+          "PrivateCommitMiB": 17.26,
+          "MeanBusiestGpuEnginePercent": null
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-HomeAssistant-2.json",
+      "Job": "profile (helpers)",
+      "JobId": 139182605016
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.HomeAssistant.exe",
+        "HomeAssistantTests.exe",
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 2,
+          "CpuPercentMachine": 0.99912,
+          "WorkingSetMiB": 124.21,
+          "PrivateWorkingSetMiB": 47.42,
+          "PrivateCommitMiB": 90.5,
+          "MeanBusiestGpuEnginePercent": 0.143
+        },
+        {
+          "Group": "Additional workload components",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 17.19,
+          "PrivateWorkingSetMiB": 3.26,
+          "PrivateCommitMiB": 17.23,
+          "MeanBusiestGpuEnginePercent": null
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "54084df688a3a5f13abc64b347c1efceaac3d0f4",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "baseline-HomeAssistant-3.json",
+      "Job": "profile (helpers)",
+      "JobId": 139182605016
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe",
+        "EmberRGB.Network.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 2,
+          "CpuPercentMachine": 1.10878,
+          "WorkingSetMiB": 130.54,
+          "PrivateWorkingSetMiB": 50.64,
+          "PrivateCommitMiB": 92.62,
+          "MeanBusiestGpuEnginePercent": 0.193
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-Etw-1.json",
+      "Job": "profile (helpers)",
+      "JobId": 139182605016
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe",
+        "EmberRGB.Network.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 2,
+          "CpuPercentMachine": 1.04588,
+          "WorkingSetMiB": 129.88,
+          "PrivateWorkingSetMiB": 50.09,
+          "PrivateCommitMiB": 92.25,
+          "MeanBusiestGpuEnginePercent": 0.195
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-Etw-2.json",
+      "Job": "profile (helpers)",
+      "JobId": 139182605016
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.exe",
+        "EmberRGB.Network.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 2,
+          "CpuPercentMachine": 0.89117,
+          "WorkingSetMiB": 129.97,
+          "PrivateWorkingSetMiB": 50.34,
+          "PrivateCommitMiB": 92.48,
+          "MeanBusiestGpuEnginePercent": 0.197
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-Etw-3.json",
+      "Job": "profile (helpers)",
+      "JobId": 139182605016
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.HomeAssistant.exe",
+        "HomeAssistantTests.exe",
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 2,
+          "CpuPercentMachine": 1.11043,
+          "WorkingSetMiB": 127.33,
+          "PrivateWorkingSetMiB": 48.56,
+          "PrivateCommitMiB": 91.48,
+          "MeanBusiestGpuEnginePercent": 0.157
+        },
+        {
+          "Group": "Additional workload components",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 17.21,
+          "PrivateWorkingSetMiB": 3.28,
+          "PrivateCommitMiB": 17.26,
+          "MeanBusiestGpuEnginePercent": null
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-HomeAssistant-1.json",
+      "Job": "profile (helpers)",
+      "JobId": 139182605016
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.HomeAssistant.exe",
+        "HomeAssistantTests.exe",
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 2,
+          "CpuPercentMachine": 0.99458,
+          "WorkingSetMiB": 127.49,
+          "PrivateWorkingSetMiB": 48.77,
+          "PrivateCommitMiB": 92.02,
+          "MeanBusiestGpuEnginePercent": 0.147
+        },
+        {
+          "Group": "Additional workload components",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 17.2,
+          "PrivateWorkingSetMiB": 3.26,
+          "PrivateCommitMiB": 17.23,
+          "MeanBusiestGpuEnginePercent": null
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-HomeAssistant-2.json",
+      "Job": "profile (helpers)",
+      "JobId": 139182605016
+    },
+    {
+      "Complete": true,
+      "Processes": [
+        "EmberRGB.HomeAssistant.exe",
+        "HomeAssistantTests.exe",
+        "EmberRGB.exe"
+      ],
+      "Groups": [
+        {
+          "Group": "Ember complete core",
+          "Processes": 2,
+          "CpuPercentMachine": 1.04607,
+          "WorkingSetMiB": 127.1,
+          "PrivateWorkingSetMiB": 48.35,
+          "PrivateCommitMiB": 91.7,
+          "MeanBusiestGpuEnginePercent": 0.149
+        },
+        {
+          "Group": "Additional workload components",
+          "Processes": 1,
+          "CpuPercentMachine": 0,
+          "WorkingSetMiB": 17.2,
+          "PrivateWorkingSetMiB": 3.28,
+          "PrivateCommitMiB": 17.26,
+          "MeanBusiestGpuEnginePercent": null
+        }
+      ],
+      "WindowsBuild": "20348",
+      "SystemModel": "Virtual Machine",
+      "BuildId": "4168ab8dee8024c7470d4584825d338dd822332b",
+      "PhysicalMemoryGiB": 7.99,
+      "LogicalProcessors": 2,
+      "File": "candidate-HomeAssistant-3.json",
+      "Job": "profile (helpers)",
+      "JobId": 139182605016
+    }
+  ]
+}
