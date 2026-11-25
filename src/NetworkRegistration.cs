@@ -1,5 +1,7 @@
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
+using Microsoft.Win32.SafeHandles;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
@@ -39,13 +41,28 @@ namespace EmberRGB {
   static void SecureDirectory(string path){NoLinks(path);System.IO.Directory.CreateDirectory(path);var acl=new DirectorySecurity();acl.SetAccessRuleProtection(true,false);acl.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null));foreach(var type in new[]{WellKnownSidType.LocalSystemSid,WellKnownSidType.BuiltinAdministratorsSid,WellKnownSidType.BuiltinUsersSid})acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(type,null),type==WellKnownSidType.BuiltinUsersSid?FileSystemRights.ReadAndExecute:FileSystemRights.FullControl,InheritanceFlags.ContainerInherit|InheritanceFlags.ObjectInherit,PropagationFlags.None,AccessControlType.Allow));System.IO.Directory.SetAccessControl(path,acl);}
   static bool Protected(string path,bool directory){FileSystemSecurity acl=directory?(FileSystemSecurity)System.IO.Directory.GetAccessControl(path):File.GetAccessControl(path);var owner=(SecurityIdentifier)acl.GetOwner(typeof(SecurityIdentifier));if(!owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid)&&!owner.IsWellKnown(WellKnownSidType.LocalSystemSid))return false;foreach(FileSystemAccessRule rule in acl.GetAccessRules(true,true,typeof(SecurityIdentifier))){var sid=(SecurityIdentifier)rule.IdentityReference;if(rule.AccessControlType==AccessControlType.Allow&&(rule.FileSystemRights&(FileSystemRights.Write|FileSystemRights.Delete|FileSystemRights.ChangePermissions|FileSystemRights.TakeOwnership|FileSystemRights.DeleteSubdirectoriesAndFiles))!=0&&!sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid)&&!sid.IsWellKnown(WellKnownSidType.LocalSystemSid))return false;}return true;}
   public static bool IsReady(){return RegistrationMode(UserSid)!=0;}
-  static int RegistrationMode(string sid){
+  public static bool HasOwnedRegistration {get{return RegistrationMode(UserSid,false)!=0;}}
+  static bool OwnedTaskSecurity(string descriptor){
+   var acl=new RawSecurityDescriptor(descriptor);
+   if(acl.Owner==null||acl.DiscretionaryAcl==null||
+     (!acl.Owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid)&&!acl.Owner.IsWellKnown(WellKnownSidType.LocalSystemSid)))return false;
+   foreach(GenericAce item in acl.DiscretionaryAcl){
+    var ace=item as CommonAce;if(ace==null)return false;
+    if(ace.AceQualifier==AceQualifier.AccessAllowed&&(ace.AccessMask&0x500d0116)!=0&&
+       !ace.SecurityIdentifier.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid)&&!ace.SecurityIdentifier.IsWellKnown(WellKnownSidType.LocalSystemSid))return false;
+   }
+   return true;
+  }
+  static int RegistrationMode(string sid,bool requireFile=true){
    object service=null,folder=null,task=null;
    try{
     new SecurityIdentifier(sid);NoLinks(HelperPath);
-    if(!File.Exists(HelperPath)||!Protected(Path.GetDirectoryName(DirectoryPath),true)||!Protected(DirectoryPath,true)||!Protected(HelperPath,false))return 0;
+    string parent=Path.GetDirectoryName(DirectoryPath);
+    if((requireFile&&!File.Exists(HelperPath))||(Directory.Exists(parent)&&!Protected(parent,true))||
+       (Directory.Exists(DirectoryPath)&&!Protected(DirectoryPath,true))||(File.Exists(HelperPath)&&!Protected(HelperPath,false)))return 0;
     dynamic scheduler=Connect();service=scheduler;dynamic root=scheduler.GetFolder("\\");folder=root;
     dynamic registered=root.GetTask(TaskName(sid));task=registered;
+    if(!OwnedTaskSecurity((string)registered.GetSecurityDescriptor(5)))return 0;
     var doc=new XmlDocument{XmlResolver=null};doc.LoadXml((string)registered.Xml);
     var ns=new XmlNamespaceManager(doc.NameTable);ns.AddNamespace("t",doc.DocumentElement.NamespaceURI);
     if(doc.SelectNodes("//t:Actions/*",ns).Count!=1||doc.SelectNodes("//t:Triggers/*",ns).Count!=0||
@@ -57,7 +74,8 @@ namespace EmberRGB {
     string logon=logonNode==null?"":logonNode.InnerText;
     if(args=="--broker "+sid&&user==sid&&logon=="InteractiveToken"&&doc.SelectSingleNode("//t:RunLevel",ns).InnerText=="HighestAvailable")return 1;
     if(args!="--account-broker "+sid||(int)registered.Definition.Principal.LogonType!=5)return 0;
-    return (user.Equals(LocalServiceSid,StringComparison.OrdinalIgnoreCase)||user.Equals(@"NT AUTHORITY\LOCAL SERVICE",StringComparison.OrdinalIgnoreCase))?2:0;
+    var expected=new SecurityIdentifier(LocalServiceSid);
+    return user==LocalServiceSid||expected.Equals(new NTAccount(user).Translate(typeof(SecurityIdentifier)))?2:0;
    }catch{return 0;}finally{Release(task);Release(folder);Release(service);}
   }
   public static bool AccountBroker {get{return RegistrationMode(UserSid)==2;}}
@@ -66,10 +84,11 @@ namespace EmberRGB {
   public static bool PendingRemoval {get{return HasJournal(UserSid);}}
   static void RemoveOwnedTask(dynamic folder, string sid) {
    string PendingPath=PendingFile(sid);
-   if (RegistrationMode(sid)!=0) {
+   if (RegistrationMode(sid,false)!=0) {
     dynamic task=folder.GetTask(TaskName(sid));
     try { if ((int)task.State==4) throw new IOException("App traffic collection is still stopping."); }
     finally { Release((object)task); }
+    if(!Directory.Exists(DirectoryPath)){SecureDirectory(Path.GetDirectoryName(DirectoryPath));SecureDirectory(DirectoryPath);}
     NoLinks(PendingPath);
     File.WriteAllText(PendingPath,sid);
     var journalAcl=File.GetAccessControl(PendingPath);
@@ -100,12 +119,34 @@ namespace EmberRGB {
   public static int Install(string sid,bool remove){
    return sid==UserSid?InstallVerified(sid,remove,false):2;
   }
+  static FileStream AcquireRegistrationLock(){
+   // The parent outlives every per-user registration and shared component.
+   // CreateNew never opens or deletes another installer's existing file.
+   string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),".EmberRGB.Network.Registration.lock");
+   var wait=Stopwatch.StartNew();
+   while(true){
+    try{return new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose);}
+    catch(IOException){if(wait.ElapsedMilliseconds>=15000)throw new IOException("Another app traffic registration is in progress.");Thread.Sleep(100);}
+   }
+  }
+  static string registrationError;
   static int InstallVerified(string sid,bool remove,bool standardAccount){
+   try{using(AcquireRegistrationLock())return ChangeRegistration(sid,remove,standardAccount);}
+   catch(Exception error){registrationError=error.GetBaseException().Message;return 1;}
+  }
+  static int ChangeRegistration(string sid,bool remove,bool standardAccount){
    object service=null,folder=null,task=null;
    try{
     if(!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))return 2;
     dynamic scheduler=Connect();service=scheduler;dynamic root=scheduler.GetFolder("\\");folder=root;
     if(remove){RemoveOwnedTask(root,sid);return 0;}
+    object existing=null;
+    try{existing=root.GetTask(TaskName(sid));}
+    catch(COMException missing){if((uint)missing.ErrorCode!=0x80070002u)throw;}
+    if(existing!=null){
+     Release(existing);
+     if(RegistrationMode(sid,false)==0)throw new IOException("The existing task is not an owned EmberRGB registration.");
+    }
     SecureDirectory(Path.GetDirectoryName(DirectoryPath));SecureDirectory(DirectoryPath);NoLinks(HelperPath);
     string source=Process.GetCurrentProcess().MainModule.FileName;
     string temp=Path.Combine(DirectoryPath,Guid.NewGuid().ToString("N")+".tmp");
@@ -120,8 +161,9 @@ namespace EmberRGB {
     }finally{if(File.Exists(temp))File.Delete(temp);}
     string principal=standardAccount?LocalServiceSid:sid;
     task=root.RegisterTask(TaskName(sid),TaskXml(sid,standardAccount),6|16,principal,null,standardAccount?5:3,TaskSecurity(sid));
-    return RegistrationMode(sid)==(standardAccount?2:1)?0:1;
-   }catch{return 1;}finally{Release(task);Release(folder);Release(service);}
+    if(RegistrationMode(sid)!=(standardAccount?2:1))throw new IOException("Windows did not confirm the protected task identity, action or permissions.");
+    return 0;
+   }finally{Release(task);Release(folder);Release(service);}
   }
   public static async Task Setup(){
    string source=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"EmberRGB.Network.exe");
@@ -149,7 +191,9 @@ namespace EmberRGB {
      uint id;if(!GetNamedPipeClientProcessId(server.SafePipeHandle,out id)||id!=child)return 2;
      using(var deadline=new Timer(o=>server.Dispose(),null,60000,Timeout.Infinite)){
       server.WriteByte(action=="install"?(byte)1:(byte)2);server.Flush();
-      return new BinaryReader(server,Encoding.UTF8,true).ReadInt32();
+      var reader=new BinaryReader(server,Encoding.UTF8,true);int result=reader.ReadInt32();
+      if(result!=0){string detail=reader.ReadString();throw new IOException("Protected app traffic setup failed. "+detail);}
+      return result;
      }
     }
    }
@@ -171,7 +215,9 @@ namespace EmberRGB {
       if(pipe.ReadByte()!=(remove?2:1))return 2;
      }
      int result=InstallVerified(owner.Value,remove,owner.Value!=UserSid);
-     var writer=new BinaryWriter(pipe,Encoding.UTF8,true);writer.Write(result);writer.Flush();return result;
+     var writer=new BinaryWriter(pipe,Encoding.UTF8,true);writer.Write(result);
+     if(result!=0){string detail=registrationError??"Access denied.";writer.Write(detail.Substring(0,Math.Min(480,detail.Length)));}
+     writer.Flush();return result;
     }
    }catch{return 1;}
   }
@@ -183,13 +229,61 @@ namespace EmberRGB {
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool QueryFullProcessImageName(IntPtr process,uint flags,StringBuilder path,ref int count);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
   [DllImport("advapi32.dll",SetLastError=true)] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
-  static bool ProcessOwnedBy(int id,SecurityIdentifier owner){
-   IntPtr h=OpenProcess(0x1000,false,(uint)id);if(h==IntPtr.Zero)return false;
+  [DllImport("kernel32.dll")]static extern uint WaitForSingleObject(SafeWaitHandle handle,uint milliseconds);
+  static SafeWaitHandle OwnedProcess(int id,SecurityIdentifier owner){
+   if(id<=0)return null;
+   var process=new SafeWaitHandle(OpenProcess(0x1000|0x100000,false,(uint)id),true);
    try{
-    IntPtr token;if(!OpenProcessToken(h,8,out token))return false;
-    try{using(var identity=new WindowsIdentity(token))return owner.Equals(identity.User);}
-    finally{CloseHandle(token);}
-   }catch{return false;}finally{CloseHandle(h);}
+    IntPtr token;
+    if(!process.IsInvalid&&OpenProcessToken(process.DangerousGetHandle(),8,out token)){
+     try{
+      using(var identity=new WindowsIdentity(token)){
+       if(owner.Equals(identity.User)){var result=process;process=null;return result;}
+      }
+     }finally{CloseHandle(token);}
+    }
+    return null;
+   }finally{if(process!=null)process.Dispose();}
+  }
+  static bool ProcessOwnedBy(int id,SecurityIdentifier owner){
+   using(var process=OwnedProcess(id,owner))return process!=null;
+  }
+
+  // An open process handle pins the PID until the process object is released.
+  // Publish only PIDs observed alive for the entire sampling interval. New
+  // processes warm for one interval; pause and disconnect release every handle.
+  internal static bool EventIsEligible(Dictionary<int,long> eligible,int pid,long eventQpc){
+   long since;
+   return eventQpc>0&&eligible.TryGetValue(pid,out since)&&eventQpc>=since;
+  }
+  sealed class AccountProcessWindow:IDisposable {
+   readonly WindowsIdentity caller;
+   readonly int session;
+   readonly Dictionary<int,SafeWaitHandle> tracked=new Dictionary<int,SafeWaitHandle>();
+   volatile Dictionary<int,long> eligible=new Dictionary<int,long>();
+   public bool AcceptEvent(int pid,long eventQpc){return EventIsEligible(eligible,pid,eventQpc);}
+   public AccountProcessWindow(WindowsIdentity caller,int session){this.caller=caller;this.session=session;}
+   public HashSet<int> Filter(int[] candidates){
+    var current=new HashSet<int>(candidates);
+    var known=new HashSet<int>();var remove=new List<int>();
+    foreach(var pair in tracked){
+     if(current.Contains(pair.Key)&&WaitForSingleObject(pair.Value,0)==258)known.Add(pair.Key);
+     else remove.Add(pair.Key);
+    }
+    var next=new Dictionary<int,long>(eligible);
+    foreach(int pid in remove){next.Remove(pid);tracked[pid].Dispose();tracked.Remove(pid);}
+    using(caller.Impersonate())foreach(int pid in current){
+     if(tracked.ContainsKey(pid)||pid<=0)continue;
+     var process=OwnedProcess(pid,caller.User);if(process==null)continue;
+     uint located;
+     if(ProcessIdToSessionId((uint)pid,out located)&&located==session){
+      tracked.Add(pid,process);next[pid]=Stopwatch.GetTimestamp();
+     }
+     else process.Dispose();
+    }
+    eligible=next;return known;
+   }
+   public void Dispose(){eligible=new Dictionary<int,long>();foreach(var process in tracked.Values)process.Dispose();tracked.Clear();}
   }
 
   static string AccountPipe(string sid){return "EmberRGB.Network.Account.v1."+sid;}
@@ -243,16 +337,8 @@ namespace EmberRGB {
        using(identity.Impersonate())using(var process=Process.GetProcessById(parent))session=process.SessionId;
        var writer=new BinaryWriter(pipe,Encoding.UTF8,true);writer.Write(0x454E5431);writer.Flush();
       }
-      return NetworkHelper.Serve(pipe,ids=>{
-       // Check ownership under the requesting user's token; keep ETW control
-       // under LocalService and send only that interactive session's app rows.
-       var allowed=new System.Collections.Generic.HashSet<int>();
-       using(identity.Impersonate())foreach(int pid in ids){
-        uint processSession;
-        if(ProcessIdToSessionId((uint)pid,out processSession)&&processSession==session&&ProcessOwnedBy(pid,owner))allowed.Add(pid);
-       }
-       return allowed;
-      });
+      using(var window=new AccountProcessWindow(identity,session))
+       return NetworkHelper.Serve(pipe,window.Filter,window.Dispose,window.AcceptEvent);
      }finally{if(identity!=null)identity.Dispose();}
     }
    }catch{return 1;}

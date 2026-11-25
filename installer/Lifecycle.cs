@@ -119,7 +119,7 @@ internal static class Lifecycle {
     private const string PendingKey = @"Software\EmberRGB\PendingRemoval";
 
     private static bool HasIntegrations(string sid) {
-        return NetworkRegistration.IsReady() || NetworkRegistration.PendingRemoval || HomeAssistantSetup.OwnerSid == sid;
+        return NetworkRegistration.HasOwnedRegistration || NetworkRegistration.PendingRemoval || HomeAssistantSetup.OwnerSid == sid;
     }
 
     private static int Preflight(bool interactive) {
@@ -185,7 +185,7 @@ internal static class Lifecycle {
         if (sid != WindowsIdentity.GetCurrent().User.Value || !new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) return 2;
         if (!HomeAssistantSetup.CanRemoveOwnedService(sid)) return 1;
         if (HomeAssistantSetup.OwnerSid == sid && HomeAssistantSetup.Install(sid, true) != 0) return 1;
-        if ((NetworkRegistration.IsReady() || NetworkRegistration.PendingRemoval) && NetworkRegistration.Install(sid, true) != 0) return 1;
+        if ((NetworkRegistration.HasOwnedRegistration || NetworkRegistration.PendingRemoval) && NetworkRegistration.Install(sid, true) != 0) return 1;
         return 0;
     }
 

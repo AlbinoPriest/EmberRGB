@@ -31,27 +31,30 @@ namespace EmberRGB {
   sealed class Count {public long Received,Sent;}
   readonly object countGate=new object();Dictionary<int,Count> counts=new Dictionary<int,Count>();readonly EventCallback callback;readonly string name="EmberRGB.Network."+Guid.NewGuid().ToString("N");
   readonly Stopwatch interval=Stopwatch.StartNew();ulong session,trace=UInt64.MaxValue;IntPtr properties;Task consumer;long unknown;bool disposed;
-  public NetworkCollector(){if(IntPtr.Size!=8)throw new NotSupportedException("The network collector requires Windows x64.");ValidateSchema();callback=OnEvent;try{
+  readonly Func<int,long,bool> acceptEvent;
+  public NetworkCollector(Func<int,long,bool> acceptEvent=null){this.acceptEvent=acceptEvent;if(IntPtr.Size!=8)throw new NotSupportedException("The network collector requires Windows x64.");ValidateSchema();callback=OnEvent;try{
    int size=Marshal.SizeOf(typeof(Properties));properties=Marshal.AllocHGlobal(size+(name.Length+1)*2);for(int i=0;i<size+(name.Length+1)*2;i++)Marshal.WriteByte(properties,i,0);var p=new Properties{Wnode=new Wnode{Size=(uint)(size+(name.Length+1)*2),Flags=0x20000,ClientContext=1,Guid=Guid.NewGuid()},BufferSize=64,MinimumBuffers=2,MaximumBuffers=4,LogFileMode=0x100|0x10000000,FlushTimer=1,LoggerNameOffset=(uint)size};Marshal.StructureToPtr(p,properties,false);Marshal.Copy((name+'\0').ToCharArray(),0,IntPtr.Add(properties,size),name.Length+1);uint status=StartTrace(out session,name,properties);if(status!=0)throw new Win32Exception((int)status,"Windows could not start per-app network accounting.");
    Guid provider=Provider;status=EnableTraceEx2(session,ref provider,1,5,UInt64.MaxValue,0,0,IntPtr.Zero);if(status!=0)throw new Win32Exception((int)status);
-   IntPtr logger=Marshal.StringToHGlobalUni(name);try{var log=new Logfile{LoggerName=logger,Mode=0x100|0x10000000,Callback=callback};trace=OpenTrace(ref log);if(trace==UInt64.MaxValue)throw new Win32Exception(Marshal.GetLastWin32Error());}finally{Marshal.FreeHGlobal(logger);}consumer=Task.Factory.StartNew(()=>ProcessTrace(new[]{trace},1,IntPtr.Zero,IntPtr.Zero),CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
+   // Raw timestamps keep EVENT_HEADER.TimeStamp in the session QPC domain.
+   IntPtr logger=Marshal.StringToHGlobalUni(name);try{var log=new Logfile{LoggerName=logger,Mode=0x100|0x10000000|0x1000,Callback=callback};trace=OpenTrace(ref log);if(trace==UInt64.MaxValue)throw new Win32Exception(Marshal.GetLastWin32Error());}finally{Marshal.FreeHGlobal(logger);}consumer=Task.Factory.StartNew(()=>ProcessTrace(new[]{trace},1,IntPtr.Zero,IntPtr.Zero),CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
   }catch{Dispose();throw;}}
   static void ValidateSchema(){using(var metadata=new ProviderMetadata("Microsoft-Windows-Kernel-Network")){foreach(ushort id in Events){var definition=metadata.Events.FirstOrDefault(e=>e.Id==id&&e.Version==0);if(definition==null)throw new NotSupportedException("This Windows network event version is unsupported.");var document=new XmlDocument{XmlResolver=null};document.LoadXml(definition.Template);var ns=new XmlNamespaceManager(document.NameTable);ns.AddNamespace("e","http://schemas.microsoft.com/win/2004/08/events");var fields=document.SelectNodes("//e:data",ns);if(fields.Count<2||fields[0].Attributes["name"].Value!="PID"||fields[1].Attributes["name"].Value!="size"||fields[0].Attributes["inType"].Value!="win:UInt32"||fields[1].Attributes["inType"].Value!="win:UInt32")throw new NotSupportedException("Windows network event fields changed; accounting is unavailable.");}}}
   public static bool Direction(ushort id,out bool upload){upload=id==10||id==26||id==42||id==58;return upload||id==11||id==27||id==43||id==59;}
-  void OnEvent(IntPtr record){try{bool upload;ushort id=unchecked((ushort)Marshal.ReadInt16(record,40));if(!Direction(id,out upload))return;if(Marshal.ReadByte(record,42)!=0||unchecked((ushort)Marshal.ReadInt16(record,86))<8){Interlocked.Increment(ref unknown);return;}IntPtr payload=Marshal.ReadIntPtr(record,96);int pid=Marshal.ReadInt32(payload);uint size=unchecked((uint)Marshal.ReadInt32(payload,4));if(pid<=0||size==0)return;lock(countGate){
+  void OnEvent(IntPtr record){try{bool upload;ushort id=unchecked((ushort)Marshal.ReadInt16(record,40));if(!Direction(id,out upload))return;if(Marshal.ReadByte(record,42)!=0||unchecked((ushort)Marshal.ReadInt16(record,86))<8){Interlocked.Increment(ref unknown);return;}IntPtr payload=Marshal.ReadIntPtr(record,96);int pid=Marshal.ReadInt32(payload);uint size=unchecked((uint)Marshal.ReadInt32(payload,4));if(pid<=0||size==0||(acceptEvent!=null&&!acceptEvent(pid,Marshal.ReadInt64(record,16))))return;lock(countGate){
     Count value;if(!counts.TryGetValue(pid,out value)){
      if(counts.Count>=16384){Interlocked.Increment(ref unknown);return;}
      counts[pid]=value=new Count();
     }
     if(upload)value.Sent+=size;else value.Received+=size;
    }}catch{Interlocked.Increment(ref unknown);}}
-  public void WriteSample(BinaryWriter writer,HashSet<int> allowed=null){
+  public void WriteSample(BinaryWriter writer,int[] candidates,Func<int[],HashSet<int>> filter){
    if(consumer!=null&&consumer.IsCompleted)throw new IOException("The Windows network consumer stopped unexpectedly.");
    double elapsed=interval.Elapsed.TotalSeconds;interval.Restart();
    long lost=Interlocked.Read(ref unknown);
    if(properties!=IntPtr.Zero&&ControlTrace(session,name,properties,0)==0){var p=(Properties)Marshal.PtrToStructure(properties,typeof(Properties));lost+=p.EventsLost+p.RealTimeBuffersLost;}
    Dictionary<int,Count> values;
    lock(countGate){values=counts;counts=new Dictionary<int,Count>();}
+   var allowed=filter==null?null:filter(candidates);
    writer.Write(0x454E5431);writer.Write(elapsed);writer.Write(lost);writer.Write(allowed==null?values.Count:allowed.Count);
    foreach(int pid in (IEnumerable<int>)allowed??values.Keys){
     Count count;values.TryGetValue(pid,out count);
@@ -73,23 +76,22 @@ namespace EmberRGB {
     }
    }catch{return 1;}
   }
-  internal static int Serve(PipeStream pipe,Func<int[],HashSet<int>> filter){
+  internal static int Serve(PipeStream pipe,Func<int[],HashSet<int>> filter,Action clearFilter=null,Func<int,long,bool> acceptEvent=null){
    NetworkCollector collector=null;
    try{using(var reader=new BinaryReader(pipe))using(var writer=new BinaryWriter(pipe)){
     while(true){
      int command;try{command=reader.ReadInt32();}catch(EndOfStreamException){break;}
      if(command==0)break;
-     if(command==2){if(collector!=null){collector.Dispose();collector=null;}writer.Write(0x454E5431);writer.Flush();continue;}
+     if(command==2){if(clearFilter!=null)clearFilter();if(collector!=null){collector.Dispose();collector=null;}writer.Write(0x454E5431);writer.Flush();continue;}
      if(command!=3&&command!=(filter==null?1:4))return 2;
-     HashSet<int> allowed=null;
+     int[] candidates=null;
      if(command==4){
       int size=reader.ReadInt32();if(size<0||size>16384)return 2;
-      var candidates=new int[size];for(int i=0;i<size;i++)candidates[i]=reader.ReadInt32();
-      allowed=filter(candidates);
+      candidates=new int[size];for(int i=0;i<size;i++)candidates[i]=reader.ReadInt32();
      }
      try{
-      if(collector==null)collector=new NetworkCollector();
-      if(command==3){writer.Write(0x454E5431);writer.Flush();}else collector.WriteSample(writer,allowed);
+      if(collector==null)collector=new NetworkCollector(acceptEvent);
+      if(command==3){writer.Write(0x454E5431);writer.Flush();}else collector.WriteSample(writer,candidates,filter);
      }catch(Exception error){
       writer.Write(0x454E5430);string message=error.GetBaseException().Message;
       writer.Write(message.Length>512?message.Substring(0,512):message);writer.Flush();return 1;
