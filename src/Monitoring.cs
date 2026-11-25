@@ -58,6 +58,7 @@ namespace EmberRGB {
   public double? MemoryDataRate,GpuMemoryAllocated,GpuMemoryTotal;public string MemoryDataRateSource;public List<MonitorLink> Links=new List<MonitorLink>();
   public DateTime? ProcessSampleAt;public double? WindowsCpuClock;
   public string CpuTemperatureSource,CpuFanSource,GpuFanSource,GpuClockSource,GpuTemperatureSource,GpuHotspotSource;
+  internal bool GpuFanIsChassis;
   public string CpuClockLabel="Fastest core",PsuName,CoolantSource;public bool PsuPowerInEstimated;
   public List<SensorReading> CpuCoreClocks=new List<SensorReading>();
   public ulong MemoryTotal,MemoryAvailable;public double? Download,Upload;
@@ -187,9 +188,10 @@ namespace EmberRGB {
    s.GpuMemoryTotal=(allocated+available)*1048576;
    var fans=s.Sensors.Where(r=>Fan(r) && r.HasValidValue);
    var cpuFan=String.IsNullOrEmpty(cpuFanKey)?first(SensorMetric.CpuHeaderFan):fans.FirstOrDefault(r=>r.Key==cpuFanKey);
-   var gpuFan=String.IsNullOrEmpty(gpuFanKey)?first(SensorMetric.GpuFanRpm):fans.FirstOrDefault(r=>r.Key==gpuFanKey);
+   var gpuFan=String.IsNullOrEmpty(gpuFanKey)?(first(SensorMetric.GpuFanRpm)??first(SensorMetric.ChassisGpuFan)):fans.FirstOrDefault(r=>r.Key==gpuFanKey);
    s.CpuFan=Value(cpuFan);s.CpuFanSource=Source(cpuFan);
    s.GpuFan=Value(gpuFan);s.GpuFanSource=Source(gpuFan);
+   s.GpuFanIsChassis=gpuFan!=null && gpuFan.Metric==SensorMetric.ChassisGpuFan;
   }
  }
 }

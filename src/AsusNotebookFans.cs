@@ -62,8 +62,10 @@ namespace EmberRGB {
     nextRead=now+(any?3000:30000);
    }
    if(needCpu && cpu.HasValue){sample.CpuFan=cpu;sample.CpuFanSource="ASUS firmware · CPU fan tachometer (100 RPM increments)";}
-   if(needGpu && gpu.HasValue){sample.GpuFan=gpu;sample.GpuFanSource="ASUS firmware · chassis GPU fan tachometer (100 RPM increments)";}
+   if(needGpu && gpu.HasValue){sample.GpuFanIsChassis=true;sample.GpuFan=gpu;sample.GpuFanSource="ASUS firmware · chassis GPU fan tachometer (100 RPM increments)";}
    if(needTemperature && temperature.HasValue){sample.CpuTemperature=temperature;sample.CpuTemperatureSource="ASUS firmware · CPU temperature";}
+   if(cpu.HasValue || gpu.HasValue || temperature.HasValue)sample.SensorStatus=sample.SensorStatus!=null && sample.SensorStatus.StartsWith("Live sensors · ",StringComparison.Ordinal)
+    ?sample.SensorStatus+" + ASUS firmware":"Live sensors · ASUS firmware";
   }
   public void Dispose(){if(handle!=null){handle.Dispose();handle=null;}cpu=gpu=temperature=null;nextRead=0;lastDemand=0;}
  }

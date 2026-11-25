@@ -8,7 +8,7 @@ namespace EmberRGB {
   Unknown, MemoryClock, Fan, CpuHeaderFan, CpuTemperature, CpuPower, CpuUtility,
   CoreClock, PerformanceCoreClock, EfficiencyCoreClock, EffectiveClock,
   GpuTemperature, GpuLoad, GpuClock, GpuHotspot, GpuMemoryClock, GpuPower,
-  GpuMemoryAllocated, GpuMemoryAvailable, PsuOutput, PsuInput, EstimatedPsuInput, WaterIn, GpuFanRpm
+  GpuMemoryAllocated, GpuMemoryAvailable, PsuOutput, PsuInput, EstimatedPsuInput, WaterIn, GpuFanRpm, ChassisGpuFan
  }
 
  public sealed class SensorReading {
@@ -100,6 +100,7 @@ namespace EmberRGB {
    bool temperature = unit == "°C" || unit == "C" || unit == "℃";
    if (unit == "RPM") {
     if (reading.GpuIndex.HasValue && label=="GPU Fan") return SensorMetric.GpuFanRpm;
+    if(sensor.StartsWith("ASUS EC",StringComparison.OrdinalIgnoreCase) && (label=="GPU Fan" || label=="GPU Fan Speed"))return SensorMetric.ChassisGpuFan;
     bool cpuHeader=label=="CPU" && sensor.IndexOf("Nuvoton",StringComparison.OrdinalIgnoreCase)>=0;
     bool cpuTach=(label=="CPU Fan" || label=="CPU Fan Speed") && sensor.StartsWith("ASUS",StringComparison.OrdinalIgnoreCase);
     return cpuHeader || cpuTach ? SensorMetric.CpuHeaderFan : SensorMetric.Fan;

@@ -59,6 +59,11 @@ internal static class SensorSourcesTests {
    !AsusNotebookFans.Decode(AsusNotebookFans.Endpoint.CpuFan,0).HasValue && !AsusNotebookFans.Decode(AsusNotebookFans.Endpoint.CpuFan,0x1ffff).HasValue,"Firmware presence/scale/range");
   Check(AsusNotebookFans.Decode(AsusNotebookFans.Endpoint.CpuTemperature,0x1003b)==59 &&
    !AsusNotebookFans.Decode(AsusNotebookFans.Endpoint.CpuTemperature,0x100ff).HasValue,"CPU firmware temperature units or unsupported sentinel");
+  var chassis=new SensorReading{Sensor="ASUS EC: GA402RK",Label="GPU Fan",Unit="RPM",Value=2400,Provider="HWiNFO"};
+  chassis.Metric=HwInfoSource.Classify(chassis);
+  var chassisSample=new MonitorSnapshot();chassisSample.Sensors.Add(chassis);
+  MonitoringSampler.FillSensors(chassisSample,null,null);
+  Check(chassisSample.GpuFanIsChassis && chassisSample.GpuFan==2400 && !chassis.IsGpuMetric,"Firmware tachometer incorrectly bound to a graphics adapter");
   var packet=AsusNotebookFans.StatusRequest(AsusNotebookFans.Endpoint.CpuTemperature);
   Check(BitConverter.ToUInt32(packet,0)==0x53545344 && BitConverter.ToUInt32(packet,4)==8 && BitConverter.ToUInt32(packet,8)==0x00120094 &&
    BitConverter.ToUInt32(packet,12)==0,"ASUS status command must stay read-only");

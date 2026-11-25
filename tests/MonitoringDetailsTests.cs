@@ -74,9 +74,14 @@ namespace EmberRGB {
    sameModel.Sensors.Add(new SensorReading{Metric=SensorMetric.GpuTemperature,Provider=WddmSensorSource.Provider,Device=discrete.Luid,Unit="°C",Value=39});
    ApplyHardwareInventory(sameModel);
    DetailCheck(sameModel.GpuTemperature==39,"LUID-verified WDDM reading lost on identical adapter names.");
+   sameModel.GpuFan=0;sameModel.GpuFanSource="ASUS firmware · chassis GPU fan tachometer";sameModel.GpuFanIsChassis=true;
    sameModel.Sensors[0].Device=live.Adapters.Last().Luid;
    ApplyHardwareInventory(sameModel);
    DetailCheck(!sameModel.GpuTemperature.HasValue,"Wrong physical adapter contributed WDDM telemetry.");
+   DetailCheck(sameModel.GpuFan==0 && sameModel.GpuFanSource.Contains("chassis"),"Adapter mismatch removed a verified stopped chassis fan.");
+   sameModel.GpuFanIsChassis=false;
+   ApplyHardwareInventory(sameModel);
+   DetailCheck(!sameModel.GpuFan.HasValue && sameModel.GpuFanSource==null,"Wrong-adapter tachometer survived identity filtering.");
   }
   public static void VerifyDetails(string directory){
    var app=new App();app.settings=new Settings();using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI"))app.window=(Window)XamlReader.Load(xaml);app.ConfigureUx();app.ConfigureMouse();app.ConfigureAmbient();app.ConfigureMonitoring();app.ConfigureMonitoringDetails();app.ConfigureSystemSpecs();app.ConfigureShell();

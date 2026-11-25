@@ -109,7 +109,7 @@ namespace EmberRGB {
       sample.Gpu=sample.GpuTemperature=sample.GpuClock=sample.GpuHotspot=sample.GpuMemoryClock=null;
       sample.GpuPower=sample.GpuMemoryAllocated=sample.GpuMemoryTotal=null;
       sample.GpuLoadSource=sample.GpuClockSource=sample.GpuTemperatureSource=sample.GpuHotspotSource=null;
-      if(String.IsNullOrEmpty(settings.GpuFanSensor)){sample.GpuFan=null;sample.GpuFanSource=null;}
+      if(!sample.GpuFanIsChassis && String.IsNullOrEmpty(settings.GpuFanSensor)){sample.GpuFan=null;sample.GpuFanSource=null;}
      }
      sample.GpuName=selected.Name;
      gpuIdentity=selected.Luid;
