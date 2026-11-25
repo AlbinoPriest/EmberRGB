@@ -15,6 +15,94 @@ using System.Windows.Threading;
 using EmberRGB;
 namespace EmberRGB {
  public sealed partial class App {
+  public static void VerifyLiveDashboard(string directory) {
+   Directory.CreateDirectory(directory);
+   var app=new App { settings=new Settings() };
+   using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI")) app.window=(Window)XamlReader.Load(xaml);
+   app.InitializeAppearance();
+   app.ConfigureUx(); app.ConfigureMouse(); app.ConfigureAmbient(); app.ConfigureMonitoring();
+   app.ConfigureMonitoringDetails(); app.ConfigureSystemSpecs(); app.ConfigureShell(); app.ConfigureAppearance(); app.MonitoringPage();
+
+   // Exercise the same async inventory reader and source selection used by the dashboard.
+   // Pump the STA while the Windows worker runs so publication reaches the real dispatcher.
+   var load=app.LoadSystemSpecs(false);
+   var frame=new DispatcherFrame();
+   load.ContinueWith(t=>app.window.Dispatcher.BeginInvoke(new Action(()=>frame.Continue=false)));
+   Dispatcher.PushFrame(frame);
+   load.GetAwaiter().GetResult();
+   var inventory=app.systemSpecsInventory;
+   if(inventory==null) throw new Exception("Windows did not return an inventory snapshot.");
+   MonitorSnapshot actual;
+   using(var sampler=new MonitoringSampler()) {
+    sampler.Read(); Thread.Sleep(3100); actual=sampler.Read();
+   }
+   app.ApplyHardwareInventory(actual);
+   app.RenderMonitoring(actual);
+   if(actual.MemoryTotal==0 || !actual.Cpu.HasValue) throw new Exception("Basic Windows CPU and memory readings unavailable.");
+   if(!String.IsNullOrEmpty(inventory.CpuModel) && inventory.ProcessorCount==1 && app.monitorText["CpuName"].Text!=inventory.CpuModel)
+    throw new Exception("Processor card differs from Windows inventory.");
+   if(inventory.DashboardAdapter!=null && app.monitorText["GpuName"].Text!=inventory.DashboardAdapter.Name)
+    throw new Exception("GPU card differs from selected DXGI hardware adapter.");
+
+   var evidence=new System.Collections.Generic.List<string>{
+    "Native WPF render on "+Environment.OSVersion+" at "+DateTime.UtcNow.ToString("o"),
+    "CPU header = "+app.monitorText["CpuName"].Text,
+    "Windows CPU inventory = "+(String.IsNullOrWhiteSpace(inventory.CpuModel)?"unavailable":inventory.CpuModel),
+    "CPU busy = "+app.monitorText["Cpu"].Text,
+    "GPU header = "+app.monitorText["GpuName"].Text,
+    "Selected DXGI LUID = "+(inventory.DashboardAdapter==null?"unavailable":inventory.DashboardAdapter.Luid),
+    "GPU load = "+app.monitorText["Gpu"].Text+" ("+(actual.GpuLoadSource??"unavailable")+")",
+    "RAM header = "+(String.IsNullOrEmpty(inventory.MemoryModel)?"unavailable":app.monitorText["MemoryModel"].Text),
+    "RAM usage = "+app.monitorText["MemoryDetail"].Text,
+    "RAM transfer rate = "+(actual.MemoryDataRate.HasValue?app.monitorRamSpeed.Text:"unavailable"),
+    "Windows inventory gaps = "+String.Join(", ",inventory.Unavailable),
+    "Sensor status = "+actual.SensorStatus
+   };
+   evidence.AddRange(app.driveRows.Where(r=>r.Root.Visibility==Visibility.Visible).Select(r=>"Volume = "+r.Name.Text));
+   var root=(Grid)app.window.Content;
+   root.Background=app.window.Background;
+   root.SetValue(System.Windows.Documents.TextElement.ForegroundProperty,app.window.Foreground);
+   root.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,app.window.FontFamily);
+   app.window.Content=null;
+   root.Resources.MergedDictionaries.Add(app.window.Resources);
+   foreach(bool expanded in new[]{false,true}) foreach(var size in new[]{new Size(720,480),new Size(1240,800)}) {
+    app.settings.SidebarExpanded=expanded;
+    app.UpdateShellLayout(size.Width,size.Height);
+    string label="live-"+(int)size.Width+"x"+(int)size.Height+"-"+(expanded?"expanded":"collapsed");
+    app.CaptureDashboard(root,size,directory,label);
+    evidence.Add(label+" · header widths CPU "+app.monitorText["CpuName"].ActualWidth.ToString("0")+" px, GPU "+app.monitorText["GpuName"].ActualWidth.ToString("0")+" px");
+   }
+   File.WriteAllLines(Path.Combine(directory,"live-dashboard.txt"),evidence);
+
+   var longNames=new MonitorSnapshot{CpuName="Fixture CPU with a deliberately long model number and a full architecture description",
+    GpuName="Fixture graphics adapter with a deliberately long manufacturer, chip name and board revision",Cpu=24,Gpu=12};
+   app.RenderMonitoring(longNames);
+   foreach(bool expanded in new[]{false,true}) {
+    app.settings.SidebarExpanded=expanded;
+    app.UpdateShellLayout(720,480);
+    app.CaptureDashboard(root,new Size(720,480),directory,"fixture-long-models-720x480-"+(expanded?"expanded":"collapsed"));
+   }
+   app.window.Close();
+   Console.WriteLine(String.Join(Environment.NewLine,evidence));
+  }
+
+  void CaptureDashboard(FrameworkElement root,Size size,string directory,string name) {
+   root.Measure(size); root.Arrange(new Rect(new Point(),size)); root.UpdateLayout();
+   foreach(string key in new[]{"Cpu","Gpu"}) {
+    var text=monitorText[key+"Name"];
+    var header=processorHeadings[key];
+    Rect bounds=text.TransformToAncestor(header).TransformBounds(new Rect(text.RenderSize));
+    if(text.ActualWidth<=0 || bounds.Left< -1 || bounds.Right>header.ActualWidth+1 ||
+     text.TextTrimming!=TextTrimming.CharacterEllipsis || !Equals(text.ToolTip,text.Text))
+     throw new Exception(name+" · "+key+" header clipped or full model inaccessible.");
+   }
+   var bitmap=new RenderTargetBitmap((int)size.Width,(int)size.Height,96,96,PixelFormats.Pbgra32);
+   bitmap.Render(root);
+   var encoder=new PngBitmapEncoder();
+   encoder.Frames.Add(BitmapFrame.Create(bitmap));
+   using(var file=File.Create(Path.Combine(directory,name+".png"))) encoder.Save(file);
+  }
+
   public static void VerifyMonitoring(string preview,int seconds,int width=1240,int height=760,string page="Monitoring"){
    var app=new App();app.settings=new Settings();using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI"))app.window=(Window)XamlReader.Load(xaml);
    var previousContext=SynchronizationContext.Current;SynchronizationContext.SetSynchronizationContext(null);
@@ -82,6 +170,11 @@ class MonitoringTests {
   Put(data,912,BitConverter.GetBytes(971.0));if(filtered.Decode(data,data.Length,1000)[0].Value!=971||fan[0].Value!=960)throw new Exception("Selected value update was lost or mutated the previous snapshot");
  }
  [STAThread] static int Main(string[] args){try{
+  if(args.Length>0 && args[0]=="--live-dashboard") {
+   if(args.Length!=2)throw new ArgumentException("Usage: MonitoringTests.exe --live-dashboard OUTPUT_DIRECTORY");
+   var native=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+   App.VerifyLiveDashboard(args[1]);native.Shutdown();return 0;
+  }
   CheckDecoder();
   bool rejected=false;try{HwInfoFeed.Validate(1000,48,392,10,3968,460,1);}catch(IOException){rejected=true;}if(!rejected)throw new Exception("Out-of-bounds sensor table accepted.");HwInfoFeed.Validate(1000,48,264,1,312,316,1);
   var sample=new MonitorSnapshot();sample.Sensors.Add(new SensorReading{Sensor="GPU [#0]: Test",Label="GPU Fan1",Unit="RPM",Value=0});sample.Sensors.Add(new SensorReading{Sensor="CPU [#0]: Test",Label="CPU Package",Unit="°C",Value=40});MonitoringSampler.FillSensors(sample,null,null);if(sample.CpuTemperature!=40||sample.GpuFan.HasValue)throw new Exception("Sensor mapping invented a GPU cooling source.");
