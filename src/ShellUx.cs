@@ -12,11 +12,32 @@ namespace EmberRGB {
    Find<Image>("HeaderMark").Source=AppIcon.Mark(ThemeBrush("AccentBrush"));
    string[] ids=NavigationIds;
    for(int i=0;i<ids.Length;i++){var button=Find<Button>(ids[i]);button.Style=(Style)window.FindResource("NavigationButton");button.BorderThickness=new Thickness(0);button.MinHeight=40;button.Margin=new Thickness(0,0,0,3);string text=button.Content.ToString();var row=new StackPanel{Orientation=Orientation.Horizontal};row.Children.Add(new SidebarIcon{Kind=NavigationIcon(ids[i]),Width=20,Height=20,VerticalAlignment=VerticalAlignment.Center,IsActive=ids[i]==activeNavigation});var label=new TextBlock{Text=text,FontSize=13,Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};row.Children.Add(label);navigationLabels.Add(label);button.Content=row;button.ToolTip=text;System.Windows.Automation.AutomationProperties.SetName(button,text);}
+   ConfigureSidebarTabs();
    Navigation(activeNavigation);
    Find<Button>("SidebarToggle").Click+=(s,e)=>{settings.SidebarExpanded=!(settings.SidebarExpanded??window.ActualWidth>=1080);shellLayout=-1;UpdateShellLayout(window.ActualWidth,window.ActualHeight);SaveSettings();};
    Find<Button>("WindowMinimize").Click+=(s,e)=>SystemCommands.MinimizeWindow(window);Find<Button>("WindowMaximize").Click+=(s,e)=>ToggleMaximize();Find<Button>("WindowClose").Click+=(s,e)=>window.Close();
    window.StateChanged+=(s,e)=>Find<Button>("WindowMaximize").Content=window.WindowState==WindowState.Maximized?"\uE923":"\uE922";
    window.SizeChanged+=(s,e)=>UpdateShellLayout(window.ActualWidth,window.ActualHeight);UpdateShellLayout(window.Width,window.Height);
+  }
+  void ConfigureSidebarTabs(){
+   if(settings.HiddenTabs==null)settings.HiddenTabs=new List<string>();
+   var choices=Find<WrapPanel>("SidebarTabChoices");
+   foreach(string id in NavigationIds){
+    if(id=="SettingsNav")continue;
+    string tab=id;
+    var button=Find<Button>(tab);
+    string title=(string)button.ToolTip;
+    button.Visibility=settings.HiddenTabs.Contains(tab)?Visibility.Collapsed:Visibility.Visible;
+    var choice=new CheckBox{Content=title,IsChecked=button.Visibility==Visibility.Visible,Margin=new Thickness(0,6,24,6)};
+    choice.Click+=(sender,args)=>{
+     bool visible=choice.IsChecked==true;
+     settings.HiddenTabs.Remove(tab);
+     if(!visible)settings.HiddenTabs.Add(tab);
+     button.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+     SaveSettings();
+    };
+    choices.Children.Add(choice);
+   }
   }
   IntPtr ShellHitTest(int message,IntPtr wParam,IntPtr lParam,ref bool handled){
    if(message==0x84){long packed=lParam.ToInt64();var point=window.PointFromScreen(new Point((short)(packed&65535),(short)((packed>>16)&65535)));var button=Find<Button>("WindowMaximize");if(button.ActualWidth>0){var rect=button.TransformToAncestor(window).TransformBounds(new Rect(button.RenderSize));if(rect.Contains(point)){handled=true;return new IntPtr(9);}}}

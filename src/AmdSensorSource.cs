@@ -58,6 +58,7 @@ namespace EmberRGB {
   static readonly Channel[] channels={
    new Channel(1,SensorMetric.GpuClock,"Graphics clock","MHz",30000),new Channel(2,SensorMetric.GpuMemoryClock,"Memory clock","MHz",30000),
    new Channel(8,SensorMetric.GpuTemperature,"GPU edge temperature","°C",200),new Channel(27,SensorMetric.GpuHotspot,"GPU hotspot","°C",200),
+   new Channel(73,SensorMetric.GpuPower,"GPU board power","W",5000),new Channel(23,SensorMetric.GpuPower,"GPU ASIC power","W",5000),
    new Channel(14,SensorMetric.GpuFanRpm,"GPU fan tachometer","RPM",50000),new Channel(32,SensorMetric.CpuTemperature,"CPU temperature (AMD telemetry)","°C",200)
   };
   IntPtr context,data;

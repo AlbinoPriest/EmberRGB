@@ -126,7 +126,7 @@ namespace EmberRGB {
     if (label == "GPU Core Load" && unit == "%") return SensorMetric.GpuLoad;
     if (label == "GPU Clock" && unit == "MHz") return SensorMetric.GpuClock;
     if (label == "GPU Memory Clock" && unit == "MHz") return SensorMetric.GpuMemoryClock;
-    if (label == "GPU Power" && unit == "W") return SensorMetric.GpuPower;
+    if ((label == "GPU Power" || label == "GPU Board Power" || label == "GPU Total Board Power") && unit == "W") return SensorMetric.GpuPower;
     if (label == "GPU Memory Allocated" && unit == "MB") return SensorMetric.GpuMemoryAllocated;
     if (label == "GPU Memory Available" && unit == "MB") return SensorMetric.GpuMemoryAvailable;
    }

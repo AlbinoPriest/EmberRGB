@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Serialization;
@@ -39,6 +39,7 @@ namespace EmberRGB {
   [DataMember] public bool WindowMaximized;
   [DataMember] public bool AppNetworkEnabled;
   [DataMember] public bool? SidebarExpanded;
+  [DataMember(EmitDefaultValue=false)] public List<string> HiddenTabs;
   [DataMember] public string Appearance;
   [DataMember(EmitDefaultValue=false)] public string MonitoringLayout;
   [DataMember] public string[] AppearanceColors;

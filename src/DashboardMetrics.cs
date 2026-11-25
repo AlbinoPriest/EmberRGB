@@ -117,7 +117,12 @@ namespace EmberRGB {
   void ShowSlotPicker(int slot) {
    var button=slotPickers[slot];
    var menu=new ContextMenu{PlacementTarget=button,Placement=PlacementMode.Bottom};
-   menu.Resources[SystemColors.MenuBrushKey]=ThemeBrush("SurfaceBrush");menu.Resources[SystemColors.MenuTextBrushKey]=window.Foreground;
+   menu.Background=new SolidColorBrush(Color.FromRgb(245,239,235));
+   menu.Foreground=new SolidColorBrush(Color.FromRgb(48,38,36));
+   menu.BorderBrush=ThemeBrush("SoftAccentBrush");menu.BorderThickness=new Thickness(1);menu.Padding=new Thickness(4);
+   menu.Resources[SystemColors.MenuBrushKey]=menu.Background;menu.Resources[SystemColors.MenuTextBrushKey]=menu.Foreground;
+   menu.Resources[SystemColors.HighlightBrushKey]=new SolidColorBrush(Color.FromRgb(224,192,183));
+   menu.Resources[SystemColors.HighlightTextBrushKey]=menu.Foreground;
    button.ContextMenu=menu;menu.Closed+=(s,e)=>{if(button.ContextMenu==menu)button.ContextMenu=null;};
    var automatic=new MenuItem{Header="Automatic",IsCheckable=true,IsChecked=savedMetrics[slot]==null};
    automatic.Click+=(s,e)=>SelectSlot(slot,null,true);menu.Items.Add(automatic);
