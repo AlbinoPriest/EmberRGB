@@ -31,6 +31,7 @@ function Sample($scenario) {
     $report = Join-Path $Output "$label-$scenario-$trial.json"
     & $measure -Scenario $scenario -BuildId $revisions[$label] -Conditions $condition -Intervals 6 -IntervalSeconds 10 -OutputFile $report
     $data = Get-Content $report -Raw | ConvertFrom-Json
+    if (!$data.Complete) { throw ("Incomplete stack sample: " + ($data.IncompleteReasons -join ", ")) }
     if ($app.HasExited -or $app.Id -notin $data.Processes.PID) { throw "$scenario lost the application process." }
 }
 try {
@@ -77,6 +78,12 @@ try {
             }
         }
     }
+    $startup | Format-Table -AutoSize
+    Get-ChildItem -LiteralPath $Output -Filter '*.json' | Where-Object Name -Match '^(baseline|candidate)-' | ForEach-Object {
+        $run = Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json
+        $group = $run.Groups | Where-Object Group -eq 'Ember complete core'
+        [pscustomobject]@{File=$_.Name; Processes=$group.Processes; CPU=$group.CpuPercentMachine; PrivateMiB=$group.PrivateWorkingSetMiB; GPU=$group.MeanBusiestGpuEnginePercent}
+    } | Format-Table -AutoSize
 } finally {
     if ($null -ne $previous) { [IO.File]::WriteAllBytes($profile,$previous) }
     elseif (Test-Path $profile) { Remove-Item -LiteralPath $profile }

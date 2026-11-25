@@ -30,20 +30,21 @@ jobs:
         working-directory: baseline
         run: ./Package.ps1
       - name: Build candidate, exercise fixtures, and package setup
+        id: package
         working-directory: candidate
         run: ./Package.ps1
       - name: Render compact and typical Monitoring pages
         run: |
           New-Item -ItemType Directory -Force evidence | Out-Null
-          foreach ($size in @('720x480','1240x800')) {
-            $w,$h = $size.Split('x')
-            & .\candidate\bin\package\MonitoringTests.exe "evidence\monitoring-$size.png" 0 $w $h Monitoring
-            if ($LASTEXITCODE) { throw "Monitoring layout failed at $size" }
-          }
+          & .\candidate\bin\package\MonitoringDetailsTests.exe --live-inventory
+          if ($LASTEXITCODE) { throw 'Windows hardware inventory failed.' }
+          & .\candidate\bin\package\MonitoringTests.exe --live-dashboard evidence
+          if ($LASTEXITCODE) { throw 'Windows Monitoring layouts failed.' }
       - name: Exercise setup from a clean standard-user profile
         run: |
           .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.0-rc.1-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview)
       - name: Compare matched dashboard and tray workloads
+        if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
           .\candidate\tests\Measure-Runner.ps1 -BaselineExe (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview\EmberRGB.exe) -CandidateExe (Resolve-Path .\candidate\bin\package\EmberRGB.exe) -CandidateRevision '${{ github.event.pull_request.head.sha }}' -Output (Resolve-Path evidence)
       - name: Keep validation evidence inside the private repository
