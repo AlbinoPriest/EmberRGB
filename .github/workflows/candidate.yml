@@ -106,6 +106,17 @@ jobs:
           } else {
             .\candidate\tests\Measure-Runner.ps1 @pair -Trials ([int]$env:WORKLOAD.Substring(5))
           }
+      - name: Report measured processes and counters
+        if: "!cancelled() && hashFiles('evidence/*.json') != ''"
+        run: |
+          foreach ($file in Get-ChildItem evidence -Filter '*.json') {
+            $report = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json
+            if ($file.Name -eq 'startup.json') { $record = @{File=$file.Name; Launches=@($report)} }
+            else {
+              $record = @{File=$file.Name; Complete=$report.Complete; BuildId=$report.BuildId; Groups=$report.Groups; Processes=@($report.Processes.Process); SystemModel=$report.SystemModel; WindowsBuild=$report.WindowsBuild; LogicalProcessors=$report.LogicalProcessors; PhysicalMemoryGiB=$report.PhysicalMemoryGiB}
+            }
+            Write-Output ('MEASUREMENT ' + ($record | ConvertTo-Json -Depth 6 -Compress))
+          }
       - name: Preserve paired measurements
         if: always() && github.event.repository.private
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
