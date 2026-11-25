@@ -1,6 +1,6 @@
 # EmberRGB 0.14.0-rc.1
 
-The feature branch is `feature/bundled-hardware`. At the start of the work, `origin/main` resolved to `54084df688a3a5f13abc64b347c1efceaac3d0f4`, the previously merged baseline. Hardware observations in the older verification notes predate this candidate.
+The feature branch is `feature/bundled-hardware`. At the start of the work, `origin/main` resolved to `54084df688a3a5f13abc64b347c1efceaac3d0f4`, the previously merged baseline. Hardware observations in the older verification notes predate this candidate. The branch carries the [Windows validation record](https://github.com/AlbinoPriest/ember-rgb/blob/feature/bundled-hardware/validation/windows-0.14.md), including the exact build revision, installer link, resource measurements and open gates.
 
 ## Release notes
 
