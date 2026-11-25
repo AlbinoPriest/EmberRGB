@@ -27,9 +27,23 @@ try {
     if ([Security.Principal.WindowsPrincipal]::new($identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         throw 'Expected an unelevated standard account.'
     }
+    # A secondary logon loads HKCU but Explorer has never initialized this new profile.
+    # Resolve paths for the actual test SID and materialize its standard shell folders.
+    $folder = [Environment+SpecialFolder]
+    $create = [Environment+SpecialFolderOption]::Create
+    $env:USERPROFILE = [Environment]::GetFolderPath($folder::UserProfile,$create)
+    $env:APPDATA = [Environment]::GetFolderPath($folder::ApplicationData,$create)
+    $env:LOCALAPPDATA = [Environment]::GetFolderPath($folder::LocalApplicationData,$create)
+    foreach ($kind in @($folder::Programs,$folder::Startup)) {
+        $path = [Environment]::GetFolderPath($kind,$create)
+        if ([string]::IsNullOrWhiteSpace($path)) { throw "Uninitialized shell folder $kind for $($identity.User.Value)" }
+    }
+    $env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
+    [void][IO.Directory]::CreateDirectory($env:TEMP)
     & .\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\legacy)
 } catch {
     Write-Output $_.Exception
+    Write-Output $_.ScriptStackTrace
     exit 1
 } finally {
     Stop-Transcript

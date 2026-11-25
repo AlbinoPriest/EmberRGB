@@ -28,7 +28,11 @@ try {
         # Exercise the exact application verification routine without launching any installer.
         $verify = [EmberRGB.HardwarePackages].GetMethod('Verify',[Reflection.BindingFlags]'NonPublic, Static')
         $stream = [IO.File]::OpenRead($file)
-        try { $null = $verify.Invoke($null,@($package,$file,$stream)) } finally { $stream.Dispose() }
+        try { $arguments = [object[]]::new(3)
+            $arguments[0] = $package.PSObject.BaseObject
+            $arguments[1] = [string]$file
+            $arguments[2] = $stream.PSObject.BaseObject
+            $null = $verify.Invoke($null,$arguments) } finally { $stream.Dispose() }
     }
 } finally {
     $results | ConvertTo-Json -Depth 3 | Set-Content -Encoding UTF8 -LiteralPath $Report
