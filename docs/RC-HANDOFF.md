@@ -1,23 +1,24 @@
-# EmberRGB 0.14.0-rc.1
+# EmberRGB 0.14.1-rc.1
 
-The feature branch is `feature/bundled-hardware`. At the start of the work, `origin/main` resolved to `54084df688a3a5f13abc64b347c1efceaac3d0f4`, the previously merged baseline. Hardware observations in the older verification notes predate this candidate. The branch carries the [Windows validation record](https://github.com/AlbinoPriest/ember-rgb/blob/feature/bundled-hardware/validation/windows-0.14.md), including the exact build revision, installer link, resource measurements and open gates.
+The feature branch is `feature/bundled-hardware`. At the start of the work, `origin/main` resolved to `54084df688a3a5f13abc64b347c1efceaac3d0f4`, the previously merged baseline. Hardware observations in the older verification notes predate this candidate. See the [0.14.0 validation record](https://github.com/AlbinoPriest/ember-rgb/blob/feature/bundled-hardware/validation/windows-0.14.md) for the previous build and paired resource measurements.
 
 ## Release notes
 
 - Setup installs a single per-user Windows package. Monitoring opens first, shares a cached inventory with System Specs, and identifies CPU, GPU, RAM and verified volume-to-disk associations using Windows APIs. The GPU card uses adapter-specific load. Unavailable metrics display a gap.
-- Supported NVIDIA drivers can supply GPU temperature, clocks and power in process. Water-in, PSU output, CPU fan, GPU hotspot and model-specific clocks still require a known-good sensor source. The source assessment, clock meanings and LibreHardwareMonitor pin are in [Monitoring](MONITORING.md).
-- Device lighting discovers local controllers and reuses the supported OpenRGB SDK server. Verified wireless Viper controls use Windows HID. AmbientLite runs on demand on a new install and preserves the physical capture monitor through display changes.
-- Settings, startup choices and existing controller profiles remain per user. Home Assistant, RustDesk, per-app traffic and device-specific driver setup are optional. The release candidate is unsigned.
+- Pick a metric for each of the two bars below CPU and GPU. Automatic mode favors PSU power and coolant when those sensors report data, and uses available laptop metrics otherwise. The two choices are saved independently.
+- GPU telemetry can come from AMD, NVIDIA or Windows display drivers. CPU clock can fall back to the value Windows reports. The GA402RK has an ASUS firmware sensor path. Available readings depend on the installed driver and the device. [Monitoring](MONITORING.md)
+- Device lighting discovers local controllers through OpenRGB. Controllers with a supported direct RGB path can accept static colour and Off. The Mouse page lists the pointing devices Windows reports and offers system-wide pointer speed. Model-specific onboard controls remain available for the verified Viper receiver.
+- Top apps can enable per-app upload and download from the dashboard. Windows approval is part of the one-time collector setup. Home Assistant, RustDesk and device-specific driver setup are optional. The release candidate is unsigned.
 
 ## What can run without a vendor app
 
 | Workflow | Available immediately | Additional setup or remaining dependency |
 | --- | --- | --- |
 | CAM dashboard | Windows inventory, CPU activity, memory use, disk capacity, available network and GPU counters | Temperature, cooling, power and sensor coverage vary. Keep existing fan and pump management. |
-| Synapse | Allowlisted Viper V3 Pro wireless revision, supported HID controls and readback | Other mice and transports remain detection-only. |
+| Synapse | Device discovery, Windows pointer speed and battery where the device reports it to Windows. Verified Viper V3 Pro wireless onboard controls. | DPI, polling and onboard profiles vary by model. |
 | SignalRGB | Verified VIA keyboard with compatible firmware | Board and DIMM lighting use OpenRGB. RGB RAM can require a signed PawnIO installation. |
 | AmbientLite | The backend ships inside the installer | The companion still runs for strip output. Choose the capture screen and strip layout before enabling screen sync. |
-| HWiNFO | Core Monitoring and the supported NVIDIA driver readings work independently | Retain a working HWiNFO feed for deep metrics until the exact sensors have passed side-by-side checks. |
+| HWiNFO | Core Monitoring and supported AMD, NVIDIA and Windows driver readings work independently | Retain a working HWiNFO feed for deep metrics until the exact sensors have passed side-by-side checks. |
 | Integrations | Existing Scenes, theme, display profiles, HDR and tray controls | Broker, RustDesk service and per-app traffic are opt-in. External phone, wake and remote connectivity require their own setup. |
 
 The [compatibility matrix](RC-HARDWARE.md) records the verified controller, revision and transport. The [process inventory and measurement protocol](RC-RESOURCES.md) accounts for helper processes, services and driver costs. No vendor stack has been removed from a real PC in this work.
