@@ -1,0 +1,58 @@
+name: Windows candidate
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: windows-candidate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    if: github.head_ref == 'feature/bundled-hardware' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-2022
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 54084df688a3a5f13abc64b347c1efceaac3d0f4
+          persist-credentials: false
+          path: baseline
+      - name: Build and validate the baseline package
+        working-directory: baseline
+        run: ./Package.ps1
+      - name: Build candidate, exercise fixtures, and package setup
+        working-directory: candidate
+        run: ./Package.ps1
+      - name: Render compact and typical Monitoring pages
+        run: |
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          foreach ($size in @('720x480','1240x800')) {
+            $w,$h = $size.Split('x')
+            & .\candidate\bin\package\MonitoringTests.exe "evidence\monitoring-$size.png" 0 $w $h Monitoring
+            if ($LASTEXITCODE) { throw "Monitoring layout failed at $size" }
+          }
+      - name: Exercise setup from a clean standard-user profile
+        run: |
+          .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.0-rc.1-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview)
+      - name: Compare matched dashboard and tray workloads
+        run: |
+          .\candidate\tests\Measure-Runner.ps1 -BaselineExe (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview\EmberRGB.exe) -CandidateExe (Resolve-Path .\candidate\bin\package\EmberRGB.exe) -CandidateRevision '${{ github.event.pull_request.head.sha }}' -Output (Resolve-Path evidence)
+      - name: Keep validation evidence inside the private repository
+        if: always() && github.event.repository.private
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-candidate-${{ github.event.pull_request.head.sha }}
+          path: |
+            evidence/*
+            EmberRGB-0.14.0-rc.1-Setup.exe
+          retention-days: 7
+          if-no-files-found: warn
