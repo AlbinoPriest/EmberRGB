@@ -25,7 +25,7 @@ namespace EmberRGB {
   [DataMember] public LightingPreset Last;
   [DataMember] public List<LightingPreset> DeviceStates=new List<LightingPreset>();
   [DataMember] public bool Restore;
-  [DataMember] public bool AmbientOnLaunch=true;
+  [DataMember] public bool AmbientOnLaunch;
   [DataMember] public bool AmbientLaunchConfigured=true;
   [DataMember] public bool ShowDashboardOnStartup=true;
   [DataMember] public int MonitorSeconds=1;
