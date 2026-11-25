@@ -284,12 +284,13 @@ namespace EmberRGB {
    return eventQpc>0&&eligible.TryGetValue(pid,out since)&&eventQpc>=since;
   }
   sealed class AccountProcessWindow:IDisposable {
-   readonly WindowsIdentity caller;
-   readonly int session;
+   readonly NamedPipeServerStream pipe;
+   readonly SecurityIdentifier owner;
+   readonly uint session;
    readonly Dictionary<int,SafeWaitHandle> tracked=new Dictionary<int,SafeWaitHandle>();
    volatile Dictionary<int,long> eligible=new Dictionary<int,long>();
    public bool AcceptEvent(int pid,long eventQpc){return EventIsEligible(eligible,pid,eventQpc);}
-   public AccountProcessWindow(WindowsIdentity caller,int session){this.caller=caller;this.session=session;}
+   public AccountProcessWindow(NamedPipeServerStream pipe,SecurityIdentifier owner,uint session){this.pipe=pipe;this.owner=owner;this.session=session;}
    public HashSet<int> Filter(int[] candidates){
     var current=new HashSet<int>(candidates);
     var known=new HashSet<int>();var remove=new List<int>();
@@ -299,21 +300,34 @@ namespace EmberRGB {
     }
     var next=new Dictionary<int,long>(eligible);
     foreach(int pid in remove){next.Remove(pid);tracked[pid].Dispose();tracked.Remove(pid);}
-    using(caller.Impersonate())foreach(int pid in current){
-     if(tracked.ContainsKey(pid)||pid<=0)continue;
-     var process=OwnedProcess(pid,caller.User);if(process==null)continue;
-     uint located;
-     if(ProcessIdToSessionId((uint)pid,out located)&&located==session){
-      tracked.Add(pid,process);next[pid]=Stopwatch.GetTimestamp();
+    RunAsAccountClient(pipe,owner,()=>{
+     foreach(int pid in current){
+      if(tracked.ContainsKey(pid)||pid<=0)continue;
+      var process=OwnedProcess(pid,owner);if(process==null)continue;
+      uint located;
+      if(ProcessIdToSessionId((uint)pid,out located)&&located==session){
+       tracked.Add(pid,process);next[pid]=Stopwatch.GetTimestamp();
+      }
+      else process.Dispose();
      }
-     else process.Dispose();
-    }
+    });
     eligible=next;return known;
    }
    public void Dispose(){eligible=new Dictionary<int,long>();foreach(var process in tracked.Values)process.Dispose();tracked.Clear();}
   }
 
   static string AccountPipe(string sid){return "EmberRGB.Network.Account.v1."+sid;}
+
+  static void RunAsAccountClient(NamedPipeServerStream pipe,SecurityIdentifier owner,Action action){
+   // Keep authorization and handle opens inside the scope created by the pipe.
+   pipe.RunAsClient(()=>{
+    using(var caller=WindowsIdentity.GetCurrent(TokenAccessLevels.Query)){
+     if(!owner.Equals(caller.User)||caller.ImpersonationLevel!=TokenImpersonationLevel.Impersonation)
+      throw new IOException("The app traffic broker could not impersonate the requesting account.");
+     action();
+    }
+   });
+  }
 
   public static NamedPipeClientStream ConnectAccount(){
    string sid=UserSid;
@@ -331,7 +345,9 @@ namespace EmberRGB {
      using(var deadline=new Timer(o=>pipe.Dispose(),null,5000,Timeout.Infinite)){
       var writer=new BinaryWriter(pipe,Encoding.UTF8,true);var reader=new BinaryReader(pipe,Encoding.UTF8,true);
       writer.Write(Process.GetCurrentProcess().Id);writer.Flush();
-      if(reader.ReadInt32()!=0x454E5431)throw new IOException("App traffic broker rejected the connection.");
+      int response=reader.ReadInt32();
+      if(response==0x454E5430)throw new IOException(reader.ReadString());
+      if(response!=0x454E5431)throw new IOException("App traffic broker rejected the connection.");
      }
      return pipe;
     }catch{pipe.Dispose();throw;}
@@ -349,24 +365,28 @@ namespace EmberRGB {
     acl.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid,null),PipeAccessRights.FullControl,AccessControlType.Deny));
     using(var pipe=new NamedPipeServerStream(AccountPipe(sid),PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,65536,65536,acl)){
      if(!pipe.WaitForConnectionAsync().Wait(20000))return 1;
-     WindowsIdentity identity=null;
-     try{
-      int session;
-      using(var deadline=new Timer(o=>pipe.Dispose(),null,5000,Timeout.Infinite)){
+     uint session=0;
+     using(var deadline=new Timer(o=>pipe.Dispose(),null,5000,Timeout.Infinite)){
+      var writer=new BinaryWriter(pipe,Encoding.UTF8,true);
+      try{
        int parent=new BinaryReader(pipe,Encoding.UTF8,true).ReadInt32();
-       uint client;if(parent<=0||!GetNamedPipeClientProcessId(pipe.SafePipeHandle,out client)||client!=parent)return 2;
-       pipe.RunAsClient(()=>{
-        var caller=WindowsIdentity.GetCurrent(true);
-        if(caller!=null&&owner.Equals(caller.User))identity=caller;
-        else if(caller!=null)caller.Dispose();
+       uint client;
+       if(parent<=0||!GetNamedPipeClientProcessId(pipe.SafePipeHandle,out client)||client!=parent)
+        throw new IOException("The app traffic broker could not verify the requesting process ID.");
+       RunAsAccountClient(pipe,owner,()=>{
+        if(!ProcessIdToSessionId(client,out session))
+         throw new IOException("The app traffic broker could not verify the requesting Windows session.");
        });
-       if(identity==null)return 2;
-       using(identity.Impersonate())using(var process=Process.GetProcessById(parent))session=process.SessionId;
-       var writer=new BinaryWriter(pipe,Encoding.UTF8,true);writer.Write(0x454E5431);writer.Flush();
+      }catch(Exception error){
+       writer.Write(0x454E5430);
+       string detail=error.GetBaseException().Message;
+       writer.Write("App traffic broker handshake failed. "+detail.Substring(0,Math.Min(480,detail.Length)));
+       writer.Flush();return 2;
       }
-      using(var window=new AccountProcessWindow(identity,session))
-       return NetworkHelper.Serve(pipe,window.Filter,window.Dispose,window.AcceptEvent);
-     }finally{if(identity!=null)identity.Dispose();}
+      writer.Write(0x454E5431);writer.Flush();
+     }
+     using(var window=new AccountProcessWindow(pipe,owner,session))
+      return NetworkHelper.Serve(pipe,window.Filter,window.Dispose,window.AcceptEvent);
     }
    }catch{return 1;}
   }
