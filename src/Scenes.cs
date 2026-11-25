@@ -251,6 +251,7 @@ namespace EmberRGB {
    }
    if(scene.AmbientMode!=null) {
     try {
+     if(ambientMissingMonitor!=null)throw new IOException("Reconnect or choose the saved ambient monitor first.");
      var current=await AmbientCall("status");
      var options=Wire.Decode<Options>(Wire.Encode(current.Settings));
      options.Mode=scene.AmbientMode;options.Colour=scene.AmbientColour;options.Brightness=scene.AmbientBrightness;

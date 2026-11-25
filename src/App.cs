@@ -62,7 +62,7 @@ namespace EmberRGB {
    window.SourceInitialized+=(s,e)=>{var handle=new WindowInteropHelper(window).Handle;NativeChrome.Apply(handle);HwndSource.FromHwnd(handle).AddHook(Message);};
    ConfigureOpenRgbRecovery();
    reconnect.Tick+=async(s,e)=>{reconnect.Stop();if(!operation.Wait(0)){reconnect.Start();return;}operation.Release();await Scan();if(sessionConnected){if(settings.Restore && settings.Last!=null)await Connect(true);else await Connect(false,true);}};
-   window.Loaded+=async(s,e)=>{StartupLog.Write("Rendering: "+TextOptions.GetTextFormattingMode(window)+"; DPI scale="+VisualTreeHelper.GetDpi(window).DpiScaleX);var networkStartup=StartSavedNetworkDetails();await Scan();if(Settings.Warning!=null)State("Settings need attention",Settings.Warning);if(settings.Restore && settings.Last!=null){sessionConnected=true;var restoring=RestoreSavedLighting();if(settings.AmbientOnLaunch)await StartAmbientAtLaunch();await restoring;}else if(connect)await Connect(false);if(settings.AmbientOnLaunch&&!ambientStartupAttempted)await StartAmbientAtLaunch();await networkStartup;StartSceneWatching();StartupLog.Write("Startup complete; RGB="+(aura!=null)+"; ambient="+(ambient!=null));if(hidden&&!showRequested)window.Hide();window.Opacity=1;window.ShowActivated=true;window.ShowInTaskbar=true;if(Environment.GetCommandLineArgs().Contains("--quick-access"))OpenTrayQuick();};
+   window.Loaded+=async(s,e)=>{StartupLog.Write("Rendering: "+TextOptions.GetTextFormattingMode(window)+"; DPI scale="+VisualTreeHelper.GetDpi(window).DpiScaleX);var networkStartup=StartSavedNetworkDetails();await Scan();if(Settings.Warning!=null)State("Settings need attention",Settings.Warning);if(settings.Restore && settings.Last!=null){sessionConnected=true;var restoring=RestoreSavedLighting();if(settings.AmbientOnLaunch)await StartAmbientAtLaunch();await restoring;}else if(connect)await Connect(false,true);if(settings.AmbientOnLaunch&&!ambientStartupAttempted)await StartAmbientAtLaunch();await networkStartup;StartSceneWatching();StartupLog.Write("Startup complete; RGB="+(aura!=null)+"; ambient="+(ambient!=null));if(hidden&&!showRequested)window.Hide();window.Opacity=1;window.ShowActivated=true;window.ShowInTaskbar=true;if(Environment.GetCommandLineArgs().Contains("--quick-access"))OpenTrayQuick();};
    uxReady=true; SelectionChanged();MonitoringPage();if(startup)window.ShowActivated=false;if(hidden){window.Opacity=0;window.ShowActivated=false;window.ShowInTaskbar=false;}window.Show();application.Run();
   }
   async Task OnUi(Func<Task> action) {await window.Dispatcher.InvokeAsync(action).Task.Unwrap();}
@@ -73,7 +73,7 @@ namespace EmberRGB {
    var chrome=ShellHitTest(msg,wParam,lParam,ref handled);if(handled)return chrome;
    if(msg==0x7E){DisplayChanged();QueueAmbientDisplayRecovery();AmbientRecoveryEvent();}
    if(HandleDisplayShortcut(msg,wParam)){handled=true;return IntPtr.Zero;}
-   if(msg==0x219||(msg==0x218&&(wParam.ToInt32()==4||wParam.ToInt32()==7||wParam.ToInt32()==18)))InvalidateMouse();
+   if(msg==0x219||(msg==0x218&&(wParam.ToInt32()==4||wParam.ToInt32()==7||wParam.ToInt32()==18)))InvalidateMouse(msg==0x219||wParam.ToInt32()!=4);
    if(msg==0x218&&wParam.ToInt32()==4){AmbientRecoveryEvent(true);lightingSuspended=true;openRgbRecoveryTimer.Stop();CancelRestore();reconnect.Stop();Disconnect();}
    else if(msg==0x219||(msg==0x218&&(wParam.ToInt32()==7||wParam.ToInt32()==18))){AmbientRecoveryEvent();lightingSuspended=false;ScheduleOpenRgbCheck(3);reconnect.Stop();reconnect.Start();}
    return IntPtr.Zero;

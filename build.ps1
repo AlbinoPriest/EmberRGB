@@ -64,7 +64,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Update helper could not build' }
 & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:UpdaterTests ('/out:'+(Join-Path $OutputDirectory 'UpdaterTests.exe')) @refs @source (Join-Path $PSScriptRoot 'tests\UpdaterTests.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Updater checks could not build' }
 
-foreach ($test in @('HardwareInventoryTests','SensorSourcesTests','MonitoringRefinementTests','DisplayTests','DisplayLayoutTests','HomeAssistantTests','IntegrationShellTests')) {
+foreach ($test in @('HardwareInventoryTests','HardwareCompatibilityTests','SensorSourcesTests','MonitoringRefinementTests','DisplayTests','DisplayLayoutTests','HomeAssistantTests','IntegrationShellTests')) {
  $testSource = Join-Path $PSScriptRoot ('tests\'+$test+'.cs')
  if (!(Test-Path -LiteralPath $testSource)) { continue }
  & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe ('/main:'+$test) ('/out:'+(Join-Path $OutputDirectory ($test+'.exe'))) ('/resource:'+(Join-Path $PSScriptRoot 'src\MainWindow.xaml')+',Ember.UI') @refs @source $testSource
