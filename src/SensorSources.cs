@@ -29,7 +29,7 @@ namespace EmberRGB {
  }
 
  [Flags]
- internal enum GpuFields { None=0, Temperature=1, GraphicsClock=2, MemoryClock=4, Power=8, Hotspot=16, FanRpm=32, All=63 }
+ internal enum GpuFields { None=0, Temperature=1, GraphicsClock=2, MemoryClock=4, Power=8, Hotspot=16, FanRpm=32, MemoryAllocated=64, MemoryAvailable=128, All=255 }
 
  internal struct GpuSensorRequest {
   public GpuFields Missing;
@@ -46,6 +46,8 @@ namespace EmberRGB {
     case SensorMetric.GpuPower:return GpuFields.Power;
     case SensorMetric.GpuFanRpm:return GpuFields.FanRpm;
     case SensorMetric.GpuHotspot:return GpuFields.Hotspot;
+    case SensorMetric.GpuMemoryAllocated:return GpuFields.MemoryAllocated;
+    case SensorMetric.GpuMemoryAvailable:return GpuFields.MemoryAvailable;
     default:return GpuFields.None;
    }
   }

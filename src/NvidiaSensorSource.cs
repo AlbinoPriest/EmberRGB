@@ -31,6 +31,9 @@ namespace EmberRGB {
   static extern IntPtr LoadLibraryEx(string path,IntPtr file,uint flags);
   [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr module);
   IntPtr library;
+  [StructLayout(LayoutKind.Sequential)] struct MemoryInfo { public ulong Total,Free,Used; }
+  [DefaultDllImportSearchPaths(DllImportSearchPath.System32), DllImport(Library, CallingConvention=Abi)]
+  static extern int nvmlDeviceGetMemoryInfo(IntPtr device,out MemoryInfo info);
   bool initialized;
   IntPtr device;
   string model;
@@ -69,6 +72,11 @@ namespace EmberRGB {
     Add(rows, SensorMetric.GpuMemoryClock, "Memory domain clock", "MHz", value);
    if ((request.Missing & GpuFields.Power) != 0 && nvmlDeviceGetPowerUsage(device, out value) == 0)
     Add(rows, SensorMetric.GpuPower, "Device power", "W", value / 1000.0);
+   MemoryInfo memory;
+   if ((request.Missing & (GpuFields.MemoryAllocated | GpuFields.MemoryAvailable)) != 0 && nvmlDeviceGetMemoryInfo(device,out memory)==0 && memory.Total>0 && memory.Used<=memory.Total && memory.Free<=memory.Total) {
+    if ((request.Missing & GpuFields.MemoryAllocated)!=0) Add(rows,SensorMetric.GpuMemoryAllocated,"Dedicated VRAM used","MB",memory.Used/1048576.0);
+    if ((request.Missing & GpuFields.MemoryAvailable)!=0) Add(rows,SensorMetric.GpuMemoryAvailable,"Dedicated VRAM free","MB",memory.Free/1048576.0);
+   }
    return rows;
   }
   public void Dispose() {
