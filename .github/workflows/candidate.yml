@@ -6,7 +6,7 @@ permissions:
   contents: read
 concurrency:
   group: windows-candidate-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   windows:
     if: github.head_ref == 'feature/bundled-hardware' && github.event.pull_request.head.repo.full_name == github.repository
