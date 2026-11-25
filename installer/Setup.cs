@@ -152,8 +152,12 @@ internal static class Setup {
                     if (!File.Exists(path) || AssemblyName.GetAssemblyName(path).Version < expected)
                         throw new IOException("Windows Installer completed without installing the required " + name + ". See " + log);
                 }
-                if (!File.Exists(Path.Combine(dir, "AmbientLite", "AmbientLite.exe")))
-                    throw new IOException("Windows Installer completed without installing the companion. See " + log);
+                string companion = Path.Combine(dir, "AmbientLite", "AmbientLite.exe");
+                if (!File.Exists(companion)) throw new IOException("The installed companion is missing. See " + log);
+                var engine = FileVersionInfo.GetVersionInfo(companion);
+                var engineVersion = new Version(engine.FileMajorPart, engine.FileMinorPart, engine.FileBuildPart, engine.FilePrivatePart);
+                if (engineVersion < new Version(0, 4, 1, 1))
+                    throw new IOException("The installed companion lacks the required capture revision. See " + log);
                 Registry.CurrentUser.DeleteSubKey(@"Software\EmberRGB\PendingRemoval", false);
                 if (!quiet && launch) Process.Start(new ProcessStartInfo(Path.Combine(dir, "EmberRGB.exe")) { WorkingDirectory = dir, UseShellExecute = false });
             }
