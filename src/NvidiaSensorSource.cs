@@ -73,7 +73,7 @@ namespace EmberRGB {
    if ((request.Missing & GpuFields.Power) != 0 && nvmlDeviceGetPowerUsage(device, out value) == 0)
     Add(rows, SensorMetric.GpuPower, "Device power", "W", value / 1000.0);
    MemoryInfo memory;
-   if ((request.Missing & (GpuFields.MemoryAllocated | GpuFields.MemoryAvailable)) != 0 && nvmlDeviceGetMemoryInfo(device,out memory)==0 && memory.Total>0 && memory.Used<=memory.Total && memory.Free<=memory.Total) {
+   if ((request.Missing & (GpuFields.MemoryAllocated | GpuFields.MemoryAvailable)) == (GpuFields.MemoryAllocated | GpuFields.MemoryAvailable) && nvmlDeviceGetMemoryInfo(device,out memory)==0 && memory.Total>0 && memory.Used<=memory.Total && memory.Free<=memory.Total) {
     if ((request.Missing & GpuFields.MemoryAllocated)!=0) Add(rows,SensorMetric.GpuMemoryAllocated,"Dedicated VRAM used","MB",memory.Used/1048576.0);
     if ((request.Missing & GpuFields.MemoryAvailable)!=0) Add(rows,SensorMetric.GpuMemoryAvailable,"Dedicated VRAM free","MB",memory.Free/1048576.0);
    }
