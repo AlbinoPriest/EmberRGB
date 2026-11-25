@@ -125,20 +125,38 @@ class HardwareCompatibilityTests {
   refused=false;try{WindowsPointerSpeed.Apply(12,13,()=>value,next=>{});}catch(IOException){refused=true;}
   Check(refused,"Refuse failed Windows speed readback");
  }
- static byte[] Laptop(bool direct,uint colour) {
+ static byte[] Laptop(bool direct,uint colour,string firmware="1",params string[] zoneNames) {
+  if(zoneNames.Length==0)zoneNames=new[]{"Keyboard"};
   using(var stream=new MemoryStream())
   using(var w=new BinaryWriter(stream)) {
    w.Write(0u);w.Write(5u);
-   foreach(string s in new[]{"Fixture laptop keyboard","ASUS","SDK fixture","1","serial","USB: fixture"}) Text(w,s);
+   foreach(string s in new[]{"Fixture laptop keyboard","ASUS","SDK fixture",firmware,"serial","USB: fixture"}) Text(w,s);
    w.Write((ushort)2);w.Write(direct?1u:0u);
    Text(w,"Rainbow");foreach(uint field in new uint[9])w.Write(field);w.Write((ushort)0);
    Text(w,"Direct");foreach(uint field in new uint[]{1,32,0,0,0,0,0,0,1})w.Write(field);w.Write((ushort)0);
-   w.Write((ushort)1);Text(w,"Keyboard");w.Write(1u);w.Write(1u);w.Write(1u);w.Write(1u);w.Write((ushort)0);
-   w.Write((ushort)1);Text(w,"LED");w.Write(0u);w.Write((ushort)1);w.Write(colour);
+   w.Write((ushort)zoneNames.Length);
+   foreach(string zone in zoneNames){Text(w,zone);w.Write(1u);w.Write(1u);w.Write(1u);w.Write(1u);w.Write((ushort)0);}
+   w.Write((ushort)zoneNames.Length);foreach(string zone in zoneNames){Text(w,zone+" LED");w.Write(0u);}
+   w.Write((ushort)zoneNames.Length);foreach(string zone in zoneNames)w.Write(colour);
    stream.Position=0;w.Write((uint)stream.Length);return stream.ToArray();
   }
  }
  static void GenericSdk() {
+  var original=OpenRgb.Parse(1,Laptop(false,0,"1","Left","Right","Logo"));
+  var same=OpenRgb.Parse(7,Laptop(true,0x010203,"1","Left","Right","Logo"));
+  var reordered=OpenRgb.Parse(1,Laptop(false,0,"1","Right","Left","Logo"));
+  var updated=OpenRgb.Parse(1,Laptop(false,0,"2","Left","Right","Logo"));
+  string saved=original.ZoneKey(0);
+  Check(saved==same.ZoneKey(0) && saved!=original.ZoneKey(1),"Zone identity survives index, effect and colour changes");
+  Check(!Enumerable.Range(0,reordered.Zones.Count).Any(index=>reordered.ZoneKey(index)==saved) && updated.ZoneKey(0)!=saved,
+   "A reordered layout or changed firmware cannot claim a previously saved target");
+  Check(saved!="openrgb:"+original.Key+":0","An old generic ordinal key stays unmatched");
+  var known=OpenRgb.Parse(0,Board(4,"one"));
+  Check(known.ZoneKey(0)=="openrgb:"+known.Key+":0","Preserve keys for previously verified board zones");
+  bool refused=false;
+  try{OpenRgb.PrepareZones(original,reordered,new Dictionary<int,uint>{{2,0}},"Direct");}
+  catch(IOException){refused=true;}
+  Check(refused,"Reject a changed layout before writing even if the selected zone kept its name and index");
   var initial=OpenRgb.Parse(0,Laptop(false,0));
   Check(initial.Effect("Static")=="Direct" && initial.Effect("Off")=="Direct" && initial.Effect("Breathing")==null,"Reported per-LED mode enables one-shot colour and Off for an unfamiliar laptop");
   Check(OpenRgbLighting.AccessReason(initial,new[]{initial,initial},n=>false).Contains("ambiguous"),"Ambiguous controller identity");

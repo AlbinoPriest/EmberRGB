@@ -53,7 +53,7 @@ namespace EmberRGB {
       var physical=device.Zones[index];
       if(physical.Count==0)continue;
       var zone=new AuraZone {Name=device.VerifiedBoard && physical.Name=="Aura Mainboard"?"Motherboard lighting":physical.Name,
-       DeviceName=title, Key="openrgb:"+device.Key+":"+index, Start=physical.Start,Count=physical.Count,
+       DeviceName=title, Key=device.ZoneKey(index), Start=physical.Start,Count=physical.Count,
        SelectExplicitly=!device.VerifiedBoard && !device.VerifiedMemory,Colour=ZoneColour.FromRgbDevice(device,physical)};
       Zones.Add(zone);
       map.Add(zone,Tuple.Create(device,index));

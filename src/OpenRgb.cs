@@ -14,6 +14,17 @@ namespace EmberRGB {
  public sealed class RgbZone { public string Name; public int Start,Count; public uint Minimum,Maximum; }
  public sealed class RgbDevice {
   public uint Id,Type,Active; public string Name,Vendor,Description,Version,Serial,Location,Key;
+  internal string LayoutFingerprint;
+  internal string ZoneKey(int index) {
+   string suffix=index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+   if(VerifiedBoard || VerifiedMemory)return "openrgb:"+Key+":"+suffix;
+   if(String.IsNullOrEmpty(LayoutFingerprint))throw new IOException("The controller layout is unavailable.");
+   return "openrgb:"+Key+":layout1:"+LayoutFingerprint+":"+suffix;
+  }
+  internal bool SameLayout(RgbDevice other) {
+   if(VerifiedBoard || VerifiedMemory)return VerifiedBoard==other.VerifiedBoard && VerifiedMemory==other.VerifiedMemory;
+   return LayoutFingerprint!=null && LayoutFingerprint==other.LayoutFingerprint;
+  }
   public readonly List<RgbMode> Modes=new List<RgbMode>(); public readonly List<RgbZone> Zones=new List<RgbZone>(); public uint[] Colours;
   public string DisplayName {get{
    if(VerifiedMemory) { var location=Location??"";int address=location.LastIndexOf("0x",StringComparison.Ordinal);
@@ -81,15 +92,29 @@ namespace EmberRGB {
   static string Text(BinaryReader r){int length=r.ReadUInt16();if(length<1 || length>16384 || length>r.BaseStream.Length-r.BaseStream.Position)throw new IOException("Invalid OpenRGB string.");byte[] b=r.ReadBytes(length);if(b[length-1]!=0)throw new IOException("Unterminated OpenRGB string.");return Encoding.UTF8.GetString(b,0,length-1);}
   public static RgbDevice Parse(uint id,byte[] data){using(var m=new MemoryStream(data))using(var r=new BinaryReader(m)){
    if(r.ReadUInt32()!=data.Length)throw new IOException("Invalid controller payload size.");var d=new RgbDevice {Id=id,Type=r.ReadUInt32(),Name=Text(r),Vendor=Text(r),Description=Text(r),Version=Text(r),Serial=Text(r),Location=Text(r)};
+   int identityEnd=(int)m.Position;
    int modes=r.ReadUInt16();if(modes>256)throw new IOException("Too many modes.");d.Active=r.ReadUInt32();for(int i=0;i<modes;i++){var mode=new RgbMode{Name=Text(r),Fields=new uint[9]};for(int j=0;j<9;j++)mode.Fields[j]=r.ReadUInt32();int colours=r.ReadUInt16();if(colours>4096)throw new IOException("Too many mode colours.");mode.Colours=new uint[colours];for(int j=0;j<colours;j++)mode.Colours[j]=r.ReadUInt32();d.Modes.Add(mode);}
+   int layoutStart=(int)m.Position;
    int zones=r.ReadUInt16(),offset=0;if(zones>256)throw new IOException("Too many zones.");for(int i=0;i<zones;i++){string name=Text(r);r.ReadUInt32();uint minimum=r.ReadUInt32(),maximum=r.ReadUInt32();uint count=r.ReadUInt32();if(count>4096 || offset+count>16384)throw new IOException("Too many LEDs.");int matrix=r.ReadUInt16();if(matrix>m.Length-m.Position)throw new IOException("Invalid matrix.");r.ReadBytes(matrix);d.Zones.Add(new RgbZone{Name=name,Start=offset,Count=(int)count,Minimum=minimum,Maximum=maximum});offset+=(int)count;}
-   int leds=r.ReadUInt16();if(leds>16384)throw new IOException("Too many LEDs.");for(int i=0;i<leds;i++){Text(r);r.ReadUInt32();}int n=r.ReadUInt16();if(n!=leds || n!=offset)throw new IOException("Inconsistent LED/zone counts.");d.Colours=new uint[n];for(int i=0;i<n;i++)d.Colours[i]=r.ReadUInt32();if(m.Position!=m.Length)throw new IOException("Unexpected controller data.");
+   int leds=r.ReadUInt16();if(leds>16384)throw new IOException("Too many LEDs.");for(int i=0;i<leds;i++){Text(r);r.ReadUInt32();}
+   int layoutEnd=(int)m.Position;
+   int n=r.ReadUInt16();if(n!=leds || n!=offset)throw new IOException("Inconsistent LED/zone counts.");d.Colours=new uint[n];for(int i=0;i<n;i++)d.Colours[i]=r.ReadUInt32();if(m.Position!=m.Length)throw new IOException("Unexpected controller data.");
+   if(!d.VerifiedBoard && !d.VerifiedMemory && d.StaticCapability()!=null) {
+    // Hash validated, length-delimited v2 identity/firmware and the ordered zone, matrix and LED descriptors.
+    // SDK index, active mode, palette and current LED colours change during normal use.
+    using(var sha=SHA256.Create()) {
+     sha.TransformBlock(data,4,identityEnd-4,data,4);
+     sha.TransformBlock(data,layoutStart,layoutEnd-layoutStart,data,layoutStart);
+     sha.TransformFinalBlock(new byte[0],0,0);
+     d.LayoutFingerprint=BitConverter.ToString(sha.Hash).Replace("-","");
+    }
+   }
    using(var sha=SHA256.Create())d.Key=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(d.Name+"|"+d.Vendor+"|"+d.Serial+"|"+d.Location))).Replace("-","").Substring(0,24);return d;
   }}
   public static byte[] ModePacket(int index,RgbMode mode,uint colour){using(var m=new MemoryStream())using(var w=new BinaryWriter(m)){w.Write((uint)0);w.Write(index);byte[] name=Encoding.UTF8.GetBytes(mode.Name+"\0");w.Write((ushort)name.Length);w.Write(name);foreach(uint field in mode.Fields)w.Write(field);w.Write((ushort)mode.Colours.Length);foreach(uint ignored in mode.Colours)w.Write(colour);m.Position=0;w.Write((uint)m.Length);return m.ToArray();}}
   public sealed class ZoneUpdate {public RgbDevice Current;public int ModeIndex;public RgbMode Mode;public uint[] Colours;public Dictionary<int,uint> Selected;}
   public static ZoneUpdate PrepareZones(RgbDevice device,RgbDevice current,IDictionary<int,uint> zoneColours,string effect){
-   if(!current.Allowed||current.Key!=device.Key)throw new IOException("This controller is not enabled or changed identity.");
+   if(!current.Allowed||current.Key!=device.Key||!device.SameLayout(current))throw new IOException("This controller is not enabled or changed identity.");
    var capability=current.StaticCapability();
    if(!current.VerifiedBoard && !current.VerifiedMemory && (capability==null || capability.Name!=effect))
     throw new IOException("The controller no longer reports this writable colour mode. Refresh devices.");
@@ -132,7 +157,7 @@ namespace EmberRGB {
    // The tested board stages a Direct frame before entering that mode; generic devices enter their advertised mode first.
    if(plan.Mode.Fields[8]==1){using(var m=new MemoryStream())using(var w=new BinaryWriter(m)){w.Write((uint)(6+plan.Colours.Length*4));w.Write((ushort)plan.Colours.Length);foreach(uint c in plan.Colours)w.Write(c);Send(current.Id,1050,m.ToArray());}}
    if(!generic)Send(current.Id,1101,ModePacket(plan.ModeIndex,plan.Mode,colour));
-   var check=ReadDevice(current.Id);if(check.Key!=current.Key||check.Active!=(uint)plan.ModeIndex||check.Modes.Count<=plan.ModeIndex||check.Modes[plan.ModeIndex].Name!=plan.Mode.Name||check.Modes[plan.ModeIndex].Fields[8]!=plan.Mode.Fields[8]||check.Zones.Count!=current.Zones.Count||plan.Selected.Keys.Any(z=>check.Zones[z].Name!=current.Zones[z].Name||check.Zones[z].Count!=current.Zones[z].Count))throw new IOException("OpenRGB did not retain the requested mode.");if(plan.Mode.Fields[8]==1){foreach(var item in plan.Selected)for(int i=check.Zones[item.Key].Start;i<check.Zones[item.Key].Start+check.Zones[item.Key].Count;i++)if(check.Colours[i]!=item.Value)throw new IOException("OpenRGB colour readback did not match.");}else if(plan.Mode.Fields[8]==2&&(check.Modes[plan.ModeIndex].Colours.Length==0 || check.Modes[plan.ModeIndex].Colours.Any(c=>c!=colour)))throw new IOException("OpenRGB mode colour readback did not match.");
+   var check=ReadDevice(current.Id);if(check.Key!=current.Key||!current.SameLayout(check)||check.Active!=(uint)plan.ModeIndex||check.Modes.Count<=plan.ModeIndex||check.Modes[plan.ModeIndex].Name!=plan.Mode.Name||check.Modes[plan.ModeIndex].Fields[8]!=plan.Mode.Fields[8]||check.Zones.Count!=current.Zones.Count||plan.Selected.Keys.Any(z=>check.Zones[z].Name!=current.Zones[z].Name||check.Zones[z].Count!=current.Zones[z].Count))throw new IOException("OpenRGB did not retain the requested mode.");if(plan.Mode.Fields[8]==1){foreach(var item in plan.Selected)for(int i=check.Zones[item.Key].Start;i<check.Zones[item.Key].Start+check.Zones[item.Key].Count;i++)if(check.Colours[i]!=item.Value)throw new IOException("OpenRGB colour readback did not match.");}else if(plan.Mode.Fields[8]==2&&(check.Modes[plan.ModeIndex].Colours.Length==0 || check.Modes[plan.ModeIndex].Colours.Any(c=>c!=colour)))throw new IOException("OpenRGB mode colour readback did not match.");
    return check;
   }
 
