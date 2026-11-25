@@ -29,7 +29,7 @@ internal static class Lifecycle {
                     return Preflight(interactive);
                 case "resume":
                     using (var tracked = Registry.CurrentUser.OpenSubKey(@"Software\EmberRGB\Installer\Files")) {
-                        if (tracked != null && tracked.ValueCount > 0) throw new IOException("Uninstall EmberRGB before retrying optional cleanup.");
+                        if (File.Exists(AppExe) || (tracked != null && tracked.ValueCount > 0)) throw new IOException("Uninstall EmberRGB before retrying cleanup.");
                     }
                     using (var pending = Registry.CurrentUser.OpenSubKey(PendingKey)) {
                         bool removeSettings = pending != null && Object.Equals(pending.GetValue("RemoveSettings"), 1);

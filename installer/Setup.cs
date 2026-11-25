@@ -32,7 +32,7 @@ internal static class Setup {
             bool pending;
             using (var state = Registry.CurrentUser.OpenSubKey(@"Software\EmberRGB\PendingRemoval")) pending = state != null;
             if (pending && !cleanup && !quiet) {
-                var choice = MessageBox.Show("Finish removing optional EmberRGB registrations left by the previous uninstall? Choose No to install EmberRGB again.",
+                var choice = MessageBox.Show("Finish the cleanup left by the previous EmberRGB uninstall? Choose No to install EmberRGB again.",
                             "EmberRGB Setup", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (choice == DialogResult.Cancel) return 1602;
                 cleanup = choice == DialogResult.Yes;
