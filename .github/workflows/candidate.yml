@@ -49,6 +49,14 @@ jobs:
           ref: 54084df688a3a5f13abc64b347c1efceaac3d0f4
           persist-credentials: false
           path: baseline
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 113f1eb860fdd5c693904a99c6b48850ba552a27
+          persist-credentials: false
+          path: previous-rc
+      - name: Build the pinned 0.14.0 per-user installer for upgrade validation
+        working-directory: previous-rc
+        run: ./Package.ps1
       - name: Build and validate the baseline package
         working-directory: baseline
         run: ./Package.ps1
@@ -79,7 +87,7 @@ jobs:
           }
       - name: Exercise setup from a clean standard-user profile
         run: |
-          .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.0-rc.1-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview)
+          .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.1-rc.1-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview) -PreviousSetupExe (Resolve-Path .\EmberRGB-0.14.0-rc.1-Setup.exe)
       - name: Exercise protected registrations on the disposable runner
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
@@ -87,7 +95,7 @@ jobs:
           $backup = Join-Path $env:RUNNER_TEMP ('before-uninstall-test-' + [guid]::NewGuid())
           if (Test-Path $fixtureState) { Move-Item -LiteralPath $fixtureState -Destination $backup }
           try {
-            .\candidate\tests\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.0-rc.1-Setup.exe) -ProtectedIntegrations
+            .\candidate\tests\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.1-rc.1-Setup.exe) -ProtectedIntegrations
           } finally {
             if ((Test-Path $backup) -and !(Test-Path $fixtureState)) { Move-Item -LiteralPath $backup -Destination $fixtureState }
           }
@@ -101,7 +109,7 @@ jobs:
           name: windows-candidate-${{ github.event.pull_request.head.sha }}
           path: |
             evidence/*
-            EmberRGB-0.14.0-rc.1-Setup.exe
+            EmberRGB-0.14.1-rc.1-Setup.exe
           retention-days: 7
           if-no-files-found: warn
   profile:

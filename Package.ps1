@@ -14,8 +14,13 @@ foreach ($test in @('SdkTests','ProtocolTests','ViaTests','MouseTests','TrayQuic
  & (Join-Path $buildOutput ($test+'.exe'))
  if ($LASTEXITCODE -ne 0) { throw "Validation failed: $test" }
 }
+$hostVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $buildOutput 'EmberRGB.exe')).Version
+foreach ($helper in @('EmberRGB.Network.exe','EmberRGB.Update.exe','EmberRGB.HomeAssistant.exe')) {
+ if ([Reflection.AssemblyName]::GetAssemblyName((Join-Path $buildOutput $helper)).Version -ne $hostVersion) { throw "Mismatched package version in $helper" }
+}
+$packageName = 'EmberRGB-'+$hostVersion.ToString(3)+'-rc.1'
 # A clean stage prevents retired or locally added files entering the installer.
-$destination = Join-Path (Join-Path $PSScriptRoot 'release') ('stage-'+[guid]::NewGuid().ToString('N')+'\EmberRGB-0.14.0-rc.1')
+$destination = Join-Path (Join-Path $PSScriptRoot 'release') ('stage-'+[guid]::NewGuid().ToString('N')+'\'+$packageName)
 New-Item -ItemType Directory -Force $destination | Out-Null
 Copy-Item -LiteralPath (Join-Path $buildOutput 'EmberRGB.exe'),(Join-Path $buildOutput 'EmberRGB.Network.exe'),(Join-Path $buildOutput 'EmberRGB.Update.exe'),(Join-Path $buildOutput 'EmberRGB.HomeAssistant.exe') -Destination $destination
 foreach ($file in @('README.md','LICENSE','THIRD-PARTY-NOTICES.md','Measure-Resources.ps1','Measure-FullStack.ps1','Install.ps1')) {
@@ -32,11 +37,11 @@ if ($SignCertificateSha1) {
   & (Join-Path $PSScriptRoot 'installer\Sign-Artifact.ps1') -Path $file.FullName -Thumbprint $SignCertificateSha1
  }
 }
-$archive = Join-Path (Split-Path $PSScriptRoot) 'EmberRGB-0.14.0-rc.1.zip'
+$archive = Join-Path (Split-Path $PSScriptRoot) ($packageName+'.zip')
 Compress-Archive -LiteralPath $destination -DestinationPath $archive -Force
 Get-FileHash -LiteralPath $archive -Algorithm SHA256
 
 & (Join-Path $PSScriptRoot 'Make-UpdateManifest.ps1') -PackageDirectory $destination -Archive $archive -Product EmberRGB
 
-$setup = Join-Path (Split-Path $PSScriptRoot) 'EmberRGB-0.14.0-rc.1-Setup.exe'
+$setup = Join-Path (Split-Path $PSScriptRoot) ($packageName+'-Setup.exe')
 & (Join-Path $PSScriptRoot 'installer\Build-Setup.ps1') -PackageDirectory $destination -OutputFile $setup -SignCertificateSha1 $SignCertificateSha1

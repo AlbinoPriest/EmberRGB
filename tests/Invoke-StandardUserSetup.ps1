@@ -1,6 +1,7 @@
 # Intended for an ephemeral, GitHub-hosted Windows runner.
 param([Parameter(Mandatory)][string]$SetupExe,
-      [Parameter(Mandatory)][string]$LegacyPackageDirectory)
+      [Parameter(Mandatory)][string]$LegacyPackageDirectory,
+      [string]$PreviousSetupExe)
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
     throw 'Run this account-creation harness on a disposable GitHub-hosted Windows runner.'
@@ -13,6 +14,7 @@ try {
     New-Item -Type Directory $root | Out-Null
     $setup = Join-Path $root 'EmberRGB-Setup.exe'
     Copy-Item -LiteralPath $SetupExe -Destination $setup
+    if ($PreviousSetupExe) { Copy-Item -LiteralPath $PreviousSetupExe -Destination (Join-Path $root 'Previous-Setup.exe') }
     Copy-Item -LiteralPath $LegacyPackageDirectory -Destination (Join-Path $root 'legacy') -Recurse
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Test-Setup.ps1') -Destination $root
     $password = ConvertTo-SecureString ([Guid]::NewGuid().ToString('N') + 'aD!9') -AsPlainText -Force
@@ -45,7 +47,9 @@ try {
     $userElevation = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Policies\Microsoft\Windows\Installer' -Name AlwaysInstallElevated -ErrorAction SilentlyContinue
     if ($null -ne $userElevation -and $userElevation -ne 0) { throw 'The test profile must not enable AlwaysInstallElevated.' }
     $env:EMBER_SETUP_EVIDENCE = Join-Path $PSScriptRoot 'result'
-    & .\Test-Setup.ps1 -ExpectServerPolicyRefusal:$ServerDefaultControl -SetupExe (Resolve-Path .\EmberRGB-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\legacy)
+    $previous = @{}
+    if (Test-Path -LiteralPath '.\Previous-Setup.exe') { $previous.PreviousSetupExe = (Resolve-Path -LiteralPath '.\Previous-Setup.exe').Path }
+    & .\Test-Setup.ps1 @previous -ExpectServerPolicyRefusal:$ServerDefaultControl -SetupExe (Resolve-Path .\EmberRGB-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\legacy)
 } catch {
     Write-Output $_.Exception
     Write-Output $_.ScriptStackTrace
@@ -118,7 +122,7 @@ try {
         }
     }
 } finally {
-    foreach ($logName in @('server-default.log','setup.log','repair-msi.log','legacy-upgrade-msi.log','rollback-retry-msi.log','failed-msi.log')) {
+    foreach ($logName in @('server-default.log','setup.log','repair-msi.log','legacy-upgrade-msi.log','rollback-retry-msi.log','previous-rc-upgrade-msi.log','failed-msi.log')) {
         $log = Join-Path $root ('result\'+$logName)
         if (Test-Path -LiteralPath $log) {
             if ($logName -notlike '*-msi.log') { Get-Content -LiteralPath $log }

@@ -1,6 +1,7 @@
 param(
  [Parameter(Mandatory=$true)][string]$SetupExe,
  [string]$LegacyPackageDirectory,
+ [string]$PreviousSetupExe,
  [switch]$ProtectedIntegrations,
  [switch]$ExpectServerPolicyRefusal
 )
@@ -313,3 +314,40 @@ $remainingStartupNames = if (Test-Path -LiteralPath $runKey) { (Get-Item -Litera
 Check ($remainingStartupNames -notcontains 'EmberRGB' -and $remainingStartupNames -notcontains 'AmbientLite') 'Uninstall left an owned legacy startup registration'
 Check (!(Test-Path $startup) -and !(Test-Path $menu) -and !(Test-Path $data) -and (Test-Path $foreign)) 'Explicit uninstall cleanup did not preserve ownership boundaries'
 Write-Output "PASS clean install, standard-user scope, optional components absent, settings retention and removal, interrupted installation rollback, upgrade and uninstall. Logs: $work"
+
+if ($PreviousSetupExe) {
+ # Test the MSI major upgrade from the previous native RC, independent of the
+ # older ZIP migration above. The GUID is the shipped 0.14.0 ProductCode.
+ $previousProduct = '{DACE218C-A5DF-5398-B5F9-742817E89569}'
+ Check ($product -ne $previousProduct) 'The follow-up requires a distinct Windows Installer ProductCode'
+ Run (Resolve-Path -LiteralPath $PreviousSetupExe).Path '/quiet'
+ Check ($windowsInstaller.ProductState($previousProduct) -eq 5 -and (Get-Item $exe).VersionInfo.FileVersion -eq '0.14.0.0') 'Failed to install the pinned previous native RC'
+ $priorSettings = '{"Appearance":"Dark","Restore":true,"ShowDashboardOnStartup":false,"AmbientLaunchConfigured":true,"AmbientOnLaunch":false,"Scenes":[{"Name":"Desk","DpiX":1200,"DpiY":1200}]}'
+ [IO.File]::WriteAllText($settings,$priorSettings)
+ $previousSettingsHash = (Get-FileHash $settings).Hash
+ $profile = Join-Path $data 'display-profiles.xml'
+ [IO.File]::WriteAllText($profile,'<profiles />')
+ $previousProfileHash = (Get-FileHash $profile).Hash
+ $link = $shell.CreateShortcut($startup)
+ $link.TargetPath = $exe
+ $link.Arguments = '--startup'
+ $link.Save()
+ New-Item -Path $approvalKey -Force | Out-Null
+ New-ItemProperty -Path $approvalKey -Name 'EmberRGB.lnk' -Value $approval -PropertyType Binary -Force | Out-Null
+ Run $setup '/quiet'
+ Save-MsiEvidence 'previous-rc-upgrade'
+ Check ($windowsInstaller.ProductState($product) -eq 5 -and @(-1,2) -contains $windowsInstaller.ProductState($previousProduct)) 'Major upgrade left the old MSI registered or failed to register the successor'
+ Check ((Get-FileHash $exe).Hash -eq $installedHash -and (Get-Item $exe).VersionInfo.FileVersion -eq '0.14.1.0') 'Major upgrade did not install the current host'
+ foreach ($helper in @('EmberRGB.Network.exe','EmberRGB.Update.exe','EmberRGB.HomeAssistant.exe')) {
+  Check ((Get-Item (Join-Path $app $helper)).VersionInfo.FileVersion -eq '0.14.1.0') "Major upgrade did not install the current $helper"
+ }
+ Check ((Get-Item $companion).VersionInfo.FileVersion -eq '0.4.1.1') 'Major upgrade lost the pinned companion revision'
+ Check ((Get-FileHash $settings).Hash -eq $previousSettingsHash -and (Get-FileHash $profile).Hash -eq $previousProfileHash -and (Test-Path $foreign)) 'Major upgrade lost user settings, display profiles or an unowned file'
+ $upgradedLink = $shell.CreateShortcut($startup)
+ Check ((Test-Path $menu) -and $upgradedLink.TargetPath -eq $exe -and $upgradedLink.Arguments -eq '--startup') 'Major upgrade lost a shortcut or changed startup behavior'
+ $upgradedApproval = Get-ItemPropertyValue -LiteralPath $approvalKey -Name 'EmberRGB.lnk'
+ Check ([Convert]::ToBase64String($upgradedApproval) -eq [Convert]::ToBase64String($approval)) 'Major upgrade changed the disabled startup preference'
+ Run $msiexec "/x $product /qn /norestart"
+ Check (!(Test-Path $exe) -and !(Test-Path $startup) -and (Get-FileHash $settings).Hash -eq $previousSettingsHash) 'Uninstall after major upgrade lost settings or left the app registered for startup'
+ Write-Output "PASS genuine 0.14.0-rc.1 MSI to 0.14.1-rc.1 MSI upgrade, registration replacement, settings preservation and uninstall."
+}
