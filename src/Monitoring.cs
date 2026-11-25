@@ -62,6 +62,9 @@ namespace EmberRGB {
   public string CpuName="Processor",GpuName="Graphics",SensorStatus,ProcessStatus;
   public IDictionary<string,double> GpuAdapterLoads;public string GpuLoadSource;
   public List<AppUsage> Apps=new List<AppUsage>();
+  internal List<AppUsage> GroupedApps {
+   get { return Apps.Count>0||Processes.Count==0?Apps:AppUsageGroups.Group(Processes); }
+  }
   public List<SensorReading> Sensors=new List<SensorReading>();public List<ProcessUsage> Processes=new List<ProcessUsage>();public List<DiskUsage> Disks=new List<DiskUsage>();
  }
  public sealed class MonitoringSampler : IDisposable {

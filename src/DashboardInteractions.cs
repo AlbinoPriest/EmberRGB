@@ -8,7 +8,7 @@ using System.Windows.Media;
 namespace EmberRGB {
  public sealed partial class App {
   void WireMonitorDetails(Border card,string key,bool showIndicator=true){
-   card.Focusable=true;card.Cursor=Cursors.Hand;card.ToolTip=(key=="Cpu"?"CPU busy time across all logical processors. ":key=="Gpu"?"GPU core load from HWiNFO. ":"")+"Open "+(key=="Memory"?"memory":key.ToLowerInvariant())+" details";
+   card.Focusable=true;card.Cursor=Cursors.Hand;card.ToolTip=(key=="Cpu"?"CPU busy time across all logical processors. ":key=="Gpu"?"Load on the displayed graphics adapter. ":"")+"Open "+(key=="Memory"?"memory":key.ToLowerInvariant())+" details";
    card.BorderThickness=new Thickness(1);card.BorderBrush=Brushes.Transparent;var hover=ThemeBrush("CardHoverBrush");var focus=ThemeBrush("AccentBrush");Action update=()=>card.BorderBrush=card.IsKeyboardFocused?focus:card.IsMouseOver?hover:Brushes.Transparent;card.MouseEnter+=(s,e)=>update();card.MouseLeave+=(s,e)=>update();card.GotKeyboardFocus+=(s,e)=>update();card.LostKeyboardFocus+=(s,e)=>update();if(showIndicator&&key!="Power"&&key!="Coolant"){var contents=card.Child;card.Child=null;var layer=new Grid();layer.Children.Add(contents);layer.Children.Add(new TextBlock{Text="↗",FontSize=13,Foreground=MonitorMuted,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Top,IsHitTestVisible=false,ToolTip="View details"});card.Child=layer;}
    System.Windows.Automation.AutomationProperties.SetName(card,(key=="Memory"?"Memory":key)+" details");
    card.MouseLeftButtonUp+=(s,e)=>{if(IsEmbeddedAction(e.OriginalSource as DependencyObject,card))return;e.Handled=true;OpenMonitoringDetail(key);};

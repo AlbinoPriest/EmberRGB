@@ -53,6 +53,9 @@ class HardwareInventoryTests {
  }
 
  static void Memory() {
+  Check(MemoryModuleInfo.Model(" Microsoft Corporation ","None   ")=="Microsoft Corporation","Placeholder RAM part number appeared in the model.");
+  Check(MemoryModuleInfo.Model("To Be Filled By O.E.M.","Unknown")=="","Unreported RAM produced an invented model.");
+  Check(MemoryModuleInfo.Model(" N/A ","DDR5-6000  \0")=="DDR5-6000","Valid part number was lost or left padded.");
   var modules=new List<MemoryModuleInfo>{new MemoryModuleInfo("DDR","34","5600"),new MemoryModuleInfo("DDR","34","5600")};
   Check(MemoryModuleInfo.CommonRate(modules)==5600,"Uniform configured DDR speed lost.");
   modules[1]=new MemoryModuleInfo("DDR","34","5200");

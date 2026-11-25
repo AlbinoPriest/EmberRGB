@@ -58,6 +58,17 @@ namespace EmberRGB {
    current.Sensors.Add(new SensorReading{Metric=SensorMetric.MemoryClock,Unit="MHz",Value=2900});
    ApplyHardwareInventory(current);
    DetailCheck(current.GpuTemperature==32&&current.MemoryDataRate==5800&&!current.Gpu.HasValue,"Matched sensor lost, stale GPU load, or incorrect live DDR rate.");
+
+   current.Processes.Add(new ProcessUsage{Name="emberrgb.network",Id=32,CpuKnown=true,Cpu=8});
+   current.Apps=AppUsageGroups.Group(current.Processes);
+   RenderMonitoring(current);
+   DetailCheck(Object.ReferenceEquals(current.Apps[0],processRows[0].Root.Tag),"Process table recomputed a group that had already been published.");
+   DetailCheck(monitorText["GpuLeaderName"].Text=="App GPU usage unavailable","Absent GPU counters left the card in a perpetual loading state.");
+   var next=new MonitorSnapshot{Processes=current.Processes,Apps=current.Apps};
+   monitorNetwork.Ready=true;
+   RenderMonitoring(next);
+   DetailCheck(renderedLeaderNetworkReady,"Leader cache did not respond to a network state change.");
+   monitorNetwork.Ready=false;
   }
   public static void VerifyDetails(string directory){
    var app=new App();app.settings=new Settings();using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI"))app.window=(Window)XamlReader.Load(xaml);app.ConfigureUx();app.ConfigureMouse();app.ConfigureAmbient();app.ConfigureMonitoring();app.ConfigureMonitoringDetails();app.ConfigureSystemSpecs();app.ConfigureShell();

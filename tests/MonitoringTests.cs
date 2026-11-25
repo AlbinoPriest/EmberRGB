@@ -76,6 +76,7 @@ namespace EmberRGB {
 
    var longNames=new MonitorSnapshot{CpuName="Fixture CPU with a deliberately long model number and a full architecture description",
     GpuName="Fixture graphics adapter with a deliberately long manufacturer, chip name and board revision",Cpu=24,Gpu=12};
+   app.systemSpecsInventory=new SystemSpecInventory{MemoryModel="Fixture DIMM manufacturer and part number with a very long revision identifier"};
    app.RenderMonitoring(longNames);
    foreach(bool expanded in new[]{false,true}) {
     app.settings.SidebarExpanded=expanded;
@@ -96,6 +97,14 @@ namespace EmberRGB {
      text.TextTrimming!=TextTrimming.CharacterEllipsis || !Equals(text.ToolTip,text.Text))
      throw new Exception(name+" · "+key+" header clipped or full model inaccessible.");
    }
+   var memoryLabel=monitorText["MemoryModel"];
+   var memoryLayer=(Grid)((Border)monitorMiddleGrid.Children[0]).Child;
+   var indicator=(TextBlock)memoryLayer.Children[1];
+   Rect labelBounds=memoryLabel.TransformToAncestor(memoryLayer).TransformBounds(new Rect(memoryLabel.RenderSize));
+   Rect indicatorBounds=indicator.TransformToAncestor(memoryLayer).TransformBounds(new Rect(indicator.RenderSize));
+   if(memoryLabel.Text.Length>0 && (memoryLabel.ActualWidth<=0 || labelBounds.Right>indicatorBounds.Left-2 ||
+      memoryLabel.TextTrimming!=TextTrimming.CharacterEllipsis || !Equals(memoryLabel.ToolTip,memoryLabel.Text)))
+    throw new Exception(name+" · RAM model overlaps the detail indicator or cannot expose its full name.");
    var bitmap=new RenderTargetBitmap((int)size.Width,(int)size.Height,96,96,PixelFormats.Pbgra32);
    bitmap.Render(root);
    var encoder=new PngBitmapEncoder();

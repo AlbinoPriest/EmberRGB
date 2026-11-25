@@ -8,6 +8,19 @@ namespace EmberRGB {
   public readonly string Name;
   public readonly bool Ddr, DoubleClock;
   public readonly double? ConfiguredRate;
+  static readonly HashSet<string> EmptyLabels=new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+   "None","Unknown","Unspecified","Not Specified","Not Provided","Not Available","N/A",
+   "Default string","To Be Filled By O.E.M.","To Be Filled By OEM"
+  };
+  static string Label(string text) {
+   if (text==null) return null;
+   text=text.Trim().TrimEnd('\0').TrimEnd();
+   return text.Length==0 || EmptyLabels.Contains(text)?null:text;
+  }
+  public static string Model(string manufacturer,string part) {
+   return String.Join(" ",new[]{Label(manufacturer),Label(part)}.Where(value=>value!=null).Distinct(StringComparer.OrdinalIgnoreCase));
+  }
+
   public MemoryModuleInfo(string name, string smbiosType, string configured) {
    Name = name;
    DoubleClock = new[]{"20","21","22","24","26","34"}.Contains(smbiosType);
