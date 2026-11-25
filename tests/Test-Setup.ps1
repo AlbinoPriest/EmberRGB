@@ -43,6 +43,7 @@ function Run([string]$File,[string]$Arguments,[int]$Expected=0) {
     if ($recent) { $operationLog = $recent.FullName }
    }
    if ($operationLog -and (Test-Path $operationLog)) {
+    if ($env:EMBER_SETUP_EVIDENCE) { Copy-Item -LiteralPath $operationLog -Destination (Join-Path $env:EMBER_SETUP_EVIDENCE 'failed-msi.log') -Force }
     $failure = Select-String -LiteralPath $operationLog -Pattern 'Return value 3' -Context 16,2 | Select-Object -First 1
     if ($failure) { $failure.Context.PreContext; $failure.Line; $failure.Context.PostContext }
     else { Get-Content -LiteralPath $operationLog -Tail 20 }
@@ -256,8 +257,15 @@ if ($LegacyPackageDirectory) {
  [IO.File]::WriteAllBytes($startup,$savedStartup)
 }
 $rollbackLog = Join-Path $work 'rollback.log'
+# SecureRepair retains the precise source MSI filename across rollback. Exercise
+# the same verified bytes, source directory and digest filename as EmberRGB Setup.
+$cache = Join-Path $data 'SetupCache'
+[void][IO.Directory]::CreateDirectory($cache)
+$repairMedia = Join-Path $cache ((Get-FileHash $msi -Algorithm SHA256).Hash+'.msi')
+if (!(Test-Path -LiteralPath $repairMedia)) { Copy-Item -LiteralPath $msi -Destination $repairMedia }
+Check ((Get-FileHash $repairMedia).Hash -eq (Get-FileHash $msi).Hash) 'Rollback fixture differs from shipped setup media'
 Write-Output "Product state before interrupted legacy migration: $(Read-Registration)"
-Run $msiexec ('/i "'+$msi+'" TRANSFORMS="'+$transform+'" /qn /norestart EMBER_FIXTURE_FAIL=1 /l*v "'+$rollbackLog+'"') 1603
+Run $msiexec ('/i "'+$repairMedia+'" TRANSFORMS="'+$transform+'" /qn /norestart EMBER_FIXTURE_FAIL=1 /l*v "'+$rollbackLog+'"') 1603
 Write-Output "Product state after interrupted legacy migration: $(Read-Registration)"
 Check ((Get-Content $rollbackLog -Raw).Contains('Intentional rollback fixture')) 'MSI failed before the rollback fixture'
 Check ((Get-FileHash $exe).Hash -eq $oldHash -and (Get-FileHash $settings).Hash -eq $settingsHash -and (Get-FileHash $startup).Hash -eq $startupHash) 'Rollback lost previous files, preferences or startup'

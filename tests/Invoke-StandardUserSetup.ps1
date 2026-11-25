@@ -118,7 +118,7 @@ try {
         }
     }
 } finally {
-    foreach ($logName in @('server-default.log','setup.log','repair-msi.log','legacy-upgrade-msi.log','rollback-retry-msi.log')) {
+    foreach ($logName in @('server-default.log','setup.log','repair-msi.log','legacy-upgrade-msi.log','rollback-retry-msi.log','failed-msi.log')) {
         $log = Join-Path $root ('result\'+$logName)
         if (Test-Path -LiteralPath $log) {
             if ($logName -notlike '*-msi.log') { Get-Content -LiteralPath $log }
