@@ -26,11 +26,21 @@ function Get-NetworkTrace {
     if ($LASTEXITCODE -ne 0) {throw 'Could not enumerate runner ETW sessions.'}
     $rows | Where-Object {$_ -match 'EmberRGB\.Network\.'}
 }
-function Invoke-Program($path,$arguments) {
-    $process = Start-Process -FilePath $path -ArgumentList $arguments -PassThru -NoNewWindow
+function Invoke-Program([string]$path,[string[]]$arguments) {
+    # These switches, SIDs and integer ports contain no whitespace. The
+    # executable path is separate so a package directory may contain spaces.
+    $start = [Diagnostics.ProcessStartInfo]::new($path, ($arguments -join ' '))
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $process = [Diagnostics.Process]::Start($start)
     try {
+        # Retain the kernel handle even when registration finishes before the
+        # PowerShell caller starts waiting.
+        $null = $process.Handle
         if (!$process.WaitForExit(60000)) {throw "Timed out waiting for $path."}
-        if ($process.ExitCode -ne 0) {throw "$path exited with code $($process.ExitCode)."}
+        $code = $process.ExitCode
+        if ($null -eq $code) {throw "$path exited without an available process exit code."}
+        if ($code -ne 0) {throw "$path exited with code $code."}
     } finally {$process.Dispose()}
 }
 function Confirm-Workload($kind,$app,$peer) {
