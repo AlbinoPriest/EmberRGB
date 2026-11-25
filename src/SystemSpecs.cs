@@ -1,42 +1,130 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using System.Management;
-using System.Net.NetworkInformation;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 
 namespace EmberRGB {
- public sealed class SystemSpecItem {public string Category,Name;public readonly List<KeyValuePair<string,string>> Fields=new List<KeyValuePair<string,string>>();public void Add(string name,string value){if(!String.IsNullOrWhiteSpace(value))Fields.Add(new KeyValuePair<string,string>(name,value.Trim()));}}
- public sealed class SystemSpecInventory {
-  public readonly List<SystemSpecItem> Items=new List<SystemSpecItem>();public readonly List<string> Unavailable=new List<string>();public DateTime ReadAt;
-  static string Value(ManagementBaseObject row,string key){try{var value=row[key];return value==null?null:Convert.ToString(value,CultureInfo.InvariantCulture);}catch{return null;}}
-  static string Units(string value,string unit){double number;return Double.TryParse(value,NumberStyles.Float,CultureInfo.InvariantCulture,out number)&&number>0?number.ToString("0.##",CultureInfo.CurrentCulture)+" "+unit:null;}
-  public static string Size(string value,bool allowZero=false){double number;return Double.TryParse(value,NumberStyles.Float,CultureInfo.InvariantCulture,out number)&&(number>0||(allowZero&&number==0))?(number/(1024*1024*1024)).ToString("0.#",CultureInfo.CurrentCulture)+" GiB":null;}
-  void Query(string category,string query,Action<ManagementBaseObject> publish){try{var options=new EnumerationOptions{ReturnImmediately=false,Timeout=TimeSpan.FromSeconds(8)};using(var search=new ManagementObjectSearcher(new ManagementScope(@"\\.\root\cimv2"),new ObjectQuery(query),options))using(var rows=search.Get())foreach(ManagementBaseObject row in rows)using(row)publish(row);}catch{Unavailable.Add(category);}}
-  public static SystemSpecInventory Read(){var result=new SystemSpecInventory{ReadAt=DateTime.Now};
-   result.Query("Processor","SELECT Name,Manufacturer,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed,SocketDesignation FROM Win32_Processor",row=>{var item=new SystemSpecItem{Category="Processor",Name=Value(row,"Name")??"Processor"};item.Add("Manufacturer",Value(row,"Manufacturer"));item.Add("Cores / logical processors",Value(row,"NumberOfCores")+" / "+Value(row,"NumberOfLogicalProcessors"));item.Add("Firmware-reported maximum clock",Units(Value(row,"MaxClockSpeed"),"MHz"));item.Add("Socket designation",Value(row,"SocketDesignation"));result.Items.Add(item);});
-   result.Query("Graphics","SELECT Name,AdapterCompatibility,DriverVersion,VideoModeDescription FROM Win32_VideoController",row=>{var item=new SystemSpecItem{Category="Graphics",Name=Value(row,"Name")??"Graphics adapter"};item.Add("Manufacturer",Value(row,"AdapterCompatibility"));item.Add("Driver version",Value(row,"DriverVersion"));item.Add("Current display mode",Value(row,"VideoModeDescription"));result.Items.Add(item);});
-   result.Query("Motherboard","SELECT Manufacturer,Product,Version FROM Win32_BaseBoard",row=>{var item=new SystemSpecItem{Category="Motherboard",Name=Value(row,"Product")??"Motherboard"};item.Add("Manufacturer",Value(row,"Manufacturer"));item.Add("Board version",Value(row,"Version"));result.Items.Add(item);});
-   result.Query("Firmware","SELECT Manufacturer,SMBIOSBIOSVersion,ReleaseDate FROM Win32_BIOS",row=>{var item=new SystemSpecItem{Category="Firmware",Name=Value(row,"SMBIOSBIOSVersion")??"BIOS / UEFI"};item.Add("Manufacturer",Value(row,"Manufacturer"));string date=Value(row,"ReleaseDate");if(!String.IsNullOrEmpty(date))try{item.Add("Release date",ManagementDateTimeConverter.ToDateTime(date).ToString("d"));}catch{}result.Items.Add(item);});
-   result.Query("Memory","SELECT Manufacturer,PartNumber,Capacity,ConfiguredClockSpeed,Speed,DeviceLocator,SMBIOSMemoryType FROM Win32_PhysicalMemory",row=>{var item=new SystemSpecItem{Category="Memory",Name=(Value(row,"Manufacturer")+" "+Value(row,"PartNumber")).Trim()};if(item.Name.Length==0)item.Name="Memory module";item.Add("Capacity",Size(Value(row,"Capacity")));item.Add("Slot",Value(row,"DeviceLocator"));string type=Value(row,"SMBIOSMemoryType");item.Add("Type",type=="34"?"DDR5":type=="26"?"DDR4":type=="24"?"DDR3":null);item.Add("Configured data rate · firmware",Units(Value(row,"ConfiguredClockSpeed"),"MT/s"));item.Add("Reported module data rate",Units(Value(row,"Speed"),"MT/s"));result.Items.Add(item);});
-   result.Query("Physical storage","SELECT Model,Size,InterfaceType,MediaType FROM Win32_DiskDrive",row=>{var item=new SystemSpecItem{Category="Physical storage",Name=Value(row,"Model")??"Disk"};item.Add("Capacity",Size(Value(row,"Size")));item.Add("Reported interface",Value(row,"InterfaceType"));item.Add("Media",Value(row,"MediaType"));result.Items.Add(item);});
-   result.Query("Volumes","SELECT DeviceID,FileSystem,Size,FreeSpace FROM Win32_LogicalDisk WHERE DriveType=3",row=>{var item=new SystemSpecItem{Category="Volumes",Name=Value(row,"DeviceID")??"Volume"};item.Add("Filesystem",Value(row,"FileSystem"));item.Add("Capacity",Size(Value(row,"Size")));item.Add("Free space at inventory refresh",Size(Value(row,"FreeSpace"),true));result.Items.Add(item);});
-   result.Query("Audio","SELECT Name,Manufacturer FROM Win32_SoundDevice",row=>{var item=new SystemSpecItem{Category="Audio",Name=Value(row,"Name")??"Audio device"};item.Add("Manufacturer",Value(row,"Manufacturer"));result.Items.Add(item);});
-   result.Query("Windows","SELECT Caption,Version,BuildNumber,OSArchitecture FROM Win32_OperatingSystem",row=>{var item=new SystemSpecItem{Category="Windows",Name=Value(row,"Caption")??"Windows"};item.Add("Version",Value(row,"Version"));item.Add("Build",Value(row,"BuildNumber"));item.Add("Architecture",Value(row,"OSArchitecture"));result.Items.Add(item);});
-   try{foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces().Where(a=>a.NetworkInterfaceType!=NetworkInterfaceType.Loopback&&a.NetworkInterfaceType!=NetworkInterfaceType.Tunnel)){var item=new SystemSpecItem{Category="Network",Name=adapter.Name};item.Add("Adapter",adapter.Description);item.Add("Type",adapter.NetworkInterfaceType.ToString());item.Add("State",adapter.OperationalStatus.ToString());if(adapter.Speed>0)item.Add("Reported link speed",(adapter.Speed/1000000.0).ToString("0.#")+" Mb/s");result.Items.Add(item);}}catch{result.Unavailable.Add("Network");}
-   return result;
-  }
- }
  public sealed partial class App {
   ScrollViewer systemSpecsPage;StackPanel systemSpecsItems;TextBlock systemSpecsStatus;Button systemSpecsRefresh;SystemSpecInventory systemSpecsInventory;bool systemSpecsLoading;
-  void ConfigureSystemSpecs(){var body=new StackPanel();var header=new Grid{Margin=new Thickness(0,0,0,14)};header.ColumnDefinitions.Add(new ColumnDefinition());header.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});var intro=new StackPanel();intro.Children.Add(MonitorLabel("System specs",20));var note=MonitorLabel("Your hardware, firmware and Windows configuration.",12);note.Foreground=MonitorMuted;note.TextWrapping=TextWrapping.Wrap;note.Margin=new Thickness(0,6,12,0);intro.Children.Add(note);header.Children.Add(intro);systemSpecsRefresh=new Button{Content="Refresh specs",FontSize=11,Padding=new Thickness(10,7,10,7),VerticalAlignment=VerticalAlignment.Top};systemSpecsRefresh.Click+=async(s,e)=>await LoadSystemSpecs(true);Grid.SetColumn(systemSpecsRefresh,1);header.Children.Add(systemSpecsRefresh);body.Children.Add(header);systemSpecsStatus=MonitorLabel("Inventory loads when you open this page.",11);systemSpecsStatus.Foreground=MonitorMuted;systemSpecsStatus.TextWrapping=TextWrapping.Wrap;systemSpecsStatus.Margin=new Thickness(0,0,0,16);body.Children.Add(systemSpecsStatus);var inventoryNote=MonitorLabel("Firmware clock/data-rate values describe configuration, rather than live measurements. Inventory is cached until Refresh specs. Serial numbers, network addresses and account details are not collected.",11);inventoryNote.Foreground=MonitorMuted;inventoryNote.TextWrapping=TextWrapping.Wrap;inventoryNote.Margin=new Thickness(0,8,0,12);body.Children.Add(new Expander{Header="About this inventory",Content=inventoryNote,Foreground=window.Foreground,Margin=new Thickness(0,0,0,16)});systemSpecsItems=new StackPanel();body.Children.Add(systemSpecsItems);systemSpecsPage=new ScrollViewer{Style=(Style)window.FindResource(typeof(ScrollViewer)),Content=body,Visibility=Visibility.Collapsed,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};Grid.SetRow(systemSpecsPage,1);Grid.SetRowSpan(systemSpecsPage,3);Find<Grid>("ContentRoot").Children.Add(systemSpecsPage);Find<Button>("SpecsNav").Click+=(s,e)=>SystemSpecsPage();}
+  void ConfigureSystemSpecs(){ConfigureInventoryRefresh();var body=new StackPanel();var header=new Grid{Margin=new Thickness(0,0,0,14)};header.ColumnDefinitions.Add(new ColumnDefinition());header.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});var intro=new StackPanel();intro.Children.Add(MonitorLabel("System specs",20));var note=MonitorLabel("Your hardware, firmware and Windows configuration.",12);note.Foreground=MonitorMuted;note.TextWrapping=TextWrapping.Wrap;note.Margin=new Thickness(0,6,12,0);intro.Children.Add(note);header.Children.Add(intro);systemSpecsRefresh=new Button{Content="Refresh specs",FontSize=11,Padding=new Thickness(10,7,10,7),VerticalAlignment=VerticalAlignment.Top};systemSpecsRefresh.Click+=async(s,e)=>await LoadSystemSpecs(true);Grid.SetColumn(systemSpecsRefresh,1);header.Children.Add(systemSpecsRefresh);body.Children.Add(header);systemSpecsStatus=MonitorLabel("Reading Windows hardware inventory…",11);systemSpecsStatus.Foreground=MonitorMuted;systemSpecsStatus.TextWrapping=TextWrapping.Wrap;systemSpecsStatus.Margin=new Thickness(0,0,0,16);body.Children.Add(systemSpecsStatus);var inventoryNote=MonitorLabel("Windows reports firmware configuration and device identities. Hardware changes, resume and Refresh specs renew the cached snapshot.",11);inventoryNote.Foreground=MonitorMuted;inventoryNote.TextWrapping=TextWrapping.Wrap;inventoryNote.Margin=new Thickness(0,8,0,12);body.Children.Add(new Expander{Header="About this inventory",Content=inventoryNote,Foreground=window.Foreground,Margin=new Thickness(0,0,0,16)});systemSpecsItems=new StackPanel();body.Children.Add(systemSpecsItems);systemSpecsPage=new ScrollViewer{Style=(Style)window.FindResource(typeof(ScrollViewer)),Content=body,Visibility=Visibility.Collapsed,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};Grid.SetRow(systemSpecsPage,1);Grid.SetRowSpan(systemSpecsPage,3);Find<Grid>("ContentRoot").Children.Add(systemSpecsPage);Find<Button>("SpecsNav").Click+=(s,e)=>SystemSpecsPage();}
   async void SystemSpecsPage(){HideMonitoring();HideAmbient();Find<Grid>("LightingPage").Visibility=Visibility.Collapsed;Find<ScrollViewer>("LightingScroll").Visibility=Visibility.Collapsed;Find<ScrollViewer>("MousePage").Visibility=Visibility.Collapsed;Find<ScrollViewer>("SettingsPage").Visibility=Visibility.Collapsed;foreach(string id in new[]{"LightingStatus","ApplyBar","MouseApplyBar"})Find<Border>(id).Visibility=Visibility.Collapsed;systemSpecsPage.Visibility=Visibility.Visible;Navigation("SpecsNav");Find<TextBlock>("PageTitle").Text="Hardware details, kept close.";await LoadSystemSpecs(false);}
   void HideSystemSpecs(){if(systemSpecsPage!=null)systemSpecsPage.Visibility=Visibility.Collapsed;}
-  async Task LoadSystemSpecs(bool refresh){if(systemSpecsLoading)return;if(systemSpecsInventory!=null&&!refresh){RenderSystemSpecs();return;}systemSpecsLoading=true;systemSpecsRefresh.IsEnabled=false;systemSpecsStatus.Text="Reading Windows hardware inventory…";try{var inventory=await Task.Run(()=>SystemSpecInventory.Read());if(quitting)return;systemSpecsInventory=inventory;RenderSystemSpecs();}catch{if(!quitting)systemSpecsStatus.Text="Windows hardware inventory is unavailable. Try Refresh specs.";}finally{systemSpecsLoading=false;if(!quitting)systemSpecsRefresh.IsEnabled=true;}}
+  bool monitoringSuspended;
+  int inventoryGeneration;
+  readonly DispatcherTimer inventoryDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+  void ConfigureInventoryRefresh() {
+   window.SourceInitialized += (s,e) => HwndSource.FromHwnd(new WindowInteropHelper(window).Handle).AddHook(InventoryMessage);
+   window.Closed += (s,e) => inventoryDebounce.Stop();
+   inventoryDebounce.Tick += async (s,e) => {
+    inventoryDebounce.Stop();
+    if (InventoryVisible) await LoadSystemSpecs(false);
+   };
+
+   window.IsVisibleChanged += (s,e) => EnsureVisibleInventory();
+   window.StateChanged += (s,e) => EnsureVisibleInventory();
+  }
+
+  bool InventoryVisible { get { return !quitting && !monitoringSuspended && window.Opacity>0 && window.IsVisible && window.WindowState!=WindowState.Minimized &&
+   (MonitoringVisible || (systemSpecsPage!=null && systemSpecsPage.Visibility==Visibility.Visible)); } }
+
+  async void EnsureVisibleInventory() {
+   if (InventoryVisible && systemSpecsInventory==null && !inventoryDebounce.IsEnabled) await LoadSystemSpecs(false);
+  }
+
+  IntPtr InventoryMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled) {
+   if (message!=0x219 && message!=0x218) return IntPtr.Zero;
+   long change=wParam.ToInt64();
+   if (message==0x218 && change==4) {
+    monitoringSuspended=true;
+    MonitoringVisibility();
+    return IntPtr.Zero;
+   }
+   if ((message==0x219 && (change==7 || change==0x8000 || change==0x8004)) ||
+       (message==0x218 && (change==7 || change==18))) {
+    inventoryGeneration++;
+    systemSpecsInventory=null;
+    if (systemSpecsPage.Visibility==Visibility.Visible) { systemSpecsItems.Children.Clear(); systemSpecsStatus.Text="Hardware changed · refreshing inventory…"; }
+    renderedDisks=detailRenderedDisks=null;
+    inventoryDebounce.Stop();
+    if (message==0x218) { monitoringSuspended=false; MonitoringVisibility(); }
+    if (InventoryVisible) inventoryDebounce.Start();
+   }
+   return IntPtr.Zero;
+  }
+
+  async Task LoadSystemSpecs(bool refresh,Func<SystemSpecInventory> read=null) {
+   if (refresh) { inventoryGeneration++; systemSpecsInventory=null; systemSpecsItems.Children.Clear(); }
+   if (systemSpecsInventory!=null) { if (systemSpecsPage.Visibility==Visibility.Visible) RenderSystemSpecs(); return; }
+   if (systemSpecsLoading || quitting) return;
+   systemSpecsLoading=true;
+   systemSpecsRefresh.IsEnabled=false;
+   systemSpecsStatus.Text="Reading Windows hardware inventory…";
+   int generation=inventoryGeneration;
+   SystemSpecInventory acquired=null;
+   try { acquired=await Task.Run(read??SystemSpecInventory.Read).ConfigureAwait(false); }
+   catch { /* Preserve basic counters when Windows inventory providers fail. */ }
+   if (window.Dispatcher.HasShutdownStarted) return;
+   await window.Dispatcher.InvokeAsync(()=>{
+    systemSpecsLoading=false;
+    if (quitting) return;
+    systemSpecsRefresh.IsEnabled=true;
+    if (generation!=inventoryGeneration) {
+     if (!inventoryDebounce.IsEnabled) EnsureVisibleInventory();
+     return;
+    }
+    if (acquired==null) {
+     systemSpecsStatus.Text="Windows hardware inventory is unavailable. Try Refresh specs.";
+     return;
+    }
+    systemSpecsInventory=acquired;
+    renderedDisks=detailRenderedDisks=null;
+    if (systemSpecsPage.Visibility==Visibility.Visible) RenderSystemSpecs();
+   });
+  }
+  string VolumeCaption(string letter) {
+   string model=systemSpecsInventory==null?null:systemSpecsInventory.Storage.Model(letter);
+   return model==null?letter:letter+" · "+model;
+  }
+  string activeGpuIdentity,activeGpuLoadSource;
+  void ApplyHardwareInventory(MonitorSnapshot sample) {
+   var inventory=systemSpecsInventory;
+   string gpuIdentity=sample.GpuName;
+   if (inventory!=null) {
+    if (!String.IsNullOrEmpty(inventory.CpuModel) && (inventory.ProcessorCount==1 || sample.CpuName=="Processor")) sample.CpuName=inventory.CpuModel;
+    var selected=inventory.DashboardAdapter;
+    if (selected!=null) {
+     if (!GraphicsAdapterInfo.MatchesSensor(inventory.Adapters, selected, sample.GpuName)) {
+      sample.Gpu=sample.GpuTemperature=sample.GpuClock=sample.GpuHotspot=sample.GpuMemoryClock=null;
+      sample.GpuPower=sample.GpuMemoryAllocated=sample.GpuMemoryTotal=null;
+      sample.GpuLoadSource=null;
+     }
+     sample.GpuName=selected.Name;
+     gpuIdentity=selected.Luid;
+     double load;
+     if (sample.GpuAdapterLoads!=null && sample.GpuAdapterLoads.TryGetValue(selected.Luid,out load)) {
+      sample.Gpu=load;
+      sample.GpuLoadSource="Windows GPU Engine · busiest engine on this adapter";
+     }
+    } else if (sample.GpuName=="Graphics" && !String.IsNullOrEmpty(inventory.WmiGraphicsCaption)) {
+     sample.GpuName=inventory.WmiGraphicsCaption;
+    }
+    var clock=inventory.CanDoubleMemoryClock?sample.Sensors.FirstOrDefault(r=>r.Metric==SensorMetric.MemoryClock && r.Unit=="MHz" && r.Value>0):null;
+    sample.MemoryDataRate=clock==null?inventory.ConfiguredRate:(double?)(2*clock.Value);
+    sample.MemoryDataRateSource=clock==null?"Firmware configuration":"Live DDR clock × 2";
+   }
+   if (!String.Equals(gpuIdentity,activeGpuIdentity,StringComparison.OrdinalIgnoreCase)) {
+    foreach (var history in detailHistories.Where(p=>p.Key.StartsWith("Gpu",StringComparison.Ordinal))) history.Value.Clear();
+    activeGpuIdentity=gpuIdentity;
+   } else if (activeGpuLoadSource!=sample.GpuLoadSource && detailHistories.ContainsKey("Gpu")) {
+    detailHistories["Gpu"].Clear();
+   }
+   activeGpuLoadSource=sample.GpuLoadSource;
+  }
+
   void RenderSystemSpecs(){if(systemSpecsInventory==null)return;systemSpecsItems.Children.Clear();foreach(var category in systemSpecsInventory.Items.GroupBy(i=>i.Category)){var title=MonitorLabel(category.Key,15);title.Margin=new Thickness(0,4,0,10);systemSpecsItems.Children.Add(title);foreach(var item in category){var panel=new StackPanel();var name=MonitorLabel(item.Name,14);name.TextWrapping=TextWrapping.Wrap;panel.Children.Add(name);foreach(var field in item.Fields){var line=new Grid{Margin=new Thickness(0,9,0,0)};line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1.25,GridUnitType.Star)});var label=MonitorLabel(field.Key,11);label.Foreground=MonitorMuted;label.TextWrapping=TextWrapping.Wrap;label.Margin=new Thickness(0,0,12,0);line.Children.Add(label);var value=MonitorLabel(field.Value,12);value.TextWrapping=TextWrapping.Wrap;Grid.SetColumn(value,1);line.Children.Add(value);panel.Children.Add(line);}systemSpecsItems.Children.Add(new Border{Child=panel,Background=ThemeBrush("SurfaceBrush"),CornerRadius=new CornerRadius(14),Padding=new Thickness(16),Margin=new Thickness(0,0,0,12)});}}
    systemSpecsStatus.Text="Windows-reported inventory · refreshed "+systemSpecsInventory.ReadAt.ToString("t")+" · cached snapshot"+(systemSpecsInventory.Unavailable.Count>0?"\nUnavailable: "+String.Join(", ",systemSpecsInventory.Unavailable.Distinct()):"");
   }

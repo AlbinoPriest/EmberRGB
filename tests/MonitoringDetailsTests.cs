@@ -2,6 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
@@ -12,6 +15,47 @@ namespace EmberRGB {
  public sealed partial class App {
   static void DetailCheck(bool good,string message){if(!good)throw new Exception(message);}
   static void RenderDetailFixture(Window target,int width,int height,string path){var content=(FrameworkElement)target.Content;if(!content.Resources.MergedDictionaries.Contains(target.Resources))content.Resources.MergedDictionaries.Add(target.Resources);target.Content=null;content.SetValue(System.Windows.Documents.TextElement.ForegroundProperty,target.Foreground);content.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,target.FontFamily);var panel=content as Panel;if(panel!=null)panel.Background=target.Background;content.Measure(new Size(width,height));content.Arrange(new Rect(0,0,width,height));content.UpdateLayout();if(path!=null){var bitmap=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);bitmap.Render(content);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using(var stream=File.Create(path))encoder.Save(stream);}target.Content=content;}
+  static void DrainInventory(Task task, Window window) {
+   var frame=new DispatcherFrame();
+   task.ContinueWith(t=>window.Dispatcher.BeginInvoke(new Action(()=>frame.Continue=false)));
+   Dispatcher.PushFrame(frame);
+   task.GetAwaiter().GetResult();
+  }
+  void VerifyInventoryCycle() {
+   int reads=0;
+   int ui=Thread.CurrentThread.ManagedThreadId;
+   using(var release=new ManualResetEventSlim(false)) {
+    var pending=LoadSystemSpecs(true,()=> {
+     Interlocked.Increment(ref reads);
+     if(Thread.CurrentThread.ManagedThreadId==ui) throw new Exception("Inventory ran on the UI thread.");
+     if(!release.Wait(TimeSpan.FromSeconds(10)))throw new Exception("Inventory fixture timed out.");
+     return new SystemSpecInventory{CpuModel="Removed processor"};
+    });
+    LoadSystemSpecs(false,()=>{Interlocked.Increment(ref reads);return new SystemSpecInventory();}).GetAwaiter().GetResult();
+    bool handled=false;
+    InventoryMessage(IntPtr.Zero,0x219,new IntPtr(7),IntPtr.Zero,ref handled);
+    release.Set();
+    DrainInventory(pending,window);
+    DetailCheck(reads==1&&systemSpecsInventory==null,"Concurrent read duplicated work or published superseded inventory.");
+   }
+   var discrete=new GraphicsAdapterInfo{Name="Discrete model with a long name",Luid="0x00000001_0x00000123",DedicatedVideoBytes=8000000000};
+   var live=new SystemSpecInventory{CpuModel="Windows CPU model with a long name",ProcessorCount=1,
+    MemoryModel="DIMM manufacturer and part number",ConfiguredRate=5600,CanDoubleMemoryClock=true};
+   live.Adapters.Add(new GraphicsAdapterInfo{Name="Integrated model",Luid="0x00000000_0x00000123"});
+   live.Adapters.Add(discrete);live.DashboardAdapter=discrete;
+   DrainInventory(LoadSystemSpecs(false,()=>live),window);
+   var current=new MonitorSnapshot{GpuName="Integrated model",GpuTemperature=90,GpuMemoryAllocated=5000};
+   current.GpuAdapterLoads=new System.Collections.Generic.Dictionary<string,double>{{discrete.Luid,0}};
+   ApplyHardwareInventory(current);
+   RenderMonitoring(current);
+   DetailCheck(current.Gpu==0&&!current.GpuTemperature.HasValue&&!current.GpuMemoryAllocated.HasValue,"Stale or wrong-adapter telemetry reached the dashboard.");
+   DetailCheck(monitorText["GpuName"].Text==discrete.Name&&monitorText["CpuName"].Text==live.CpuModel&&monitorText["MemoryModel"].Text==live.MemoryModel,"Monitoring missed cached hardware names.");
+   DetailCheck(monitorRamSpeed.Text.Contains("5600")&&monitorRamSpeed.Text.Contains("Configured"),"Configured memory speed is missing or presented as measured.");
+   current=new MonitorSnapshot{GpuName=discrete.Name,GpuTemperature=32};
+   current.Sensors.Add(new SensorReading{Metric=SensorMetric.MemoryClock,Unit="MHz",Value=2900});
+   ApplyHardwareInventory(current);
+   DetailCheck(current.GpuTemperature==32&&current.MemoryDataRate==5800&&!current.Gpu.HasValue,"Matched sensor lost, stale GPU load, or incorrect live DDR rate.");
+  }
   public static void VerifyDetails(string directory){
    var app=new App();app.settings=new Settings();using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI"))app.window=(Window)XamlReader.Load(xaml);app.ConfigureUx();app.ConfigureMouse();app.ConfigureAmbient();app.ConfigureMonitoring();app.ConfigureMonitoringDetails();app.ConfigureSystemSpecs();app.ConfigureShell();
    var fixture=new MonitorSnapshot{Cpu=12,Gpu=9,CpuTemperature=36,GpuTemperature=28,CpuClock=5300,CpuAverageClock=3000,CpuClockLabel="Fastest P-core",GpuClock=750,CpuFan=978,CpuPower=31,GpuPower=29,PsuPowerOut=158,PsuPowerIn=177,PsuPowerInEstimated=true,PsuName="Corsair RM1000i",CoolantTemperature=25,CoolantSource="ASUS · Water In T Sensor",MemoryTotal=32UL*1024*1024*1024,MemoryAvailable=16UL*1024*1024*1024,Download=17408,Upload=2048,CpuName="Fixture processor",GpuName="Fixture graphics",SensorStatus="Fixture"};fixture.Disks.Add(new DiskUsage{Name="C:\\",Total=1000000,Free=400000});fixture.Processes.Add(new ProcessUsage{Name="Fixture",Id=1,Cpu=2,CpuKnown=true,Memory=4*1024*1024,Gpu=1});app.monitorLast=fixture;
@@ -19,6 +63,7 @@ namespace EmberRGB {
    foreach(string key in new[]{"Cpu","Gpu","Memory","Network","Storage","Power","Coolant"}){app.MonitoringPage();app.OpenDetailPage(key,null);DetailCheck(app.monitoringDetailPage!=null&&!app.window.IsVisible&&Application.Current.Windows.Count==1,"Details must stay in the one existing window");if(key=="Gpu")DetailCheck(app.detailMetrics.Last().Root.Visibility==Visibility.Collapsed,"Unassigned GPU fan card must disappear");if(key=="Power")DetailCheck(app.monitoringDetailNotes.Text.Contains("estimate"),"Estimated PSU input must be explicit");RenderDetailFixture(app.window,720,480,directory==null?null:Path.Combine(directory,"detail-"+key.ToLowerInvariant()+"-compact.png"));app.CloseMonitoringDetails();}
    app.MonitoringPage();app.OpenDetailPage("Cpu",null);RenderDetailFixture(app.window,960,640,directory==null?null:Path.Combine(directory,"detail-cpu-wide.png"));DetailCheck(app.detailMetrics[0].Root.ActualWidth<460&&app.detailMetrics[0].Root.ActualWidth>300,"Wide details must use two columns");app.ReturnFromMonitoringDetails();DetailCheck(app.monitoringDetailPage==null&&app.monitoringPage.Visibility==Visibility.Visible,"Back must restore the dashboard");app.PauseMonitoringDetails();DetailCheck(!app.detailHistories["Cpu"].Points.Last().Value.HasValue,"Pause must insert a graph gap");
    var selected=new AppUsage{Name="Fixture",ProcessIds=new[]{1},Memory=4*1024*1024};app.MonitoringPage();app.OpenDetailPage("Process",selected);app.PublishMonitoringDetails(fixture);DetailCheck(app.processCpuHistory.Points.Last().Value==2,"Process detail lost selected PID metrics");fixture.Processes[0].Name="Different process";app.PublishMonitoringDetails(fixture);DetailCheck(!app.processCpuHistory.Points.Last().Value.HasValue,"Reused PID with another name must not become the selected app");DetailCheck(app.monitoringDetailSummary.Text.Contains("exited"),"Exited process needs a clear state");RenderDetailFixture(app.window,960,640,directory==null?null:Path.Combine(directory,"detail-process.png"));app.CloseMonitoringDetails();
+   app.VerifyInventoryCycle();
    app.systemSpecsInventory=new SystemSpecInventory{ReadAt=DateTime.Now};foreach(string category in new[]{"Processor","Graphics","Motherboard","Firmware","Memory","Physical storage","Volumes","Audio","Windows","Network"}){var item=new SystemSpecItem{Category=category,Name=category+" fixture hardware"};item.Add("Useful property with a long label","A useful verified value that should wrap in a narrow window");app.systemSpecsInventory.Items.Add(item);}var cached=app.systemSpecsInventory;app.SystemSpecsPage();DetailCheck(Object.ReferenceEquals(cached,app.systemSpecsInventory)&&!app.systemSpecsLoading,"Reopening cached specs must not query hardware");app.UpdateShellLayout(720,480);RenderDetailFixture(app.window,720,480,directory==null?null:Path.Combine(directory,"system-specs-compact.png"));DetailCheck(app.systemSpecsPage.Visibility==Visibility.Visible&&app.monitoringPage.Visibility==Visibility.Collapsed,"Specs and Monitoring must not overlap");app.MonitoringPage();DetailCheck(app.systemSpecsPage.Visibility==Visibility.Collapsed,"Monitoring navigation must hide specs");DetailCheck(!app.monitorTimer.IsEnabled&&!app.window.IsVisible,"Fixture must not show windows or start polling");app.window.Close();
   }
  }
