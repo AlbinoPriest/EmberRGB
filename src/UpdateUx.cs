@@ -15,13 +15,19 @@ namespace EmberRGB {
   async Task CheckUpdates(){if(updateWorking||quitting)return;updateWorking=true;updateOffer=null;updateStage=null;Find<Button>("CheckUpdates").IsEnabled=false;Find<Button>("InstallUpdate").Visibility=Visibility.Collapsed;var status=Find<TextBlock>("UpdateStatus");status.Text="Checking EmberRGB and compatible AmbientLite releases…";
    try{Version host=HostVersion,companion=CompanionVersion();UpdateOffer offer=null;string notice="";
     try{offer=await Task.Run(()=>UpdateFeed.Find("EmberRGB",host,host));}catch(Exception e){notice="EmberRGB check unavailable: "+e.GetBaseException().Message+" ";}
-    if(offer==null)try{offer=await Task.Run(()=>UpdateFeed.Find("AmbientLite",companion,host));}catch(Exception e){notice+="AmbientLite check unavailable: "+e.GetBaseException().Message;}
-    if(quitting)return;updateOffer=offer;if(offer==null)status.Text="Installed: EmberRGB "+host+" · AmbientLite "+companion+". "+(notice.Length==0?"No newer compatible published updates found.":notice);else{status.Text=offer.Manifest.Product+" "+offer.Manifest.Version+" is available. Downloading verifies the package before anything is replaced. "+notice;Find<Button>("InstallUpdate").Content="Download update";Find<Button>("InstallUpdate").Visibility=Visibility.Visible;}}
+    if(offer==null&&!UpdateFiles.SetupManaged)try{offer=await Task.Run(()=>UpdateFeed.Find("AmbientLite",companion,host));}catch(Exception e){notice+="AmbientLite check unavailable: "+e.GetBaseException().Message;}
+    if(quitting)return;updateOffer=offer;if(offer==null)status.Text="Installed: EmberRGB "+host+" · AmbientLite "+companion+". "+(notice.Length==0?"No newer compatible published updates found.":notice);else{bool managed=UpdateFiles.SetupManaged;status.Text=offer.Manifest.Product+" "+offer.Manifest.Version+" is available. "+(managed?"Use the complete EmberRGB setup to upgrade this Windows Installer installation.":"Downloading verifies the package before anything is replaced.")+" "+notice;Find<Button>("InstallUpdate").Content=managed?"View release":"Download update";Find<Button>("InstallUpdate").Visibility=Visibility.Visible;}}
 
    catch(Exception e){if(!quitting)status.Text="Couldn’t check for updates. "+e.GetBaseException().Message+" Your installed versions are unchanged.";}
    finally{updateWorking=false;Find<Button>("CheckUpdates").IsEnabled=true;}
   }
   async Task InstallUpdate(){if(updateWorking||updateOffer==null||quitting)return;var button=Find<Button>("InstallUpdate");var status=Find<TextBlock>("UpdateStatus");
+   if(UpdateFiles.SetupManaged){
+    // The Windows Installer owns the complete payload including the companion.
+    try{Process.Start(new ProcessStartInfo("https://github.com/AlbinoPriest/ember-rgb/releases"){UseShellExecute=true});}
+    catch(Exception e){status.Text="Could not open the release page. "+e.GetBaseException().Message;}
+    return;
+   }
    if(!String.Equals(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'),UpdateFiles.InstallRoot,StringComparison.OrdinalIgnoreCase)){status.Text="Install EmberRGB in its standard per-user location before using in-app updates.";return;}
    if(updateStage!=null){if(busy){status.Text="A device command is finishing. Try Restart to update in a moment.";return;}try{string helper=Path.Combine(UpdateFiles.CacheRoot,updateStage,"Updater.exe");using(var ready=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.ManualReset,"Local\\EmberRGB.UpdateReady."+updateStage)){Process.Start(new ProcessStartInfo(helper,updateStage+" "+Process.GetCurrentProcess().Id){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(helper),WindowStyle=ProcessWindowStyle.Hidden});if(!await Task.Run(()=>ready.WaitOne(5000)))throw new IOException("The update helper did not become ready. Try again.");Quit();}}catch(Exception e){status.Text=e.GetBaseException().Message;}return;}
    updateWorking=true;button.IsEnabled=false;Find<Button>("CheckUpdates").IsEnabled=false;status.Text="Downloading and verifying "+updateOffer.Manifest.Product+" "+updateOffer.Manifest.Version+"…";

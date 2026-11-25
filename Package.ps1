@@ -1,4 +1,4 @@
-param([string]$AmbientLiteDirectory)
+param([string]$AmbientLiteDirectory, [string]$SignCertificateSha1)
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($AmbientLiteDirectory)) {
  & (Join-Path $PSScriptRoot 'Build-Companion.ps1') | Out-Host
@@ -10,11 +10,12 @@ if (!(Test-Path -LiteralPath $canonical) -or (Get-FileHash -LiteralPath $canonic
 if ($LASTEXITCODE -ne 0) { throw 'AmbientLite local control validation failed.' }
 $buildOutput = Join-Path $PSScriptRoot 'bin\package'
 & (Join-Path $PSScriptRoot 'build.ps1') -OutputDirectory $buildOutput
-foreach ($test in @('SdkTests','ProtocolTests','ViaTests','MouseTests','TrayQuickTests','ActivationTests','StartupSettingsTests','StartupRegistrationTests','LightingRestoreTests','MonitoringTests','ProcessDetailsTests','SensorMappingTests','MonitoringDetailsTests','ThemeTests','NetworkRegistrationTests','LiveLightingTests','AmbientLiveTests','AmbientRecoveryTests','LiveMouseTests','LightingLayoutTests','UpdaterTests','MonitoringRefinementTests','DisplayTests','DisplayLayoutTests','HomeAssistantTests','IntegrationShellTests')) {
+foreach ($test in @('SdkTests','ProtocolTests','ViaTests','MouseTests','TrayQuickTests','ActivationTests','StartupSettingsTests','StartupRegistrationTests','LightingRestoreTests','MonitoringTests','ProcessDetailsTests','SensorMappingTests','MonitoringDetailsTests','ThemeTests','NetworkRegistrationTests','LiveLightingTests','AmbientLiveTests','AmbientRecoveryTests','LiveMouseTests','LightingLayoutTests','UpdaterTests','MonitoringRefinementTests','DisplayTests','DisplayLayoutTests','HomeAssistantTests','IntegrationShellTests','HardwareInventoryTests','SensorSourcesTests','HardwareCompatibilityTests')) {
  & (Join-Path $buildOutput ($test+'.exe'))
  if ($LASTEXITCODE -ne 0) { throw "Validation failed: $test" }
 }
-$destination = Join-Path $PSScriptRoot 'release\EmberRGB-0.13.9-preview'
+# A clean stage prevents retired or locally added files entering the installer.
+$destination = Join-Path (Join-Path $PSScriptRoot 'release') ('stage-'+[guid]::NewGuid().ToString('N')+'\EmberRGB-0.14.0-rc.1')
 New-Item -ItemType Directory -Force $destination | Out-Null
 Copy-Item -LiteralPath (Join-Path $buildOutput 'EmberRGB.exe'),(Join-Path $buildOutput 'EmberRGB.Network.exe'),(Join-Path $buildOutput 'EmberRGB.Update.exe'),(Join-Path $buildOutput 'EmberRGB.HomeAssistant.exe') -Destination $destination
 foreach ($file in @('README.md','LICENSE','THIRD-PARTY-NOTICES.md','Measure-Resources.ps1','Measure-FullStack.ps1','Install.ps1')) {
@@ -26,8 +27,16 @@ New-Item -ItemType Directory -Force $companion | Out-Null
 foreach ($file in @('AmbientLite.exe','LICENSE','SwooshDrop-LICENSE.txt','README.md')) { Copy-Item -LiteralPath (Join-Path $AmbientLiteDirectory $file) -Destination $companion -Force }
 Copy-Item -LiteralPath (Join-Path $AmbientLiteDirectory 'docs') -Destination $companion -Recurse -Force
 [IO.File]::WriteAllText((Join-Path $companion 'installed.marker'),'')
-$archive = Join-Path (Split-Path $PSScriptRoot) 'EmberRGB-0.13.9-preview.zip'
+if ($SignCertificateSha1) {
+ foreach ($file in (Get-ChildItem -LiteralPath $destination -File -Filter '*.exe' -Recurse)) {
+  & (Join-Path $PSScriptRoot 'installer\Sign-Artifact.ps1') -Path $file.FullName -Thumbprint $SignCertificateSha1
+ }
+}
+$archive = Join-Path (Split-Path $PSScriptRoot) 'EmberRGB-0.14.0-rc.1.zip'
 Compress-Archive -LiteralPath $destination -DestinationPath $archive -Force
 Get-FileHash -LiteralPath $archive -Algorithm SHA256
 
 & (Join-Path $PSScriptRoot 'Make-UpdateManifest.ps1') -PackageDirectory $destination -Archive $archive -Product EmberRGB
+
+$setup = Join-Path (Split-Path $PSScriptRoot) 'EmberRGB-0.14.0-rc.1-Setup.exe'
+& (Join-Path $PSScriptRoot 'installer\Build-Setup.ps1') -PackageDirectory $destination -OutputFile $setup -SignCertificateSha1 $SignCertificateSha1

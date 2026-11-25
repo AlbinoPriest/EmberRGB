@@ -1,0 +1,25 @@
+# EmberRGB 0.14.0-rc.1 setup
+
+Double-click **EmberRGB-0.14.0-rc.1-Setup.exe** on x64 Windows 10 or 11 with .NET Framework 4.8. Setup installs for the current account, adds a Start menu shortcut and opens Monitoring. The EXE contains its complete payload. First launch and basic setup work offline. The RC is unsigned unless built with an explicitly supplied cloud code-signing certificate.
+
+The installer includes the desktop app, optional helper executables and the pinned, patched AmbientLite companion with its notices. Copying a helper into the app folder does not enable its service or scheduled task. Basic setup leaves OpenRGB, PawnIO, HWiNFO, RustDesk, Home Assistant, startup preferences and per-app network collection alone. Sensor and hardware setup status is described in the release hardware matrix.
+
+## Lifecycle
+
+The bootstrapper runs as the invoking user and invokes Windows Installer on a digest-checked embedded MSI. The per-user product installs to `%LOCALAPPDATA%\Programs\EmberRGB`, the location used by the earlier ZIP installer. It keeps source media in `%LOCALAPPDATA%\EmberRGB\SetupCache` so Windows Installer can repair or roll back without network access. Newer managed versions replace older managed versions inside the MSI transaction. Settings, Scenes, profiles, calibration, and the optional startup entry live outside the payload. A foreign file alongside the executable is outside the MSI file list.
+
+When EmberRGB or the bundled companion is running, interactive setup asks the user to exit the applicable tray app and retry. A quiet install fails while either installed executable is running. Setup neither terminates a separate AmbientLite installation nor launches OpenRGB. The Windows Installer log is named `EmberRGB-Setup-<id>.log` under the user's temporary directory.
+
+Uninstall from Installed apps. A normal uninstall removes the MSI-owned files, the Start menu entry and the startup link or legacy Run value when it targets this installation. Interactive uninstall asks whether to remove the user's settings and defaults to keeping them. Quiet uninstall keeps settings unless invoked with `EMBER_REMOVE_SETTINGS=1`. A shared, standalone AmbientLite installation, RustDesk, signed hardware drivers and OpenRGB remain under their own installers.
+
+When this account owns an app traffic task or Home Assistant bridge, removing that registration needs its original owner's Windows approval. The removal action validates the SID, fixed helper destination and owned registration. The network helper binary is shared between accounts with registered app traffic tasks. The Home Assistant service removal also revokes its app-created permissions and deletes its protected bridge credentials. Declining the elevation request stops uninstall. A quiet uninstall with active protected integrations must run with the original owner's administrative token or follow removal of the integrations. If one optional integration is removed and a later action fails, re-enable that integration in Preferences after recovery.
+
+The legacy ZIP updater and install script decline to replace files managed by Windows Installer. Preferences can check for a newer EmberRGB release on request and open the release page. Install a newer complete setup to upgrade its managed app and companion together. Existing portable installations keep their staged ZIP update path.
+
+## Building and validating
+
+On Windows, run `Package.ps1` with Python 3, WiX 3.x candle/light and the .NET Framework compiler available. The command tests the application, prepares an isolated package and builds the ZIP, update manifest and single setup executable beside the repository. Supply `-SignCertificateSha1 <thumbprint>` only for an explicitly provisioned code-signing certificate in the current cloud user's certificate store. The signing path uses SHA-256, a timestamp and Authenticode verification on staged executables, the lifecycle helper, MSI and final setup. The checkout contains no signing material.
+
+The cloud Linux build compiles the same installer C# and generates the same WiX product with `installer/product.py`. For cross-compilation, `installer/cross-msi.py` uses msitools 0.106 and pefile 2024.8.26 to populate versioned file rows, immediate lifecycle actions and the transactional upgrade sequence that wixl omits. It verifies the x64 per-user MSI flags, action table and upgrade ordering. Static MSI inspection and payload hash checks do not execute a Windows installation.
+
+On a disposable Windows runner, run `tests/Test-Setup.ps1 -SetupExe <path> -LegacyPackageDirectory <older-stage>` from a fresh standard-user session. This exercises first launch with actual Windows UI Automation, a running-app upgrade refusal, default and explicit settings cleanup, a forced MSI failure after executing the installation script, legacy upgrade and uninstall. The optional integration/elevation-denial branch still needs a VM configured with the protected registrations. Signing, trust warnings, native installation, Windows repair and interrupted-upgrade recovery remain acceptance gates until those runs are recorded.

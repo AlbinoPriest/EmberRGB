@@ -1,0 +1,87 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+[assembly:AssemblyTitle("EmberRGB Setup")]
+[assembly:AssemblyVersion("0.14.0.0")]
+[assembly:AssemblyFileVersion("0.14.0.0")]
+
+internal static class Setup {
+    [STAThread]
+    private static int Main(string[] args) {
+        bool quiet = false, launch = true;
+        foreach (string arg in args) {
+            if (String.Equals(arg, "/quiet", StringComparison.OrdinalIgnoreCase)) quiet = true;
+            else if (String.Equals(arg, "/nolaunch", StringComparison.OrdinalIgnoreCase)) launch = false;
+            else return 87;
+        }
+        Application.EnableVisualStyles();
+        try {
+            if (!Environment.Is64BitOperatingSystem) throw new IOException("EmberRGB needs 64-bit Windows.");
+            int build;
+            if (!Int32.TryParse(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber", "") as string, out build) || build < 10240)
+                throw new IOException("EmberRGB requires Windows 10 or later.");
+            object net = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full", "Release", 0);
+            if (Convert.ToInt32(net) < 528040) throw new IOException("EmberRGB needs Microsoft .NET Framework 4.8 or later. Install Microsoft's runtime, then open setup again.");
+            if (!quiet && MessageBox.Show("Install EmberRGB for this Windows account? Your preferences and startup choices are kept.",
+                    "EmberRGB Setup", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return 1602;
+            using (var gate = new Mutex(false, @"Local\EmberRGB.Update")) {
+                try { if (!gate.WaitOne(0)) throw new IOException("An EmberRGB setup or update is already running."); }
+                catch (AbandonedMutexException) { /* The previous operation has ended. */ }
+                try {
+                    return Install(quiet, launch);
+                } finally { gate.ReleaseMutex(); }
+            }
+        } catch (Exception error) {
+            if (!quiet) MessageBox.Show(error.GetBaseException().Message, "EmberRGB Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 1603;
+        }
+    }
+
+    private static int Install(bool quiet, bool launch) {
+        string cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EmberRGB", "SetupCache");
+        Directory.CreateDirectory(cache);
+        if ((File.GetAttributes(cache) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("EmberRGB setup cannot store installation media in a redirected cache.");
+        string msi;
+        using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.Setup.Msi"))
+        using (var hash = SHA256.Create()) {
+            string digest = BitConverter.ToString(hash.ComputeHash(input)).Replace("-", "");
+            msi = Path.Combine(cache, digest + ".msi");
+            if (!File.Exists(msi)) {
+                input.Position = 0;
+                string temporary = Path.Combine(cache, Guid.NewGuid().ToString("N") + ".tmp");
+                try {
+                    using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                        input.CopyTo(output);
+                    File.Move(temporary, msi);
+                } finally { File.Delete(temporary); }
+            }
+            using (var media = new FileStream(msi, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+                if (BitConverter.ToString(hash.ComputeHash(media)).Replace("-", "") != digest)
+                    throw new IOException("The local setup cache failed its integrity check.");
+                return RunInstaller(msi, quiet, launch);
+            }
+        }
+    }
+
+    private static int RunInstaller(string msi, bool quiet, bool launch) {
+            string log = Path.Combine(Path.GetTempPath(), "EmberRGB-Setup-" + Guid.NewGuid().ToString("N") + ".log");
+            string options = "/i \"" + msi + "\" " + (quiet ? "/qn " : "/qb ") + "/norestart /l*v \"" + log + "\"";
+            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"), options) { UseShellExecute = false };
+            int result;
+            using (var process = Process.Start(start)) { process.WaitForExit(); result = process.ExitCode; }
+            if (result == 0 && !quiet && launch) {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "EmberRGB");
+                Process.Start(new ProcessStartInfo(Path.Combine(dir, "EmberRGB.exe")) { WorkingDirectory = dir, UseShellExecute = false });
+            }
+            if (result != 0 && result != 1602 && !quiet)
+                MessageBox.Show("Windows Installer returned " + result + ". The installation log is at " + log, "EmberRGB Setup");
+            return result;
+    }
+}

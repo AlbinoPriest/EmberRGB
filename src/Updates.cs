@@ -23,6 +23,10 @@ namespace EmberRGB {
  public sealed class UpdateOffer {public string Repository,Tag;public UpdateManifest Manifest;public string ManifestName;}
  public static class UpdateFiles {
   public static readonly string InstallRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","EmberRGB");
+  public static bool SetupManaged {
+   get { using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\EmberRGB\Installer\Files"))
+    return key!=null&&key.ValueCount>0; }
+  }
   public static readonly string CacheRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EmberRGB","Updates");
   public static T Decode<T>(byte[] bytes){if(bytes.Length>1024*1024)throw new InvalidDataException("Update metadata is too large.");using(var stream=new MemoryStream(bytes))return (T)new DataContractJsonSerializer(typeof(T),new DataContractJsonSerializerSettings{UseSimpleDictionaryFormat=true}).ReadObject(stream);}
   public static byte[] Encode<T>(T value){using(var stream=new MemoryStream()){new DataContractJsonSerializer(typeof(T),new DataContractJsonSerializerSettings{UseSimpleDictionaryFormat=true}).WriteObject(stream,value);return stream.ToArray();}}

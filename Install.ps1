@@ -1,7 +1,10 @@
 param([string]$PackageDirectory)
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($PackageDirectory)) {
- $PackageDirectory = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'EmberRGB.exe')) { $PSScriptRoot } else { Join-Path $PSScriptRoot 'release\EmberRGB-0.13.9-preview' }
+ $PackageDirectory = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'EmberRGB.exe')) { $PSScriptRoot } else { throw 'Run the complete setup EXE, or supply an extracted package with -PackageDirectory.' }
+}
+if (Test-Path 'HKCU:\Software\EmberRGB\Installer\Files') {
+ throw 'This copy is managed by Windows Installer. Run the complete EmberRGB setup EXE to upgrade.'
 }
 $source = (Resolve-Path -LiteralPath $PackageDirectory).Path
 foreach ($file in @('EmberRGB.exe','EmberRGB.Network.exe','EmberRGB.Update.exe','EmberRGB.HomeAssistant.exe','AmbientLite\AmbientLite.exe','LICENSE','THIRD-PARTY-NOTICES.md')) {

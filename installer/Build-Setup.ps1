@@ -1,0 +1,39 @@
+param(
+ [Parameter(Mandatory=$true)][string]$PackageDirectory,
+ [Parameter(Mandatory=$true)][string]$OutputFile,
+ [string]$SignCertificateSha1
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path $PSScriptRoot
+$source = (Resolve-Path -LiteralPath $PackageDirectory).Path
+$output = [IO.Path]::GetFullPath($OutputFile)
+$version = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $source 'EmberRGB.exe')).Version.ToString(3)
+$framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+$compiler = Join-Path $framework 'csc.exe'
+$toolsDir = if ($env:WIX) { Join-Path $env:WIX 'bin' } else { Split-Path (Get-Command candle.exe -ErrorAction Stop).Source }
+$work = Join-Path (Join-Path $repo 'bin') ('setup-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $work | Out-Null
+$signer = Join-Path $PSScriptRoot 'Sign-Artifact.ps1'
+Push-Location $work
+try {
+ $refs = @('System.dll','System.Core.dll','System.Windows.Forms.dll','System.ServiceProcess.dll','Microsoft.CSharp.dll','System.Xml.dll','System.Security.dll','System.Runtime.Serialization.dll') | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
+ $sources = @('NetworkDetails.cs','NetworkRegistration.cs','HomeAssistantProtocol.cs','HomeAssistantMqtt.cs','HomeAssistantBridge.cs','HomeAssistantSetup.cs','RemoteAccessControl.cs') | ForEach-Object { Join-Path $repo ('src\'+$_) }
+ $common = @('/nologo','/codepage:65001','/platform:x64','/target:winexe','/optimize+',('/win32icon:'+(Join-Path $repo 'assets\EmberRGB.ico')),('/win32manifest:'+(Join-Path $repo 'assets\app.manifest')))
+ & $compiler @common @refs /out:Lifecycle.exe @sources (Join-Path $PSScriptRoot 'Lifecycle.cs')
+ if ($LASTEXITCODE) { throw 'Could not build installer lifecycle helper.' }
+ & $signer -Path (Join-Path $work 'Lifecycle.exe') -Thumbprint $SignCertificateSha1
+ & python (Join-Path $PSScriptRoot 'product.py') $source (Join-Path $work 'Lifecycle.exe') $version (Join-Path $work 'product.wxs')
+ if ($LASTEXITCODE) { throw 'Could not generate the MSI file list.' }
+ & (Join-Path $toolsDir 'candle.exe') -nologo -arch x64 product.wxs
+ if ($LASTEXITCODE) { throw 'WiX could not compile the installer source.' }
+ & (Join-Path $toolsDir 'light.exe') -nologo -out EmberRGB.msi product.wixobj
+ if ($LASTEXITCODE) { throw 'WiX could not link the per-user installer.' }
+ & $signer -Path (Join-Path $work 'EmberRGB.msi') -Thumbprint $SignCertificateSha1
+ & $compiler @common @refs ('/out:'+$output) '/resource:EmberRGB.msi,Ember.Setup.Msi' (Join-Path $PSScriptRoot 'Setup.cs')
+ if ($LASTEXITCODE) { throw 'Could not embed the validated MSI into setup.' }
+ & $signer -Path $output -Thumbprint $SignCertificateSha1
+ Get-FileHash -LiteralPath $output -Algorithm SHA256
+} finally {
+ Pop-Location
+ Remove-Item -LiteralPath $work -Recurse -Force
+}

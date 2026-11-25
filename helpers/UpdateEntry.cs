@@ -5,8 +5,11 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using EmberRGB;
+[assembly:System.Reflection.AssemblyVersion("0.14.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.14.0.0")]
 static class UpdateEntry {
  [STAThread]static int Main(string[] args){bool restart=false;try{
+  if(UpdateFiles.SetupManaged)throw new IOException("Use EmberRGB Setup to update this Windows Installer installation.");
   Guid stage;int parent;if(args.Length!=2||!Guid.TryParseExact(args[0],"N",out stage)||!Int32.TryParse(args[1],out parent))return 2;
   string folder=UpdateFiles.Within(UpdateFiles.CacheRoot,stage.ToString("N"));var manifest=UpdateFiles.Decode<UpdateManifest>(File.ReadAllBytes(Path.Combine(folder,"plan.json")));UpdateFiles.Validate(manifest,manifest.Product,new Version(0,12,0));
   string exe=Path.Combine(UpdateFiles.InstallRoot,"EmberRGB.exe");using(var process=Process.GetProcessById(parent)){if(process.SessionId!=Process.GetCurrentProcess().SessionId||!String.Equals(process.MainModule.FileName,exe,StringComparison.OrdinalIgnoreCase))throw new IOException("The update was not started by the installed EmberRGB app.");restart=true;using(var ready=EventWaitHandle.OpenExisting("Local\\EmberRGB.UpdateReady."+stage.ToString("N")))ready.Set();if(!process.WaitForExit(45000))throw new IOException("EmberRGB did not finish closing. Quit it and try the update again.");}
