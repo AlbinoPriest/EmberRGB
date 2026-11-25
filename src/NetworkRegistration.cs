@@ -134,6 +134,32 @@ namespace EmberRGB {
    try{using(AcquireRegistrationLock())return ChangeRegistration(sid,remove,standardAccount);}
    catch(Exception error){registrationError=error.GetBaseException().Message;return 1;}
   }
+  static bool HasManagedTask(dynamic root){
+   dynamic tasks=root.GetTasks(1);
+   try{
+    for(int i=1;i<=tasks.Count;i++){
+     dynamic entry=tasks.Item(i);
+     try{if(((string)entry.Name).StartsWith("EmberRGB.Network.",StringComparison.OrdinalIgnoreCase))return true;}
+     finally{Release((object)entry);}
+    }
+    return false;
+   }finally{Release((object)tasks);}
+  }
+  internal static void PublishWithRegistration(string stage,string target,Action register,Func<bool> stillReferenced){
+   bool replacing=File.Exists(target);
+   string backup=stage+".previous";
+   if(replacing)File.Replace(stage,target,backup);
+   else File.Move(stage,target);
+   try{register();}
+   catch{
+    // Roll back the exact previous bytes if other accounts already shared the
+    // helper. Keep a new copy only if a task still refers to it.
+    if(replacing)File.Replace(backup,target,null);
+    else if(!stillReferenced())File.Delete(target);
+    throw;
+   }
+   if(replacing)File.Delete(backup);
+  }
   static int ChangeRegistration(string sid,bool remove,bool standardAccount){
    object service=null,folder=null,task=null;
    try{
@@ -154,14 +180,13 @@ namespace EmberRGB {
      File.Copy(source,temp,false);
      var acl=File.GetAccessControl(temp);
      acl.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null));File.SetAccessControl(temp,acl);
-     if(File.Exists(HelperPath)){
-      if(!Protected(HelperPath,false))throw new IOException("Unexpected helper permissions.");
-      File.Replace(temp,HelperPath,null);
-     }else File.Move(temp,HelperPath);
+     if(File.Exists(HelperPath)&&!Protected(HelperPath,false))throw new IOException("Unexpected helper permissions.");
+     PublishWithRegistration(temp,HelperPath,()=>{
+      string principal=standardAccount?LocalServiceSid:sid;
+      task=root.RegisterTask(TaskName(sid),TaskXml(sid,standardAccount),6|16,principal,null,standardAccount?5:3,TaskSecurity(sid));
+      if(RegistrationMode(sid)!=(standardAccount?2:1))throw new IOException("Windows did not confirm the protected task identity, action or permissions.");
+     },()=>HasManagedTask(root));
     }finally{if(File.Exists(temp))File.Delete(temp);}
-    string principal=standardAccount?LocalServiceSid:sid;
-    task=root.RegisterTask(TaskName(sid),TaskXml(sid,standardAccount),6|16,principal,null,standardAccount?5:3,TaskSecurity(sid));
-    if(RegistrationMode(sid)!=(standardAccount?2:1))throw new IOException("Windows did not confirm the protected task identity, action or permissions.");
     return 0;
    }finally{Release(task);Release(folder);Release(service);}
   }

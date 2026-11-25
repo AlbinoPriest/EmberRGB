@@ -20,6 +20,23 @@ static class NetworkRegistrationTests {
   }
   return 0;
  }
+ static void CheckRegistrationRollback(){
+  string folder=Path.Combine(Path.GetTempPath(),"EmberRGB.Network.Test."+Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(folder);
+  try{
+   string stage=Path.Combine(folder,"stage"),target=Path.Combine(folder,"helper");
+   Action fail=()=>{throw new IOException("Fixture registration failure");};
+   File.WriteAllText(stage,"new");
+   try{NetworkRegistration.PublishWithRegistration(stage,target,fail,()=>false);}catch(IOException){}
+   Check(!File.Exists(target),"Failed first registration retained an unused helper");
+   File.WriteAllText(target,"previous");File.WriteAllText(stage,"new");
+   try{NetworkRegistration.PublishWithRegistration(stage,target,fail,()=>true);}catch(IOException){}
+   Check(File.ReadAllText(target)=="previous","Failed upgrade replaced the prior shared helper");
+   File.Delete(target);File.WriteAllText(stage,"new");
+   try{NetworkRegistration.PublishWithRegistration(stage,target,fail,()=>true);}catch(IOException){}
+   Check(File.ReadAllText(target)=="new","Failed registration deleted a helper still used by another account");
+  }finally{Directory.Delete(folder,true);}
+ }
  static void ReadBlock(Stream stream,byte[] block){
   int total=0;while(total<block.Length){int count=stream.Read(block,total,block.Length-total);if(count==0)throw new EndOfStreamException();total+=count;}
  }
@@ -97,10 +114,11 @@ static class NetworkRegistrationTests {
  static int Main(string[] args){try{
   if(args.Length==2&&args[0]=="--loopback-peer")return Peer(Int32.Parse(args[1]));
   if(args.Length==3&&args[0]=="--account-traffic")return AccountTraffic(args[1],Int32.Parse(args[2]));
+  CheckRegistrationRollback();
   var tracked=new System.Collections.Generic.Dictionary<int,long>{{7,100}};
   Check(!NetworkRegistration.EventIsEligible(tracked,7,99)&&NetworkRegistration.EventIsEligible(tracked,7,100)&&!NetworkRegistration.EventIsEligible(tracked,8,150),
    "Delayed ETW packets for a prior PID generation or foreign PID must be dropped");
-  if(args.Length==1&&args[0]=="--portable"){Console.WriteLine("PASS PID generation timestamps and scope filtering");return 0;}
+  if(args.Length==1&&args[0]=="--portable"){Console.WriteLine("PASS PID generation timestamps, scope filtering and registration rollback");return 0;}
   string sid=NetworkRegistration.UserSid;var doc=new XmlDocument{XmlResolver=null};doc.LoadXml(NetworkRegistration.TaskXml(sid));var ns=new XmlNamespaceManager(doc.NameTable);ns.AddNamespace("t",doc.DocumentElement.NamespaceURI);
   Check(doc.SelectNodes("//t:Actions/*",ns).Count==1&&doc.SelectNodes("//t:Triggers/*",ns).Count==0,"The task must have one fixed action and no boot/logon trigger");
   Check(doc.SelectSingleNode("//t:Command",ns).InnerText==NetworkRegistration.HelperPath&&!NetworkRegistration.HelperPath.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),"Elevated action must not point to user-writable LocalAppData");
