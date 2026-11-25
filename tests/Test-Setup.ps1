@@ -21,6 +21,12 @@ $work = Join-Path $env:TEMP ('EmberRGB.SetupTests.'+[guid]::NewGuid().ToString('
 New-Item -ItemType Directory $work | Out-Null
 function Check([bool]$Pass,[string]$Reason) { if (!$Pass) { throw $Reason } }
 function Run([string]$File,[string]$Arguments,[int]$Expected=0) {
+ $began = [DateTime]::UtcNow.AddSeconds(-1)
+ $operationLog = $null
+ if ([IO.Path]::GetFileName($File) -eq 'msiexec.exe' -and $Arguments -notmatch '(?i)/l') {
+  $operationLog = Join-Path $work ('msi-'+[guid]::NewGuid().ToString('N')+'.log')
+  $Arguments += ' /l*v "'+$operationLog+'"'
+ }
  $start = New-Object Diagnostics.ProcessStartInfo $File,$Arguments
  $start.UseShellExecute = $false
  $process = [Diagnostics.Process]::Start($start)
@@ -29,7 +35,19 @@ function Run([string]$File,[string]$Arguments,[int]$Expected=0) {
   [void]$process.Handle
   if (!$process.WaitForExit(120000)) { throw "Timed out waiting for $File" }
   $exitCode = $process.ExitCode
-  Check ($exitCode -eq $Expected) "$File returned $exitCode, expected $Expected"
+  if ($exitCode -ne $Expected) {
+   if (!$operationLog) {
+    $recent = Get-ChildItem -LiteralPath $env:TEMP -File -Filter 'EmberRGB-Setup-*.log' |
+      Where-Object { $_.LastWriteTimeUtc -ge $began } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+    if ($recent) { $operationLog = $recent.FullName }
+   }
+   if ($operationLog -and (Test-Path $operationLog)) {
+    $failure = Select-String -LiteralPath $operationLog -Pattern 'Return value 3' -Context 16,2 | Select-Object -First 1
+    if ($failure) { $failure.Context.PreContext; $failure.Line; $failure.Context.PostContext }
+    else { Get-Content -LiteralPath $operationLog -Tail 20 }
+   }
+   throw "$File returned $exitCode, expected $Expected"
+  }
  } finally { $process.Dispose() }
 }
 function Invoke-Sql($Db,[string]$Sql) {
