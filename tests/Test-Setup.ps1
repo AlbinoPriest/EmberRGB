@@ -72,6 +72,11 @@ if ($ExpectServerPolicyRefusal) {
 $windowsInstaller = New-Object -ComObject WindowsInstaller.Installer
 $db = $windowsInstaller.OpenDatabase($msi,1)
 try {
+ # The database below is changed to inject a failure. Windows Installer requires
+ # a distinct package code for different MSI bytes, including for a test fixture.
+ $summary = $db.SummaryInformation(1)
+ try { $summary.Property(9) = [guid]::NewGuid().ToString('B').ToUpperInvariant(); $summary.Persist() }
+ finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($summary) }
  $view = $db.OpenView("SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = 'ProductCode'")
  $view.Execute()
  $record = $view.Fetch()
@@ -182,7 +187,15 @@ New-Item -Path $runKey -Force | Out-Null
 $foreignCommand = '"C:\SomeOtherInstallation\External.exe" --startup'
 Set-ItemProperty -Path $runKey -Name 'EmberRGB' -Value $foreignCommand
 Set-ItemProperty -Path $runKey -Name 'AmbientLite' -Value $foreignCommand
-Run $msiexec "/x $product /qn /norestart"
+$cachedMsi = @(Get-ChildItem -LiteralPath (Join-Path $data 'SetupCache') -File -Filter '*.msi')
+Check ($cachedMsi.Count -eq 1) 'Expected one cache-owned MSI before normal uninstall'
+$lockedMedia = [IO.File]::Open($cachedMsi[0].FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+try {
+ Run $msiexec "/x $product /qn /norestart"
+ Check (!(Test-Path $exe) -and (Test-Path $cachedMsi[0].FullName) -and (Test-Path 'HKCU:\Software\EmberRGB\PendingRemoval')) 'Keep-settings uninstall lost its pending locked-media cleanup'
+} finally { $lockedMedia.Dispose() }
+Run $setup '/quiet /cleanup'
+Check (!(Test-Path $cachedMsi[0].FullName) -and !(Test-Path 'HKCU:\Software\EmberRGB\PendingRemoval') -and (Get-FileHash $settings).Hash -eq $settingsHash) 'Cache retry left setup media or removed retained settings'
 Check ((Get-ItemPropertyValue $runKey 'EmberRGB') -eq $foreignCommand -and (Get-ItemPropertyValue $runKey 'AmbientLite') -eq $foreignCommand) 'Uninstall changed a startup value belonging to a different installation'
 Check (!(Test-Path $exe) -and !(Test-Path $menu) -and (Get-FileHash $settings).Hash -eq $settingsHash) 'Uninstall removed settings or left managed app files'
 New-Item -ItemType Directory -Path $app -Force | Out-Null
@@ -204,6 +217,10 @@ $link.TargetPath = $exe
 $link.Arguments = '--startup'
 $link.Save()
 $startupHash = (Get-FileHash $startup).Hash
+$approvalKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder'
+New-Item -Path $approvalKey -Force | Out-Null
+$approval = [byte[]]@(3,0,0,0,0,0,0,0,0,0,0,0)
+New-ItemProperty -Path $approvalKey -Name 'EmberRGB.lnk' -Value $approval -PropertyType Binary -Force | Out-Null
 $rollbackLog = Join-Path $work 'rollback.log'
 Run $msiexec ('/i "'+$msi+'" /qn /norestart EMBER_FIXTURE_FAIL=1 /l*v "'+$rollbackLog+'"') 1603
 Check ((Get-Content $rollbackLog -Raw).Contains('Intentional rollback fixture')) 'MSI failed before the rollback fixture'
@@ -213,7 +230,22 @@ if ($oldCompanion) { Check ((Get-FileHash $companion).Hash -eq $oldCompanion) 'R
 # Windows version and is only a rollback sentinel, so remove it for this path.
 if (!$LegacyPackageDirectory) { Remove-Item -LiteralPath $exe }
 Run $setup '/quiet'
-Check ((Get-FileHash $exe).Hash -eq $installedHash -and (Get-FileHash $settings).Hash -eq $settingsHash -and (Get-FileHash $startup).Hash -eq $startupHash) 'Upgrade changed preferences/startup or did not install the expected binary'
+$actualHash = (Get-FileHash $exe).Hash
+$afterSettings = (Get-FileHash $settings).Hash
+$afterStartup = $shell.CreateShortcut($startup)
+Write-Output "Migration executable old=$oldHash expected=$installedHash actual=$actualHash version=$((Get-Item $exe).VersionInfo.FileVersion)"
+Write-Output "Migration settings expected=$settingsHash actual=$afterSettings. Startup target=$($afterStartup.TargetPath) arguments=$($afterStartup.Arguments)"
+if ($actualHash -ne $installedHash) {
+ $migrationLog = Get-ChildItem -LiteralPath $env:TEMP -Filter 'EmberRGB-Setup-*.log' | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+ if ($migrationLog) { Select-String -LiteralPath $migrationLog.FullName -Pattern 'EmberRGB\.exe','Id6C3BFF5F22665CE99BE4353BEA24BBFC','RemoveExistingProducts','ReinstallMode' | Select-Object -Last 45 | ForEach-Object { $_.Line } }
+ throw 'Legacy migration did not install the expected application binary'
+}
+Check ($afterSettings -eq $settingsHash) 'Legacy migration changed the settings file'
+# Shell link tracking may refresh target metadata when the executable changes.
+# Verify the actual startup command and its approval, including disabled entries.
+Check ($afterStartup.TargetPath -eq $exe -and $afterStartup.Arguments -eq '--startup') 'Legacy migration changed the startup command'
+$afterApproval = Get-ItemPropertyValue -LiteralPath $approvalKey -Name 'EmberRGB.lnk'
+Check ([Convert]::ToBase64String($afterApproval) -eq [Convert]::ToBase64String($approval)) 'Legacy migration changed the disabled startup preference'
 Check ((Get-FileHash $companion).Hash -eq $installedCompanion) 'Upgrade retained an old companion or mismatched its capture protocol'
 Set-ItemProperty -Path $runKey -Name 'EmberRGB' -Value ('"'+$exe+'" --tray')
 Set-ItemProperty -Path $runKey -Name 'AmbientLite' -Value ('"'+$companion+'" --startup')

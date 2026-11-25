@@ -225,7 +225,7 @@ internal static class Lifecycle {
             (File.GetAttributes(cache) & FileAttributes.ReparsePoint) != 0) return;
         foreach (string media in Directory.GetFiles(cache, "*.msi")) {
             if (System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(media), @"\A[0-9A-F]{64}\.msi\z")) {
-                try { File.Delete(media); } catch (IOException) { /* Windows Installer may still hold its source media. */ }
+                File.Delete(media);
             }
         }
         if (Directory.GetFileSystemEntries(cache).Length == 0) Directory.Delete(cache);
