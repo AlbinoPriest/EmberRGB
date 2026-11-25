@@ -37,7 +37,7 @@ This is an actively developed hardware preview. Support is based on the devices 
 | | Everyday controls |
 | :--- | :--- |
 | **Monitoring** | CPU/GPU load, temperatures and clocks; memory, network and storage; sortable top apps; detail pages with hoverable history. Optional PSU and coolant readings appear when verified sensors are available. |
-| **System specs** | An on-demand hardware inventory, alongside useful live readings. |
+| **System specs** | A cached Windows inventory shared with the Monitoring cards, with device and memory details. |
 | **Device lighting** | Device and zone selection, a colour wheel, hex colours, curated swatches, brightness and saved presets. Edits update the selected devices live, so different devices can keep different colours. |
 | **Ambient lighting** | Screen sync or static colour, live brightness, smoothing, refresh rate and warmth. One capture pipeline, controlled from EmberRGB. |
 | **Mouse** | Razer Viper V3 Pro battery status, DPI, polling rate and sleep settings through Windows HID. Polling saves on selection; DPI and sleep fields save on Enter or leaving the field. |
@@ -51,23 +51,19 @@ Display profiles/HDR and optional Home Assistant power/RustDesk controls are als
 
 ### Install
 
-Use a **complete Windows package**, including the `AmbientLite` folder and third-party notices.
+Open **EmberRGB-0.14.0-rc.1-Setup.exe** on 64-bit Windows 10 or 11 with .NET Framework 4.8. Setup installs the app and AmbientLite for your Windows account and opens Monitoring. The basic installation works offline. The Start menu shortcut and Apps & features entry belong to your account. Enable **Start with Windows** in Preferences if wanted.
 
-1. Extract the ZIP and run `Install.ps1` in PowerShell.
-2. Open **EmberRGB** from Windows Search.
-3. Enable **Start with Windows** in Preferences if wanted.
-
-The desktop app installs for the current user in `%LOCALAPPDATA%\Programs\EmberRGB`. Installation preserves preferences and does not enable startup automatically. Quit the installed app and its companion before replacing an existing installation.
+When upgrading, quit the installed app and its bundled companion if setup reports they are in use. Setup keeps existing preferences, Scenes, profiles and startup choices. Normal uninstall offers to keep your settings. See the [candidate handoff](docs/RC-HANDOFF.md) for validation and remaining acceptance checks.
 
 ### Connect the features you use
 
 | Feature | Dependency / setup |
 | :--- | :--- |
-| **Motherboard and RAM lighting** | Install [OpenRGB](https://openrgb.org/) separately and enable its SDK server on `127.0.0.1:6742`. The tested setup uses OpenRGB 1.1 / SDK protocol 6. Its GUI can remain closed while the service runs. |
+| **Motherboard and RAM lighting** | Device lighting discovers an existing [OpenRGB](https://openrgb.org/) SDK server on `127.0.0.1:6742`. The tested setup uses OpenRGB 1.1 / SDK protocol 6. A stopped installed service can be started from Device lighting. |
 | **RGB RAM access** | The tested system requires the official signed [PawnIO](https://pawnio.eu/) driver and suitable OpenRGB hardware access. |
 | **Keyboard** | The tested GMMK Pro uses its existing compatible VIA RGB Matrix firmware. Release VIA's configurator while EmberRGB owns the lighting interface. |
-| **Ambient strip** | Keep the bundled AmbientLite companion beside the executable. Choose your capture monitor and strip layout in Ambient lighting. Automatic companion launch follows the saved startup choices. |
-| **Hardware sensors** | Enable HWiNFO64 shared memory. EmberRGB reads the existing feed; it does not bundle or start another sensor engine. HWiNFO's non-Pro feed has a 12-hour session limit. |
+| **Ambient strip** | Open Ambient lighting to connect the bundled companion and choose a physical monitor and strip layout. New profiles start the companion on demand. Upgrades keep saved launch choices. |
+| **Hardware sensors** | Windows supplies basic activity, model names and inventory. On supported NVIDIA drivers EmberRGB can also read temperature, clocks and power. Enable HWiNFO64 shared memory for previously mapped deep sensors, including water inlet, PSU, fan and hotspot. HWiNFO's non-Pro feed has a 12-hour session limit. |
 | **Per-app network traffic** | Optional one-time helper setup in Preferences. It then runs on demand without repeated elevation prompts. See [app traffic setup](docs/APP-NETWORK.md). |
 | **Razer mouse** | Uses the existing Windows HID interface. No separate mouse driver, input hook or Synapse SDK is added. |
 
@@ -127,6 +123,6 @@ The build uses the framework compiler and WPF libraries already available on the
 
 **GPL-2.0-or-later.** See [LICENSE](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.md).
 
-[OpenRGB](https://openrgb.org/) provides the RGB SDK backend; adapted protocol/research code retains its required notices. OpenRGB and PawnIO are separately installed dependencies. [AmbientLite](https://github.com/AlbinoPriest/ambientlite) remains an independently usable app and repository, with its MIT notices included in the companion package.
+[OpenRGB](https://openrgb.org/) provides the RGB SDK backend; adapted protocol/research code retains its required notices. OpenRGB and PawnIO are optional external lighting dependencies. [AmbientLite](https://github.com/AlbinoPriest/ambientlite) remains an independently usable app and repository, with its MIT notices included in the companion package.
 
 The visual language follows [AmbientLite](https://github.com/AlbinoPriest/ambientlite) and [SwooshDrop](https://github.com/AlbinoPriest/swooshdrop).
