@@ -60,6 +60,14 @@ jobs:
       - name: Build and validate the baseline package
         working-directory: baseline
         run: ./Package.ps1
+      - name: Check x64 WDDM telemetry layouts against the Windows SDK
+        working-directory: candidate
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          if not defined VSROOT exit /b 1
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /c /Fo"%RUNNER_TEMP%\WddmAbi.obj" tests\WddmAbi.cpp
       - name: Build candidate, exercise fixtures, and package setup
         id: package
         working-directory: candidate
