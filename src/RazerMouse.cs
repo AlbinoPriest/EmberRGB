@@ -13,6 +13,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace EmberRGB {
  public enum MouseQuery { Firmware, Battery, Charging, Dpi, Stages, Polling, Idle, LowBattery }
+ public sealed class MouseReceiverMissingException : IOException {
+  public MouseReceiverMissingException() : base("Connect the Viper V3 Pro wireless receiver and move the mouse to wake it.") { }
+ }
  public sealed class RazerReplyException : IOException {
   public readonly bool Retryable;
   public RazerReplyException(string message,bool retryable):base(message){Retryable=retryable;}
@@ -92,6 +95,28 @@ namespace EmberRGB {
   public readonly List<string> Notes=new List<string>();
   public int BatteryPercent {get{return (int)Math.Round(BatteryRaw*100.0/255);}}
  }
+ [Flags]
+ public enum MouseFeatures { None = 0, Battery = 1, Dpi = 2, Polling = 4, Sleep = 8, OnboardDetails = 16 }
+
+ public sealed class MouseAdapterModel {
+  public readonly string Name;
+  public readonly MouseFeatures Features;
+  MouseAdapterModel(string name, MouseFeatures features) { Name = name; Features = features; }
+
+  public static MouseAdapterModel Identify(HidInfo hid) {
+   if (hid == null || hid.Vid != 0x1532 || hid.UsagePage != 1 || hid.Usage != 2) return null;
+   if (hid.Pid == 0x00C0) return new MouseAdapterModel("Viper V3 Pro (wired)", MouseFeatures.None);
+   if (hid.Pid != 0x00C1)
+    return new MouseAdapterModel(String.IsNullOrWhiteSpace(hid.Product) ? "Razer mouse" : hid.Product, MouseFeatures.None);
+   bool control = hid.FeatureLength == 91 && hid.Release == 0x0101 && hid.Path != null &&
+    (hid.Path.IndexOf("&mi_00#", StringComparison.OrdinalIgnoreCase) >= 0 ||
+     hid.Path.IndexOf("&mi_00&", StringComparison.OrdinalIgnoreCase) >= 0);
+   var features = control ? MouseFeatures.Battery | MouseFeatures.Dpi | MouseFeatures.Polling |
+    MouseFeatures.Sleep | MouseFeatures.OnboardDetails : MouseFeatures.None;
+   return new MouseAdapterModel("Viper V3 Pro (wireless)", features);
+  }
+ }
+
  public sealed class RazerMouse : IDisposable {
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern SafeFileHandle CreateFile(string path,uint access,uint share,IntPtr security,uint creation,uint flags,IntPtr template);
   [DllImport("hid.dll",SetLastError=true)] static extern bool HidD_SetFeature(SafeFileHandle file,byte[] data,int length);
@@ -100,20 +125,31 @@ namespace EmberRGB {
   readonly Mutex ownership;
   bool disposed;
   public static bool IsControlInterface(HidInfo d) {
-   if(d.Vid!=0x1532||d.Pid!=0x00C1||d.FeatureLength!=91||d.UsagePage!=1||d.Usage!=2||d.Path==null)return false;
-   int i=d.Path.IndexOf("&mi_00",StringComparison.OrdinalIgnoreCase)+6;
-   return i>=6&&i<d.Path.Length&&(d.Path[i]=='#'||d.Path[i]=='&');
+   var model = MouseAdapterModel.Identify(d);
+   return model != null && model.Features != MouseFeatures.None;
   }
   // Windows owns the input collection. Zero desired access permits feature reports
   // without opening an input stream, replacing a driver or intercepting input.
-  public RazerMouse() {
-   foreach(string name in new[]{"RazerSynapse","RazerAppEngine","Razer Synapse","RzEngineMon"})if(Process.GetProcessesByName(name).Length>0)throw new IOException("Close Razer Synapse before using mouse settings, then refresh. EmberRGB does not stop or uninstall Razer services.");
+  public RazerMouse(bool describeOtherModels = false) {
+   foreach(string name in new[]{"RazerSynapse","RazerAppEngine","Razer Synapse","RzEngineMon"}){
+    var found = Process.GetProcessesByName(name);
+    foreach (var process in found) process.Dispose();
+    if (found.Length > 0) throw new IOException("Close Razer Synapse before using mouse settings, then refresh. EmberRGB does not stop or uninstall Razer services.");
+   }
    ownership=new Mutex(false,"Local\\EmberRGB.ViperV3Pro.Settings");bool acquired=false;
    try {
    try{acquired=ownership.WaitOne(0);}catch(AbandonedMutexException){acquired=true;}
    if(!acquired)throw new IOException("Another EmberRGB mouse operation is in progress. Try Refresh again in a moment.");
-   var devices=Hid.Enumerate().Where(IsControlInterface).ToArray();
-   if(devices.Length!=1)throw new IOException(devices.Length==0?"Connect the Viper V3 Pro wireless receiver and move the mouse to wake it.":"Multiple receivers found; connect one Viper V3 Pro receiver.");
+   var interfaces = describeOtherModels ? Hid.Enumerate(0x1532) : Hid.Enumerate(0x1532,0x00C1);
+   var devices = interfaces.Where(IsControlInterface).ToArray();
+   if (devices.Length == 0 && describeOtherModels) {
+    var detected = interfaces.Select(MouseAdapterModel.Identify).Where(model => model != null)
+     .Select(model => model.Name).Distinct().ToArray();
+    if (detected.Length > 0) throw new IOException(String.Join(", ",detected) +
+     " detected. Settings require the verified Viper V3 Pro wireless receiver (USB revision 0101).");
+   }
+   if(devices.Length==0)throw new MouseReceiverMissingException();
+   if(devices.Length>1)throw new IOException("Multiple receivers found; connect one Viper V3 Pro receiver.");
    handle=CreateFile(devices[0].Path,0,3,IntPtr.Zero,3,0,IntPtr.Zero);
    if(handle.IsInvalid){int error=Marshal.GetLastWin32Error();handle.Dispose();throw new Win32Exception(error,"Windows could not open the mouse settings interface.");}
    }catch{if(acquired)ownership.ReleaseMutex();ownership.Dispose();throw;}
@@ -122,8 +158,8 @@ namespace EmberRGB {
   public QuickMouseState ReadQuickState(){return ReadQuickState(Read);}
   public static QuickMouseState ReadQuickState(Func<MouseQuery,byte[]> read){
    var state=new QuickMouseState{Polling=RazerProtocol.DecodePolling(read(MouseQuery.Polling))};
-   try{state.BatteryRaw=read(MouseQuery.Battery)[1];}catch(IOException){}
-   try{var b=read(MouseQuery.Charging);if(b[1]<=1){state.Charging=b[1]==1;state.ChargeKnown=true;}}catch(IOException){}
+   try{state.BatteryRaw=read(MouseQuery.Battery)[1];}catch(IOException){}catch(Win32Exception){}
+   try{var b=read(MouseQuery.Charging);if(b[1]<=1){state.Charging=b[1]==1;state.ChargeKnown=true;}}catch(IOException){}catch(Win32Exception){}
    return state;
   }
   public MouseState ReadState(){return ReadState(Read);}
@@ -143,7 +179,7 @@ namespace EmberRGB {
    });
    return state;
   }
-  static void Optional(MouseState state,string name,Action read) {try{read();}catch(IOException){state.Notes.Add(name+" is temporarily unavailable.");}}
+  static void Optional(MouseState state,string name,Action read) {try{read();}catch(IOException){state.Notes.Add(name+" is temporarily unavailable.");}catch(Win32Exception){state.Notes.Add(name+" is temporarily unavailable.");}}
   public void SetDpi(int x,int y) {Exchange(RazerProtocol.Dpi(x,y));var b=Read(MouseQuery.Dpi);if(RazerProtocol.U16(b,1)!=x||RazerProtocol.U16(b,3)!=y)throw new IOException("DPI readback did not match. Refresh to check the current mouse settings.");}
   public void SetPolling(int hz) {
    Exchange(RazerProtocol.Polling(hz,0));Exchange(RazerProtocol.Polling(hz,1));

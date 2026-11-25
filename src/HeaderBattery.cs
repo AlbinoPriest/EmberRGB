@@ -25,6 +25,11 @@ namespace EmberRGB {
    try {
     int raw=await Task.Run(()=>{using(var mouse=new RazerMouse()) return mouse.Read(MouseQuery.Battery)[1];});
     if (generation==mouseGeneration && !quitting) PublishHeaderBattery(raw,false);
+   } catch (MouseReceiverMissingException) {
+    if (generation==mouseGeneration && !quitting) {
+     headerBatteryTimer.Stop();
+     MarkHeaderBatteryUnavailable();
+    }
    } catch (Exception) {
     if (generation==mouseGeneration && !quitting) MarkHeaderBatteryUnavailable();
    } finally { operation.Release(); }
@@ -37,6 +42,7 @@ namespace EmberRGB {
    var label=Find<TextBlock>("HeaderMouseBattery");
    if (label==null) return;
    var percentage=Find<System.Windows.Documents.Run>("HeaderMousePercentage");
+   label.Visibility=System.Windows.Visibility.Visible;
    percentage.Text=headerBatteryPercent+"%";
    label.ToolTip="Viper V3 Pro battery"+(charging?" · Charging":"")+" · Updated at "+DateTime.Now.ToString("t");
    System.Windows.Automation.AutomationProperties.SetName(label,"Viper V3 Pro battery "+percentage.Text);
@@ -48,6 +54,9 @@ namespace EmberRGB {
    if (label==null) return;
    var tip=headerBatteryPercent<0 ? "Viper V3 Pro battery unavailable" :
     "Viper V3 Pro battery · Last read at "+headerBatteryReadAt.ToLocalTime().ToString("t")+" · Mouse asleep or unavailable";
+   label.Visibility=headerBatteryPercent<0 ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+   if (headerBatteryPercent>=0) Find<System.Windows.Documents.Run>("HeaderMousePercentage").Text="~"+headerBatteryPercent+"%";
+   System.Windows.Automation.AutomationProperties.SetName(label,tip);
    label.ToolTip=tip;
    System.Windows.Automation.AutomationProperties.SetHelpText(label,tip);
   }

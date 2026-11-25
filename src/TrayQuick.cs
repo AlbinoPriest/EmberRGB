@@ -123,7 +123,7 @@ namespace EmberRGB {
   async Task ReadQuickMouse(){
    int generation=mouseGeneration;
    try{var state=await Task.Run(()=>{using(var mouse=new RazerMouse())return mouse.ReadQuickState();});if(generation!=mouseGeneration)throw new IOException("Devices changed. Refresh the mouse.");quickMouse=state;quickMouseError=null;PublishHeaderBattery(state.BatteryRaw,state.ChargeKnown&&state.Charging);}
-   catch(Exception e){quickMouse=null;quickMouseError=e.GetBaseException().Message;}
+   catch(Exception e){quickMouse=null;quickMouseError=e.GetBaseException().Message;MarkHeaderBatteryUnavailable();}
   }
   async Task QuickRefreshMouse(){
    if(!await operation.WaitAsync(0))return;

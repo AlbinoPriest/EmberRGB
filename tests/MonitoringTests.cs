@@ -51,7 +51,7 @@ namespace EmberRGB {
    if(battery.Text!="Viper V3 Pro · 100%"||app.Find<Button>("QuickAccess")!=null||batteryBounds.Left<0||batteryBounds.Right>width+1)
     throw new Exception("Title-bar battery is missing or clipped.");
    app.MarkHeaderBatteryUnavailable();
-   if(battery.Text!="Viper V3 Pro · 100%")throw new Exception("A sleeping mouse lost its last known battery level.");
+   if(battery.Text!="Viper V3 Pro · ~100%" || !((string)battery.ToolTip).Contains("Last read at"))throw new Exception("A sleeping mouse needs its last known level and timestamp.");
    if(page=="Monitoring"&&width==960&&height==640&&app.processRows.Count>=4){var row=app.processRows[3].Root;var bounds=row.TransformToAncestor(root).TransformBounds(new Rect(row.RenderSize));if(bounds.Bottom>height-8)throw new Exception("Compact dashboard must show four process rows without scrolling");}
    if(app.Find<Grid>("PageIntro").Visibility!=Visibility.Collapsed)throw new Exception("Legacy page heading duplicates the integrated header");
    Action render=()=>{var bitmap=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);bitmap.Render(root);if(preview!=null){var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using(var output=File.Create(preview))encoder.Save(output);}};

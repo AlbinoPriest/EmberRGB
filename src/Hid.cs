@@ -28,7 +28,12 @@ namespace EmberRGB {
   [DllImport("hid.dll")] static extern bool HidD_GetPreparsedData(SafeFileHandle file,out IntPtr data);
   [DllImport("hid.dll")] static extern bool HidD_FreePreparsedData(IntPtr data);
   [DllImport("hid.dll")] static extern int HidP_GetCaps(IntPtr data,out Caps caps);
-  public static List<HidInfo> Enumerate() {
+  public static List<HidInfo> Enumerate() { return Enumerate(null); }
+  public static List<HidInfo> Enumerate(ushort vendor) { return Enumerate("vid_" + vendor.ToString("X4") + "&"); }
+  public static List<HidInfo> Enumerate(ushort vendor, ushort product) {
+   return Enumerate("vid_" + vendor.ToString("X4") + "&pid_" + product.ToString("X4"));
+  }
+  static List<HidInfo> Enumerate(string id) {
    var result=new List<HidInfo>(); Guid guid; HidD_GetHidGuid(out guid);
    IntPtr set=SetupDiGetClassDevs(ref guid,null,IntPtr.Zero,18);
    if(set==new IntPtr(-1)) throw new Win32Exception();
@@ -40,6 +45,7 @@ namespace EmberRGB {
     try { Marshal.WriteInt32(detail,IntPtr.Size==8?8:6);
      if(!SetupDiGetDeviceInterfaceDetail(set,ref data,detail,length,out length,IntPtr.Zero)) continue;
      string path=Marshal.PtrToStringUni(IntPtr.Add(detail,4));
+     if (path == null || (id != null && path.IndexOf(id, StringComparison.OrdinalIgnoreCase) < 0)) continue;
      using(var file=CreateFile(path,0,3,IntPtr.Zero,3,0,IntPtr.Zero)) {
       if(file.IsInvalid) continue;
       var a=new Attributes(); a.Size=Marshal.SizeOf(a); if(!HidD_GetAttributes(file,ref a)) continue;
