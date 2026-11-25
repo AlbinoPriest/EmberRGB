@@ -55,6 +55,7 @@ namespace EmberRGB {
    Find<ScrollViewer>("SettingsPage").Visibility = preferences ? Visibility.Visible : Visibility.Collapsed;
    Find<Border>("ApplyBar").Visibility = preferences ? Visibility.Collapsed : Visibility.Visible;
    Navigation(preferences?"SettingsNav":"LightingNav");
+   if (!preferences && sessionConnected && unavailableChecks >= 4) { unavailableChecks = 0; ScheduleOpenRgbCheck(1); }
    Find<TextBlock>("PageTitle").Text = preferences ? "Set things up your way." : "Your lighting, made simple.";
   }
   bool ValidColour() { return Regex.IsMatch(Find<TextBox>("Hex").Text.Trim(), "^#[0-9A-Fa-f]{6}$"); }
@@ -114,6 +115,7 @@ namespace EmberRGB {
     if (group.Count() > 1) stack.Children.Add(new Expander { Header = "Choose zones", Content = zonePanel, Foreground = ThemeBrush("MutedBrush"), FontSize = 11, Margin = new Thickness(10, 7, 0, 0) });
     Find<StackPanel>("Devices").Children.Add(new Border { Child = stack, Margin = new Thickness(0, 0, 0, 11) });
    }
+   AddHardwareSetup(aura as LightingHub);
   }
   void SelectDevices(bool selected) { if(!selected)lightingSelection=null; foreach (var check in zones.Values) check.IsChecked = selected; LightingTargetsChanged(); }
   void SelectionChanged() {
@@ -152,21 +154,26 @@ namespace EmberRGB {
    UpdateTrayQuick();
   }
   async Task Connect(bool restore,bool automatic=false) {
-   if(restore){await RestoreSavedLighting();return;}if(!automatic)CancelRestore();
-   if (!await operation.WaitAsync(0)) return;
+   if(restore){await RestoreSavedLighting();return;}if(!automatic){CancelRestore();unavailableChecks=0;}
+   int generation = restoreGeneration;
+   if (automatic) await operation.WaitAsync();
+   else if (!await operation.WaitAsync(0)) return;
+   if (lightingSuspended || quitting || exitDraining || (automatic && generation != restoreGeneration)) {
+    operation.Release();
+    return;
+   }
    CaptureLightingSelection();
    ICollection<string> selection = lightingSelection ?? (settings.Last == null ? null : settings.Last.Zones);
    bool wasDirty = dirty;
    try {
     busy = true; SelectionChanged(); State("Finding your lighting…", "Your current lighting will stay as it is."); Disconnect();
-    if (Process.GetProcessesByName("SignalRgb").Length > 0) throw new IOException("Close SignalRGB lighting, then refresh devices.");
-    sessionConnected = true;var backend = new LightingHub();aura = backend;await backend.DiscoverAsync();if(aura != backend)return;
+    sessionConnected = true;var backend = new LightingHub(() => settings.Restore && !lightingSuspended && !exitDraining && !quitting);aura = backend;await backend.DiscoverAsync();if(aura != backend)return;
     lightingSelection = selection;
     uxSync = true; RenderDevices(selection); uxSync = false; dirty = wasDirty;
     CaptureLightingSelection();
     var hub = (LightingHub)aura; UpdateOpenRgbStatus(hub); int count = aura.Zones.Select(z => z.DeviceName).Distinct().Count();
     int missing=LightingStateMemory.Saved(settings).SelectMany(p=>p.Zones).Distinct().Except(aura.Zones.Select(z=>z.Key)).Count();if(missing>0)hub.Notes.Add(missing+" saved lighting zone(s) are unavailable. Their saved colours are retained.");
-    State(count + " devices ready", hub.Notes.Count == 0 ? "Select devices, then choose a colour. Changes apply live." : "Some devices are unavailable. See Preferences for details.");
+    State(count + " devices ready", hub.Notes.Count == 0 ? "Select devices, then choose a colour. Changes apply live." : String.Join(" ",hub.Notes.Where(note=>note!=hub.OpenRgbStatus)));
     Find<TextBox>("Diagnostics").Text = aura.Firmware + "\r\n\r\n" + String.Join("\r\n", hub.Devices.Select(d => d.Name + " · " + d.Version + " · " + (d.Allowed ? "enabled" : "excluded from writes")).ToArray()) + "\r\n" + String.Join("\r\n", hub.Notes) + "\r\n\r\nConfigured header sizes do not confirm attached LED counts. The GPU waterblock uses a motherboard header. Monitor Aura support is still separate.";
    } catch (Exception e) { uxSync = false; Disconnect(); State("Couldn't connect to lighting", e.GetBaseException().Message); }
    finally { busy = false; SelectionChanged(); operation.Release(); ScheduleOpenRgbCheck(10); }

@@ -19,6 +19,15 @@ namespace EmberRGB {
   public List<AuraZone> Zones {get;private set;}
   public bool HardwareEffects {get{return rgb!=null;}}
   public string Firmware {get{return String.Join("\r\n",new[]{rgb==null?"OpenRGB unavailable":rgb.Firmware,keyboard==null?"VIA keyboard unavailable":keyboard.Firmware});}}
+  internal bool CanStartService { get; private set; }
+  internal string HeaderNote { get { return rgb == null ? null : rgb.HeaderNote; } }
+  internal int SavedSize(RgbDevice device, int index) { return rgb.SavedSize(device,index); }
+  internal Task SizeHeader(RgbDevice device, int index, int count) {
+   if (rgb == null) throw new IOException("The lighting backend disconnected. Refresh devices.");
+   return rgb.SizeHeader(device,index,count);
+  }
+  internal LightingHub(Func<bool> restoreSizes) : this(() => new OpenRgbLighting(new OpenRgb(),
+   Path.Combine(Settings.Folder, "argb-headers.txt"), restoreSizes)) { }
   public LightingHub() : this(() => new OpenRgbLighting()) { }
   internal LightingHub(Func<OpenRgbLighting> createOpenRgb) {
    this.createOpenRgb = createOpenRgb;
@@ -32,6 +41,7 @@ namespace EmberRGB {
 
   internal async Task<bool> RefreshOpenRgbAsync() {
    bool changed = false;
+   CanStartService = false;
    if (rgb != null && !rgb.IsConnected) {
     ReplaceOpenRgb(null);
     changed = true;
@@ -39,6 +49,7 @@ namespace EmberRGB {
    var candidate = createOpenRgb();
    Exception failure = null;
    try {
+    await Task.Run((Action)LightingOwnership.CheckOpenRgb);
     await candidate.DiscoverAsync();
    } catch (Exception error) {
     failure = error;
@@ -62,8 +73,9 @@ namespace EmberRGB {
    return true;
   }
 
-  static bool HasBackendKeyboard(IEnumerable<RgbDevice> devices) {
-   return devices.Any(device => device.Location.IndexOf("vid_320f&pid_5044", StringComparison.OrdinalIgnoreCase) >= 0);
+  internal static bool HasBackendKeyboard(IEnumerable<RgbDevice> devices) {
+   return devices.Any(device => (device.Location ?? "").IndexOf("vid_320f&pid_5044", StringComparison.OrdinalIgnoreCase) >= 0 ||
+    (device.Name ?? "").IndexOf("GMMK Pro", StringComparison.OrdinalIgnoreCase) >= 0);
   }
 
   void ReplaceOpenRgb(OpenRgbLighting replacement) {
@@ -81,11 +93,16 @@ namespace EmberRGB {
    }
   }
 
-  static string DescribeOpenRgbFailure(Exception error) {
+  string DescribeOpenRgbFailure(Exception error) {
+   string conflict = LightingOwnership.Conflict(LightingOwnership.ProcessCount("SignalRgb"), LightingOwnership.ProcessCount("OpenRGB"));
+   if (conflict != null) return conflict;
    try {
     using (var service = new ServiceController("OpenRGB")) {
-     if (service.Status == ServiceControllerStatus.Stopped)
-      return "OpenRGB service is stopped. Start it in Windows Services to reconnect.";
+     if (service.Status == ServiceControllerStatus.Stopped) {
+      CanStartService = LightingOwnership.MayStartService(true, LightingOwnership.ProcessCount("OpenRGB"));
+      return CanStartService ? "The installed OpenRGB service is stopped." :
+       "OpenRGB desktop is running while the service is stopped. Enable the desktop SDK server or quit it before starting the service.";
+     }
      if (service.Status == ServiceControllerStatus.StartPending)
       return "OpenRGB service is starting. EmberRGB will reconnect automatically.";
     }
@@ -94,13 +111,15 @@ namespace EmberRGB {
    return "OpenRGB SDK is unavailable. Check that its local server is running. " + error.GetBaseException().Message;
   }
   public async Task DiscoverAsync(){
+   await Task.Run((Action)LightingOwnership.CheckOpenRgb);
    await RefreshOpenRgbAsync();
    if(disposed)return;
    if(OpenRgbStatus!=null)Notes.Add(OpenRgbStatus);
+   if(HeaderNote!=null)Notes.Add(HeaderNote);
    bool backendOwnsKeyboard=HasBackendKeyboard(Devices);
    if(backendOwnsKeyboard)Notes.Add("Keyboard is listed by OpenRGB; its direct VIA adapter stays disconnected to avoid competing access.");
    else {
-    var candidates=await Task.Run(()=>Hid.Enumerate().Where(d=>d.Vid==0x320F&&d.Pid==0x5044&&d.UsagePage==0xFF60&&d.Usage==0x61).ToArray());
+    var candidates=await Task.Run(()=>Hid.Enumerate(0x320F,0x5044).Where(d=>d.Vid==0x320F&&d.Pid==0x5044&&d.UsagePage==0xFF60&&d.Usage==0x61).ToArray());
     if(disposed)return;
     if(candidates.Length==1){
      try{keyboard=new ViaKeyboard(candidates[0]);await keyboard.DiscoverAsync();}catch(Exception e){if(keyboard!=null)keyboard.Dispose();keyboard=null;Notes.Add("Keyboard: "+e.GetBaseException().Message);}
@@ -115,10 +134,12 @@ namespace EmberRGB {
   public async Task ApplyAsync(IEnumerable<AuraZone> selection,byte r,byte g,byte b,int mode){
    var zones=selection.ToArray();string effect=mode==0?"Off":mode==1?"Static":mode==2?"Breathing":mode==4?"Spectrum Cycle":null;
    if(effect==null||!Supports(zones,effect))throw new InvalidOperationException("Choose lighting zones that support this effect. Keyboard lighting currently supports Static and Off.");
+   await Task.Run((Action)LightingOwnership.CheckOpenRgb);
    try{foreach(var group in zones.GroupBy(z=>owners[z]))await group.Key.ApplyAsync(group,r,g,b,mode);}
    catch(Exception e){throw new IOException("Lighting update stopped; some selected devices may already have changed. "+e.Message,e);}
   }
   public async Task ApplyValuesAsync(IEnumerable<LightingValue> values){
+   await Task.Run((Action)LightingOwnership.CheckOpenRgb);
    var edits=values.ToArray();foreach(var value in edits)if(!owners.ContainsKey(value.Zone))throw new InvalidOperationException("A saved zone is no longer connected.");
    foreach(var owner in edits.GroupBy(v=>owners[v.Zone])){var batch=owner.Key as IMultiZoneLighting;if(batch!=null)await batch.ApplyValuesAsync(owner);else foreach(var group in owner.GroupBy(v=>v.Red+":"+v.Green+":"+v.Blue+":"+v.Mode)){var first=group.First();await owner.Key.ApplyAsync(group.Select(v=>v.Zone),first.Red,first.Green,first.Blue,first.Mode);}}
   }

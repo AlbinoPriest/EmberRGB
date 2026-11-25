@@ -12,6 +12,7 @@ namespace EmberRGB {
   ICollection<string> lightingSelection;
   bool lightingSuspended;
   bool restoringLighting;
+  int unavailableChecks;
 
   void ConfigureOpenRgbRecovery() {
    openRgbRecoveryTimer.Tick += async (sender, args) => {
@@ -45,7 +46,7 @@ namespace EmberRGB {
 
   void UpdateOpenRgbStatus(LightingHub hub) {
    var note = Find<TextBlock>("OpenRgbStatus");
-   note.Text = hub == null ? "" : hub.OpenRgbStatus ?? "";
+   note.Text = hub == null ? "" : (hub.OpenRgbStatus ?? hub.HeaderNote ?? "");
    note.Visibility = note.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
   }
 
@@ -71,10 +72,12 @@ namespace EmberRGB {
     busy = true;
     SelectionChanged();
     CaptureLightingSelection();
+    bool couldStart = hub.CanStartService;
+    string oldStatus = hub.OpenRgbStatus;
     bool changed = await hub.RefreshOpenRgbAsync();
     if (lightingSuspended || quitting || exitDraining || !sessionConnected || aura != hub) return;
 
-    if (changed) RenderDevices(lightingSelection);
+    if (changed || couldStart != hub.CanStartService || oldStatus != hub.OpenRgbStatus) RenderDevices(lightingSelection);
     UpdateOpenRgbStatus(hub);
     if (hub.OpenRgbStatus != null) {
      nextCheck = 10;
@@ -92,7 +95,12 @@ namespace EmberRGB {
      operation.Release();
      SelectionChanged();
     }
-    ScheduleOpenRgbCheck(nextCheck);
+    var backend = aura as LightingHub;
+    if (backend != null && !backend.NeedsOpenRgbRefresh) unavailableChecks = 0;
+    else if (nextCheck != 3) unavailableChecks++;
+    if (unavailableChecks < 4)
+     ScheduleOpenRgbCheck(unavailableChecks == 0 ? nextCheck : Math.Max(nextCheck, 10 * unavailableChecks));
+    else openRgbRecoveryTimer.Stop();
    }
   }
 

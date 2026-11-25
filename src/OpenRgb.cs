@@ -11,13 +11,23 @@ using System.Security.Cryptography;
 using System.Text;
 namespace EmberRGB {
  public sealed class RgbMode { public string Name; public uint[] Fields; public uint[] Colours; }
- public sealed class RgbZone { public string Name; public int Start,Count; }
+ public sealed class RgbZone { public string Name; public int Start,Count; public uint Minimum,Maximum; }
  public sealed class RgbDevice {
   public uint Id,Type,Active; public string Name,Vendor,Description,Version,Serial,Location,Key;
   public readonly List<RgbMode> Modes=new List<RgbMode>(); public readonly List<RgbZone> Zones=new List<RgbZone>(); public uint[] Colours;
   public string DisplayName {get{int address=Location.LastIndexOf("0x",StringComparison.Ordinal);return Name=="ENE DRAM"?"G.Skill DDR5 · "+(address>=0?Location.Substring(address):Key):Name.Replace("ASUS ROG STRIX GeForce RTX 4080 Gaming","ROG Strix RTX 4080").Replace("ASUS ROG MAXIMUS Z690 HERO","ROG Maximus Z690 Hero");}}
   public bool Incomplete {get{return String.IsNullOrWhiteSpace(Name)&&Zones.Count==0;}}
-  public bool Allowed {get{return (Vendor=="ASUS" && Name.IndexOf("Z690 HERO",StringComparison.OrdinalIgnoreCase)>=0) || (Type==1 && (Vendor.IndexOf("G.Skill",StringComparison.OrdinalIgnoreCase)>=0 || Name.IndexOf("G.Skill",StringComparison.OrdinalIgnoreCase)>=0 || (Vendor=="ENE" && Name=="ENE DRAM" && Version=="AUDA0-E6K5-0101")));}}
+  public bool VerifiedBoard { get { return Type == 0 && Vendor == "ASUS" &&
+   String.Equals(Name, "ASUS ROG MAXIMUS Z690 HERO", StringComparison.OrdinalIgnoreCase); } }
+  public bool Allowed { get { return VerifiedBoard || (Type == 1 && Vendor == "ENE" &&
+   Name == "ENE DRAM" && Version == "AUDA0-E6K5-0101"); } }
+  public bool IsAddressableHeader(int index) {
+   if (!VerifiedBoard || index < 0 || index >= Zones.Count || String.IsNullOrEmpty(Location)) return false;
+   var zone = Zones[index];
+   return zone.Minimum == 0 && zone.Maximum > 0 && zone.Maximum <= 500 &&
+    zone.Name != null && zone.Name.StartsWith("Addressable RGB Header ", StringComparison.Ordinal) &&
+    Zones.Count(other => other.Name == zone.Name) == 1;
+  }
  }
  public sealed class OpenRgb : IDisposable {
   TcpClient client;NetworkStream stream;public uint ServerVersion {get;private set;}
@@ -43,7 +53,7 @@ namespace EmberRGB {
   public static RgbDevice Parse(uint id,byte[] data){using(var m=new MemoryStream(data))using(var r=new BinaryReader(m)){
    if(r.ReadUInt32()!=data.Length)throw new IOException("Invalid controller payload size.");var d=new RgbDevice {Id=id,Type=r.ReadUInt32(),Name=Text(r),Vendor=Text(r),Description=Text(r),Version=Text(r),Serial=Text(r),Location=Text(r)};
    int modes=r.ReadUInt16();if(modes>256)throw new IOException("Too many modes.");d.Active=r.ReadUInt32();for(int i=0;i<modes;i++){var mode=new RgbMode{Name=Text(r),Fields=new uint[9]};for(int j=0;j<9;j++)mode.Fields[j]=r.ReadUInt32();int colours=r.ReadUInt16();if(colours>4096)throw new IOException("Too many mode colours.");mode.Colours=new uint[colours];for(int j=0;j<colours;j++)mode.Colours[j]=r.ReadUInt32();d.Modes.Add(mode);}
-   int zones=r.ReadUInt16(),offset=0;if(zones>256)throw new IOException("Too many zones.");for(int i=0;i<zones;i++){string name=Text(r);r.ReadUInt32();r.ReadUInt32();r.ReadUInt32();uint count=r.ReadUInt32();if(count>4096 || offset+count>16384)throw new IOException("Too many LEDs.");int matrix=r.ReadUInt16();if(matrix>m.Length-m.Position)throw new IOException("Invalid matrix.");r.ReadBytes(matrix);d.Zones.Add(new RgbZone{Name=name,Start=offset,Count=(int)count});offset+=(int)count;}
+   int zones=r.ReadUInt16(),offset=0;if(zones>256)throw new IOException("Too many zones.");for(int i=0;i<zones;i++){string name=Text(r);r.ReadUInt32();uint minimum=r.ReadUInt32(),maximum=r.ReadUInt32();uint count=r.ReadUInt32();if(count>4096 || offset+count>16384)throw new IOException("Too many LEDs.");int matrix=r.ReadUInt16();if(matrix>m.Length-m.Position)throw new IOException("Invalid matrix.");r.ReadBytes(matrix);d.Zones.Add(new RgbZone{Name=name,Start=offset,Count=(int)count,Minimum=minimum,Maximum=maximum});offset+=(int)count;}
    int leds=r.ReadUInt16();if(leds>16384)throw new IOException("Too many LEDs.");for(int i=0;i<leds;i++){Text(r);r.ReadUInt32();}int n=r.ReadUInt16();if(n!=leds || n!=offset)throw new IOException("Inconsistent LED/zone counts.");d.Colours=new uint[n];for(int i=0;i<n;i++)d.Colours[i]=r.ReadUInt32();if(m.Position!=m.Length)throw new IOException("Unexpected controller data.");
    using(var sha=SHA256.Create())d.Key=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(d.Name+"|"+d.Vendor+"|"+d.Serial+"|"+d.Location))).Replace("-","").Substring(0,24);return d;
   }}
@@ -59,6 +69,27 @@ namespace EmberRGB {
    var colours=(uint[])current.Colours.Clone();foreach(var item in selected)for(int i=current.Zones[item.Key].Start;i<current.Zones[item.Key].Start+current.Zones[item.Key].Count;i++)colours[i]=item.Value;
    return new ZoneUpdate{Current=current,ModeIndex=modeIndex,Mode=mode,Colours=colours,Selected=selected};
   }
+  public static bool CanSizeHeader(RgbDevice expected, RgbDevice current, int index, int size) {
+   return expected.Key == current.Key && expected.Version == current.Version &&
+    expected.IsAddressableHeader(index) && current.IsAddressableHeader(index) &&
+    current.Zones[index].Name == expected.Zones[index].Name && current.Zones[index].Count == 0 &&
+    size > 0 && size <= current.Zones[index].Maximum;
+  }
+
+  internal RgbDevice SizeEmptyHeader(RgbDevice expected, int index, int size) {
+   var matches = Discover().Where(device => device.Key == expected.Key).ToArray();
+   if (matches.Length != 1 || !CanSizeHeader(expected, matches[0], index, size))
+    throw new IOException("The header changed or already has an LED count. Refresh devices.");
+   byte[] body = new byte[8];
+   BitConverter.GetBytes(index).CopyTo(body, 0);
+   BitConverter.GetBytes(size).CopyTo(body, 4);
+   Send(matches[0].Id, 1000, body);
+   var check = ReadDevice(matches[0].Id);
+   if (check.Key != expected.Key || check.Version != expected.Version || !check.IsAddressableHeader(index) ||
+       check.Zones[index].Name != expected.Zones[index].Name || check.Zones[index].Count != size)
+    throw new IOException("OpenRGB did not confirm the header LED count. Refresh devices before trying again.");
+   return check;
+  }
   public RgbDevice Apply(RgbDevice device,IEnumerable<int> zoneIds,uint colour,string effect){return ApplyZones(device,zoneIds.Distinct().ToDictionary(z=>z,z=>colour),effect);}
   public RgbDevice ApplyZones(RgbDevice device,IDictionary<int,uint> zoneColours,string effect){
    // Refresh by stable identity before every write: SDK v2 IDs can change on hotplug.
@@ -66,7 +97,7 @@ namespace EmberRGB {
    // Stage the complete desired per-LED frame, then switch mode once. No SaveMode/flash write.
    if(plan.Mode.Fields[8]==1){using(var m=new MemoryStream())using(var w=new BinaryWriter(m)){w.Write((uint)(6+plan.Colours.Length*4));w.Write((ushort)plan.Colours.Length);foreach(uint c in plan.Colours)w.Write(c);Send(current.Id,1050,m.ToArray());}}
    Send(current.Id,1101,ModePacket(plan.ModeIndex,plan.Mode,colour));
-   var check=ReadDevice(current.Id);if(check.Key!=current.Key||check.Active!=(uint)plan.ModeIndex)throw new IOException("OpenRGB did not retain the requested mode.");if(plan.Mode.Fields[8]==1){foreach(var item in plan.Selected)for(int i=check.Zones[item.Key].Start;i<check.Zones[item.Key].Start+check.Zones[item.Key].Count;i++)if(check.Colours[i]!=item.Value)throw new IOException("OpenRGB colour readback did not match.");}else if(plan.Mode.Fields[8]==2&&check.Modes[plan.ModeIndex].Colours.Any(c=>c!=colour))throw new IOException("OpenRGB mode colour readback did not match.");
+   var check=ReadDevice(current.Id);if(check.Key!=current.Key||check.Active!=(uint)plan.ModeIndex||check.Modes.Count<=plan.ModeIndex||check.Modes[plan.ModeIndex].Name!=plan.Mode.Name||check.Zones.Count!=current.Zones.Count||plan.Selected.Keys.Any(z=>check.Zones[z].Name!=current.Zones[z].Name||check.Zones[z].Count!=current.Zones[z].Count))throw new IOException("OpenRGB did not retain the requested mode.");if(plan.Mode.Fields[8]==1){foreach(var item in plan.Selected)for(int i=check.Zones[item.Key].Start;i<check.Zones[item.Key].Start+check.Zones[item.Key].Count;i++)if(check.Colours[i]!=item.Value)throw new IOException("OpenRGB colour readback did not match.");}else if(plan.Mode.Fields[8]==2&&check.Modes[plan.ModeIndex].Colours.Any(c=>c!=colour))throw new IOException("OpenRGB mode colour readback did not match.");
    return check;
   }
 

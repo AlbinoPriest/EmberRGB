@@ -12,9 +12,69 @@ namespace EmberRGB {
   public List<AuraZone> Zones {get;private set;}
   public bool HardwareEffects {get{return true;}}
   internal bool IsConnected { get { return sdk.IsConnected; } }
+  readonly string headerFile;
+  readonly Func<bool> restoreSizes;
+  ArgbHeaderSizes sizes;
+  internal int SavedSize(RgbDevice device, int index) { return sizes == null ? 0 : sizes.Saved(device,index); }
+  internal string HeaderNote { get; private set; }
+
   public OpenRgbLighting() : this(new OpenRgb()) { }
-  internal OpenRgbLighting(OpenRgb sdk){this.sdk=sdk;Zones=new List<AuraZone>();}
-  public Task DiscoverAsync(){return Task.Run(()=>{sdk.Connect();Devices=sdk.Discover();foreach(var d in Devices.Where(x=>x.Allowed))for(int i=0;i<d.Zones.Count;i++){var z=d.Zones[i];if(z.Count==0)continue;string name=z.Name=="Unknown"?"GPU lighting":z.Name=="Aura Mainboard"?"Motherboard lighting":z.Name;var zone=new AuraZone {Name=name,DeviceName=d.DisplayName,Key="openrgb:"+d.Key+":"+i,Start=z.Start,Count=z.Count,Colour=ZoneColour.FromRgbDevice(d,z)};Zones.Add(zone);map.Add(zone,Tuple.Create(d,i));}});}
+  internal OpenRgbLighting(OpenRgb sdk, string headerFile = null, Func<bool> restoreSizes = null) {
+   this.sdk = sdk;
+   this.headerFile = headerFile;
+   this.restoreSizes = restoreSizes;
+   Zones = new List<AuraZone>();
+  }
+  public Task DiscoverAsync() {
+   return Task.Run(() => {
+    sdk.Connect();
+    Devices = sdk.Discover();
+    if (headerFile != null) ReadHeaderSizes();
+    foreach (var device in Devices.Where(d => d.Allowed && Devices.Count(other => other.Key == d.Key) == 1))
+     for (int index = 0; index < device.Zones.Count; index++) {
+      var physical = device.Zones[index];
+      if (physical.Count == 0) continue;
+      var zone = new AuraZone { Name = physical.Name == "Aura Mainboard" ? "Motherboard lighting" : physical.Name,
+       DeviceName = device.DisplayName, Key = "openrgb:" + device.Key + ":" + index, Start = physical.Start,
+       Count = physical.Count, Colour = ZoneColour.FromRgbDevice(device, physical) };
+      Zones.Add(zone);
+      map.Add(zone, Tuple.Create(device,index));
+     }
+   });
+  }
+  void ReadHeaderSizes() {
+   try {
+    sizes = new ArgbHeaderSizes(headerFile);
+    for (int d = 0; d < Devices.Count; d++) {
+     var device = Devices[d];
+     if (Devices.Count(other => other.Key == device.Key) != 1) continue;
+     for (int i = 0; i < device.Zones.Count; i++) {
+      if (!device.IsAddressableHeader(i)) continue;
+      int saved = sizes.Saved(device,i);
+      if (device.Zones[i].Count == 0 && saved > 0 && restoreSizes != null && restoreSizes()) {
+       LightingOwnership.CheckOpenRgb();
+       device = sdk.SizeEmptyHeader(device, i, saved);
+       Devices[d] = device;
+      }
+      sizes.Remember(device,i);
+     }
+    }
+    sizes.Save();
+   } catch (Exception e) {
+    HeaderNote = "Check the ARGB header sizes. " + e.GetBaseException().Message;
+   }
+  }
+
+  internal Task SizeHeader(RgbDevice device, int index, int count) {
+   return Task.Run(() => {
+    if (headerFile == null) throw new InvalidOperationException("Header settings are unavailable.");
+    sizes = new ArgbHeaderSizes(headerFile);
+    LightingOwnership.CheckOpenRgb();
+    var confirmed = sdk.SizeEmptyHeader(device,index,count);
+    sizes.Remember(confirmed,index);
+    sizes.Save();
+   });
+  }
   public bool Supports(IEnumerable<AuraZone> zones,string effect){var groups=zones.Where(map.ContainsKey).Select(z=>map[z].Item1).Distinct().ToArray();return groups.Length>0 && groups.All(d=>d.Type==0?effect=="Static"||effect=="Off":d.Modes.Any(m=>m.Name==effect));}
   public Task ApplyAsync(IEnumerable<AuraZone> selection,byte r,byte g,byte b,int mode){var selected=selection.ToArray();if(selected.Length==0)throw new InvalidOperationException("Choose at least one lighting zone.");foreach(var z in selected)if(!map.ContainsKey(z))throw new InvalidOperationException("The selected zone is no longer connected.");string effect=mode==0?"Off":mode==1?"Static":mode==2?"Breathing":mode==4?"Spectrum Cycle":null;if(effect==null || !Supports(selected,effect))throw new InvalidOperationException("The selected devices do not share this hardware effect.");return Task.Run(()=>{uint colour=(uint)(r|(g<<8)|(b<<16));int completed=0;try{foreach(var group in selected.GroupBy(z=>map[z].Item1)){bool board=group.Key.Type==0;var readback=sdk.Apply(group.Key,group.Select(z=>map[z].Item2),mode==0?0:colour,board?"Direct":effect);UpdateColours(group.Key,readback);completed++;}}catch(Exception e){throw new IOException("Verified "+completed+" device(s) before stopping; settings may be partial. "+e.Message,e);}});}
   public Task ApplyValuesAsync(IEnumerable<LightingValue> values){
