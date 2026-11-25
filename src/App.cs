@@ -67,7 +67,7 @@ namespace EmberRGB {
   }
   async Task OnUi(Func<Task> action) {await window.Dispatcher.InvokeAsync(action).Task.Unwrap();}
   void Show() {window.Dispatcher.BeginInvoke(new Action(()=>{if(quitting)return;showRequested=true;HideTrayQuick();window.Opacity=1;window.ShowActivated=true;window.ShowInTaskbar=true;window.Show();window.WindowState=WindowState.Normal;window.Activate();}));}
-  void State(string title,string detail){Find<TextBlock>("StateTitle").Text=title;Find<TextBlock>("StateDetail").Text=detail;tray.Text="EmberRGB · "+(aura!=null?"Connected":"Lighting released");UpdateTrayQuick();}
+  void State(string title,string detail){Find<TextBlock>("StateTitle").Text=title;Find<TextBlock>("StateDetail").Text=detail;var hub=aura as LightingHub;tray.Text="EmberRGB · "+(hub!=null?hub.DeviceSummary:aura!=null?"Lighting connected":"Lighting disconnected");UpdateTrayQuick();}
   void SaveSettings(){try{settings.Save();}catch(Exception e){State("Settings could not be saved",e.Message);}}
   IntPtr Message(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled){
    var chrome=ShellHitTest(msg,wParam,lParam,ref handled);if(handled)return chrome;

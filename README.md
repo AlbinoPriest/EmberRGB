@@ -40,7 +40,7 @@ This is an actively developed hardware preview. Support is based on the devices 
 | **System specs** | A cached Windows inventory shared with the Monitoring cards, with device and memory details. |
 | **Device lighting** | Device and zone selection, a colour wheel, hex colours, curated swatches, brightness and saved presets. Edits update the selected devices live, so different devices can keep different colours. |
 | **Ambient lighting** | Screen sync or static colour, live brightness, smoothing, refresh rate and warmth. One capture pipeline, controlled from EmberRGB. |
-| **Mouse** | Razer Viper V3 Pro battery status, DPI, polling rate and sleep settings through Windows HID. Polling saves on selection; DPI and sleep fields save on Enter or leaving the field. |
+| **Mouse** | Windows-reported mice and touchpads, current-user pointer speed, and available Bluetooth battery levels. The verified Viper V3 Pro wireless adapter also exposes DPI, polling, sleep and onboard readouts. |
 | **Quick access** | Tray controls for lighting, presets, ambient modes and mouse polling. Closing the main window leaves the tray available. |
 
 The sidebar can collapse, the window can shrink to **720 × 480**, and details stay inside the main window. Startup and lighting restoration are optional. Preferences also includes a manual update check for EmberRGB and compatible AmbientLite companions.
@@ -59,7 +59,7 @@ When upgrading, quit the installed app and its bundled companion if setup report
 
 | Feature | Dependency / setup |
 | :--- | :--- |
-| **Motherboard and RAM lighting** | Device lighting discovers an existing [OpenRGB](https://openrgb.org/) SDK server on `127.0.0.1:6742`. The tested setup uses OpenRGB 1.1 / SDK protocol 6. Device lighting can start a verified installed service, or acquire the pinned official Windows package after checking its integrity. |
+| **Device lighting** | Device lighting discovers an existing [OpenRGB](https://openrgb.org/) SDK server on `127.0.0.1:6742`. Controllers with verified SDK static-colour capabilities can be selected on the lighting page. The tested setup uses OpenRGB 1.1 / SDK protocol 6. Device lighting can start a verified installed service, or acquire the pinned official Windows package after checking its integrity. |
 | **RGB RAM access** | The tested system requires the official signed [PawnIO](https://pawnio.eu/) driver. Device lighting offers the pinned signed installer and checks its publisher before requesting Windows approval. |
 | **Keyboard** | The tested GMMK Pro uses its existing compatible VIA RGB Matrix firmware. Release VIA's configurator while EmberRGB owns the lighting interface. |
 | **Ambient strip** | Open Ambient lighting to connect the bundled companion and choose a physical monitor and strip layout. New profiles start the companion on demand. Upgrades keep saved launch choices. |
@@ -80,9 +80,9 @@ These results describe the test PC, rather than a general compatibility list.
 | **G.Skill F5-6400J3239G16G DDR5** | Both modules detected and static colour visually verified after PawnIO setup. |
 | **Razer Viper V3 Pro, wireless** | Battery/charging, current DPI, polling and sleep controls. DPI stages and low-battery threshold are read-only. Power-cycle persistence and long-duration behavior need further verification. |
 | **Robobloq monitor strip** | Owned by AmbientLite for screen sync and static lighting; excluded from the OpenRGB lighting writer. |
-| **ASUS ROG Strix RTX 4080 onboard RGB** | Detected, but excluded from writes on the test PC because the original LEDs are disconnected for a waterblock. |
-| **ASUS PG34WCDN Aura** | Direct-HID research prototype only. Not exposed as a supported lighting device in this build. |
-| **Stream Deck MK.2** | Excluded from lighting writes. |
+| **ASUS ROG Strix RTX 4080 onboard RGB** | The original LEDs are disconnected on the test PC. A newly eligible OpenRGB controller starts unselected. |
+| **ASUS PG34WCDN Aura** | The direct-HID path remains a research prototype. SDK availability depends on what OpenRGB reports. |
+| **Stream Deck MK.2** | Detected on the test PC. Generic SDK colour control depends on a compatible writable mode and explicit selection. |
 
 See [device verification](docs/VERIFICATION.md), [mouse details](docs/MOUSE.md) and [live controls](docs/LIVE-CONTROLS.md).
 

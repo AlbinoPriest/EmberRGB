@@ -16,11 +16,16 @@ namespace EmberRGB {
  internal sealed class PointingInventory {
   internal readonly PointingDevice[] Devices;
   internal readonly string Error;
+  readonly HashSet<string> unambiguousBatteries;
   internal PointingInventory(IEnumerable<PointingDevice> devices, string error=null) {
    Error=error;
    // Precision pads may expose both mouse and digitizer collections in one physical container.
    // Windows' shared system container is not a physical device identifier.
-   Devices=devices.GroupBy(d=>PhysicalKey(d),StringComparer.OrdinalIgnoreCase)
+   var discovered=devices.ToArray();
+   unambiguousBatteries=new HashSet<string>(discovered.GroupBy(d=>PhysicalKey(d),StringComparer.OrdinalIgnoreCase)
+    .Where(group=>group.Select(d=>d.Instance).Distinct(StringComparer.OrdinalIgnoreCase).Count()==1)
+    .Select(group=>group.Key),StringComparer.OrdinalIgnoreCase);
+   Devices=discovered.GroupBy(d=>PhysicalKey(d),StringComparer.OrdinalIgnoreCase)
     .SelectMany(group=> {
      // A receiver can represent several mice. Collapse duplicate descriptions, preserving distinct products.
      var items=group.GroupBy(d=>d.Touchpad+"|"+d.Name+"|"+d.Product,StringComparer.OrdinalIgnoreCase).Select(names=>names.First()).ToArray();
@@ -35,8 +40,9 @@ namespace EmberRGB {
    return "node:"+d.Instance;
   }
   internal void ReadBluetoothBatteries(Func<string,int?> read) {
+   foreach(var device in Devices)device.WindowsBattery=null;
    foreach(var group in Devices.GroupBy(d=>PhysicalKey(d),StringComparer.OrdinalIgnoreCase)) {
-    if(!group.Key.StartsWith("container:",StringComparison.Ordinal) || group.Count()!=1)continue;
+    if(!group.Key.StartsWith("container:",StringComparison.Ordinal) || group.Count()!=1 || !unambiguousBatteries.Contains(group.Key))continue;
     var device=group.First();
     if(device.Touchpad || device.ViperReceiver || device.Transport!="Bluetooth")continue;
     int? value=read(device.Container);

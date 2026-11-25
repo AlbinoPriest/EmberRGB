@@ -73,7 +73,7 @@ namespace EmberRGB {
    if (hub.CanInstallOpenRgb)
     PackageButton(actions, HardwarePackages.OpenRgb, "Install OpenRGB 1.1…",
      "Downloads the official x64 installer. Choose the SDK service in setup for automatic connection. Windows may ask for administrator approval.");
-   if (!HardwarePackages.HasPawnIo() && !hub.Devices.Any(d => d.Type==1 && d.Allowed))
+   if (hub.OpenRgbStatus==null && !HardwarePackages.HasPawnIo() && !hub.Devices.Any(d => d.Type==1 && d.Allowed))
     PackageButton(actions, HardwarePackages.PawnIo, "Install signed PawnIO for RGB memory…",
      "For supported SMBus memory lighting. Downloads the official signed driver setup. Windows asks for administrator approval.");
    if (actions.Children.Count > 0)

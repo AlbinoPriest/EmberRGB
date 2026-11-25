@@ -1,4 +1,10 @@
-# Viper V3 Pro — first Windows increment
+# Windows mice and touchpads
+
+The Mouse page reads present Windows mouse-class devices and HID Precision Touchpad collections on demand. HID product strings are matched to the exact device instance. Windows can identify a USB receiver without identifying the paired mouse. Quick Access displays the detected product or a device count and omits unsupported polling and battery controls.
+
+Windows pointer speed is scoped to the current user and is distinct from device DPI. Changing it uses the standard SystemParametersInfo mouse-speed settings, checks the current value before saving, and verifies the result. A Bluetooth mouse can display its Windows-reported battery when it belongs to a single identifiable container. The app reads the existing OS property without opening a Bluetooth radio connection. Missing battery information stays unavailable. [SystemParametersInfo](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-systemparametersinfow) · [Windows battery property](https://learn.microsoft.com/windows/win32/properties/props-system-devices-batterylife)
+
+## Viper V3 Pro wireless adapter
 
 Tested receiver: USB VID 1532 / PID 00C1, USB release 0101, firmware response 1.14. The mouse is connected wirelessly. Wired PID 00C0 and other Razer models are not enabled.
 

@@ -21,7 +21,7 @@ namespace EmberRGB {
    if(identity.Contains("LOGITECH") && (running("lghub_agent")||running("LCore"))) return "Logitech G HUB or Gaming Software";
    if(identity.Contains("RAZER") && (running("RazerSynapse")||running("RazerAppEngine"))) return "Razer Synapse";
    if(identity.Contains("CORSAIR") && running("iCUE")) return "Corsair iCUE";
-   if(!device.VerifiedBoard && identity.Contains("ASUS") && running("LightingService")) return "ASUS Aura LightingService";
+   if(identity.Contains("ASUS") && running("LightingService")) return "ASUS Aura LightingService";
    return null;
   }
 

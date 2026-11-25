@@ -124,7 +124,7 @@ namespace EmberRGB {
     var cause = serviceError.GetBaseException() as System.ComponentModel.Win32Exception;
     if (cause != null && cause.NativeErrorCode == 1060 && HardwarePackages.OpenRgbInstallAbsent() && LightingOwnership.ProcessCount("OpenRGB") == 0 &&
         !File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"OpenRGB","OpenRGB.exe")))
-     CanInstallOpenRgb = true;
+     { CanInstallOpenRgb=true; return "No running OpenRGB backend was found. Use Advanced lighting setup or enable the local SDK server in your existing OpenRGB installation."; }
    } catch (System.ComponentModel.Win32Exception) { }
    return "OpenRGB SDK is unavailable. Check that its local server is running. " + error.GetBaseException().Message;
   }

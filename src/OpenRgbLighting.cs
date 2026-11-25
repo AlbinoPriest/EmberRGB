@@ -43,7 +43,12 @@ namespace EmberRGB {
      });
      if(reason!=null) { unavailable[device]=reason;continue; }
      string title=device.DisplayName;
-     if(Devices.Count(d=>d.DisplayName==title)>1)title+=" · "+(String.IsNullOrWhiteSpace(device.Serial)?device.Location:device.Serial);
+     if(Devices.Count(d=>d.DisplayName==title)>1) {
+      string location=String.IsNullOrWhiteSpace(device.Location)?device.Serial:device.Location;
+      if(Devices.Any(d=>d!=device && d.DisplayName==device.DisplayName && (String.IsNullOrWhiteSpace(d.Location)?d.Serial:d.Location)==location))
+       location=device.Key;
+      title+=" · "+location;
+     }
      for (int index=0;index<device.Zones.Count;index++) {
       var physical=device.Zones[index];
       if(physical.Count==0)continue;
@@ -80,6 +85,7 @@ namespace EmberRGB {
       int saved = sizes.Saved(device,i);
       if (device.Zones[i].Count == 0 && saved > 0 && restoreSizes != null && restoreSizes()) {
        LightingOwnership.CheckOpenRgb();
+       RequireOwner(device);
        device = sdk.SizeEmptyHeader(device, i, saved);
        Devices[d] = device;
       }
@@ -99,6 +105,7 @@ namespace EmberRGB {
     if (headerFile == null) throw new InvalidOperationException("Header settings are unavailable.");
     sizes = new ArgbHeaderSizes(headerFile);
     LightingOwnership.CheckOpenRgb();
+    RequireOwner(device);
     var confirmed = sdk.SizeEmptyHeader(device,index,count);
     sizes.Remember(confirmed,index);
     sizes.Save();

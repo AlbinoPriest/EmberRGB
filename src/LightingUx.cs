@@ -139,7 +139,7 @@ namespace EmberRGB {
    var chosen = zones.Where(z => z.Value.IsChecked == true).Select(z => z.Key).ToArray();
    RefreshDeviceColours(chosen);
    string[] names = chosen.Select(z => z.DeviceName).Distinct().ToArray(); int total = deviceChecks.Count;
-   string summary = names.Length == 0 ? "Choose a device to get started" : names.Length == total && total > 1 ? "All " + total + " devices selected" : names.Length == 1 ? FriendlyName(names[0]) : names.Length + " devices selected";
+   string summary = names.Length == 0 ? (total==0 && aura is LightingHub ? ((LightingHub)aura).DeviceSummary : "Choose a device to get started") : names.Length == total && total > 1 ? "All " + total + " devices selected" : names.Length == 1 ? FriendlyName(names[0]) : names.Length + " devices selected";
    Find<TextBlock>("SelectionSummary").Text = summary;
    Find<TextBlock>("SelectionSummary").ToolTip = String.Join(", ", names.Select(FriendlyName).ToArray());
    Find<TextBlock>("DeviceCount").Text = total == 0 ? "Refresh to find your devices." : names.Length + " of " + total + " selected";

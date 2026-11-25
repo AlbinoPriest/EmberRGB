@@ -110,6 +110,7 @@ namespace EmberRGB {
    if(mouseSync)return;
    int x,y,hz,idle;bool valid=MouseValues(out x,out y,out hz,out idle);
    bool changed=mouseState!=null&&(x!=mouseState.DpiX||y!=mouseState.DpiY||hz!=mouseState.Polling||idle!=mouseState.IdleSeconds);
+   if(activeNavigation=="MouseNav")Find<Border>("MouseApplyBar").Visibility=mouseState==null?Visibility.Collapsed:Visibility.Visible;
    Find<Button>("MouseApply").IsEnabled=!busy&&mouseState!=null&&valid&&changed;
    Find<Button>("MouseRefresh").IsEnabled=!busy;
    var availability = mouseState==null ? Visibility.Collapsed : Visibility.Visible;
