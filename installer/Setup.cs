@@ -108,16 +108,18 @@ internal static class Setup {
             uint size = 39;
             var code = new StringBuilder((int)size);
             CheckMsi(MsiRecordGetString(record, 1, code, ref size));
-            var state = new StringBuilder(8);
-            size = (uint)state.Capacity;
             const uint userUnmanaged = 2;
-            uint result = MsiGetProductInfoEx(code.ToString(), null, userUnmanaged, "State", state, ref size);
-            if (result == 1605) return ""; // unknown product in this installation context
+            int featureState;
+            uint result = MsiQueryFeatureStateEx(code.ToString(), null, userUnmanaged, "Complete", out featureState);
+            if (result == 1605) return ""; // no registration for this product and user
+            // RegisterProduct may survive a rollback even when the feature was never published.
+            if (result == 1606) return "ADDLOCAL=Complete REINSTALLMODE=vemus ";
             CheckMsi(result);
-            // Re-cache the known media, rewrite missing/equal/older files and
-            // repair registrations. Windows Installer preserves newer files.
-            return state.ToString() == "1" ? "ADDLOCAL=Complete REINSTALLMODE=vemus " :
-                "ADDLOCAL=Complete REINSTALL=ALL REINSTALLMODE=vemus ";
+            const int installedLocally = 3, installedFromSource = 4;
+            if (featureState == installedLocally || featureState == installedFromSource)
+                return "REINSTALL=Complete REINSTALLMODE=vemus ";
+            // REINSTALL would override ADDLOCAL for an absent or advertised feature.
+            return "ADDLOCAL=Complete REINSTALLMODE=vemus ";
         } finally {
             if (record != 0) MsiCloseHandle(record);
             if (view != 0) MsiCloseHandle(view);
@@ -133,7 +135,7 @@ internal static class Setup {
     [DllImport("msi.dll")] private static extern uint MsiViewExecute(uint view, uint parameters);
     [DllImport("msi.dll")] private static extern uint MsiViewFetch(uint view, out uint record);
     [DllImport("msi.dll", CharSet=CharSet.Unicode)] private static extern uint MsiRecordGetString(uint record, uint field, StringBuilder value, ref uint length);
-    [DllImport("msi.dll", CharSet=CharSet.Unicode)] private static extern uint MsiGetProductInfoEx(string code, string userSid, uint context, string property, StringBuilder value, ref uint length);
+    [DllImport("msi.dll", CharSet=CharSet.Unicode)] private static extern uint MsiQueryFeatureStateEx(string code, string userSid, uint context, string feature, out int state);
     [DllImport("msi.dll")] private static extern uint MsiCloseHandle(uint handle);
 
     private static int RunInstaller(string msi, bool quiet, bool launch) {
@@ -142,10 +144,18 @@ internal static class Setup {
             var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"), options) { UseShellExecute = false };
             int result;
             using (var process = Process.Start(start)) { process.WaitForExit(); result = process.ExitCode; }
-            if (result == 0) Registry.CurrentUser.DeleteSubKey(@"Software\EmberRGB\PendingRemoval", false);
-            if (result == 0 && !quiet && launch) {
+            if (result == 0) {
                 string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "EmberRGB");
-                Process.Start(new ProcessStartInfo(Path.Combine(dir, "EmberRGB.exe")) { WorkingDirectory = dir, UseShellExecute = false });
+                Version expected = Assembly.GetExecutingAssembly().GetName().Version;
+                foreach (string name in new[] { "EmberRGB.exe", "EmberRGB.Network.exe", "EmberRGB.Update.exe", "EmberRGB.HomeAssistant.exe" }) {
+                    string path = Path.Combine(dir, name);
+                    if (!File.Exists(path) || AssemblyName.GetAssemblyName(path).Version < expected)
+                        throw new IOException("Windows Installer completed without installing the required " + name + ". See " + log);
+                }
+                if (!File.Exists(Path.Combine(dir, "AmbientLite", "AmbientLite.exe")))
+                    throw new IOException("Windows Installer completed without installing the companion. See " + log);
+                Registry.CurrentUser.DeleteSubKey(@"Software\EmberRGB\PendingRemoval", false);
+                if (!quiet && launch) Process.Start(new ProcessStartInfo(Path.Combine(dir, "EmberRGB.exe")) { WorkingDirectory = dir, UseShellExecute = false });
             }
             if (result != 0 && result != 1602 && !quiet) {
                 string reason = result == 1625

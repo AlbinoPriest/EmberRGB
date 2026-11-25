@@ -57,7 +57,7 @@ function Save-MsiEvidence([string]$Phase) {
  if (!$log) { return }
  if ($env:EMBER_SETUP_EVIDENCE) { Copy-Item -LiteralPath $log.FullName -Destination (Join-Path $env:EMBER_SETUP_EVIDENCE ($Phase+'-msi.log')) -Force }
  Write-Output "$Phase product state: $(Read-Registration)"
- Select-String -LiteralPath $log.FullName -Pattern 'Property\(S\): (REINSTALL|AppDir|LocalPrograms)','Component: IdC337929AA8FD56F0A3BD8D5924BCDAE6','File: .*EmberRGB\.Network\.exe' | Select-Object -Last 12 | ForEach-Object { $_.Line }
+ Select-String -LiteralPath $log.FullName -Pattern 'Feature: Complete','Property\(S\): (REINSTALL|ADDLOCAL|AppDir|LocalPrograms)','Component: IdC337929AA8FD56F0A3BD8D5924BCDAE6','File: .*EmberRGB\.Network\.exe' | Select-Object -Last 12 | ForEach-Object { $_.Line }
 }
 function Invoke-Sql($Db,[string]$Sql) {
  $view = $Db.OpenView($Sql)
@@ -104,7 +104,11 @@ try {
  [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($reference)
 }
 # Only the original immutable media is installed. Faults are test-only MST actions.
-function Read-Registration { return $windowsInstaller.ProductState($product) }
+function Read-Registration {
+ $productState = $windowsInstaller.ProductState($product)
+ $featureState = $windowsInstaller.FeatureState($product,'Complete')
+ return "product=$productState Complete=$featureState"
+}
 $msiexec = Join-Path ([Environment]::SystemDirectory) 'msiexec.exe'
 if ($ProtectedIntegrations) {
  # On a disposable admin CI account exercise real demand-task and service ownership.
