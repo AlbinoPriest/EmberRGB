@@ -12,9 +12,10 @@ namespace EmberRGB {
   const GpuFields AdapterFields = GpuFields.Temperature | GpuFields.MemoryClock | GpuFields.FanRpm;
   const int PhysicalAdapterCount = 30, NodeMetadata = 25, NodePerfData = 61, AdapterPerfData = 62, AdapterPerfCaps = 63;
   const int Engine3D = 1;
+  const int NodeMetadataSize = 78; // d3dkmdt.h packs this WDDM metadata block to one byte.
   const double RetrySeconds = 30;
   readonly object gate = new object();
-  readonly byte[] clear = new byte[80]; // Largest query is D3DKMT_NODEMETADATA.
+  readonly byte[] clear = new byte[NodeMetadataSize]; // Largest query is D3DKMT_NODEMETADATA.
   IntPtr buffer;
   uint handle;
   string activeLuid;
@@ -72,7 +73,7 @@ namespace EmberRGB {
   void FindGraphicsNode() {
    // Node ordinals are contiguous. Some hybrid drivers put a copy engine first.
    for(int i=0;i<64;i++) {
-    if(!Query(NodeMetadata,80,i))break;
+    if(!Query(NodeMetadata,NodeMetadataSize,i))break;
     if(Marshal.ReadInt32(buffer,4)==Engine3D) { node=i;break; }
    }
   }
