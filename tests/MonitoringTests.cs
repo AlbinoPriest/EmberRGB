@@ -134,10 +134,11 @@ namespace EmberRGB {
    if(app.Find<Grid>("ShellBody").ColumnDefinitions[0].Width.Value!=(width<1080?60:196))throw new Exception("Sidebar breakpoint was not applied");
    foreach(string name in new[]{"WindowMinimize","WindowMaximize","WindowClose"}){var button=app.Find<Button>(name);var bounds=button.TransformToAncestor(root).TransformBounds(new Rect(button.RenderSize));if(bounds.Left<0||bounds.Right>width+1||button.ActualHeight<20)throw new Exception("Header action clipped: "+name);}
    app.PublishHeaderBattery(255,false);
-   var battery=app.Find<TextBlock>("HeaderMouseBattery");root.UpdateLayout();
+   var battery=app.Find<TextBlock>("HeaderMouseBattery");
+   root.Measure(new Size(width,height));root.Arrange(new Rect(0,0,width,height));root.UpdateLayout();
    var batteryBounds=battery.TransformToAncestor(root).TransformBounds(new Rect(battery.RenderSize));
    if(battery.Text!="Viper V3 Pro · 100%"||app.Find<Button>("QuickAccess")!=null||batteryBounds.Left<0||batteryBounds.Right>width+1)
-    throw new Exception("Title-bar battery is missing or clipped.");
+    throw new Exception("Title-bar battery: text=["+battery.Text+"], bounds="+batteryBounds+", viewport="+width+", visibility="+battery.Visibility);
    app.MarkHeaderBatteryUnavailable();
    if(battery.Text!="Viper V3 Pro · ~100%" || !((string)battery.ToolTip).Contains("Last read at"))throw new Exception("A sleeping mouse needs its last known level and timestamp.");
    if(page=="Monitoring"&&width==960&&height==640&&app.processRows.Count>=4){var row=app.processRows[3].Root;var bounds=row.TransformToAncestor(root).TransformBounds(new Rect(row.RenderSize));if(bounds.Bottom>height-8)throw new Exception("Compact dashboard must show four process rows without scrolling");}
