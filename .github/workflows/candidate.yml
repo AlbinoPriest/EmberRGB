@@ -34,6 +34,7 @@ jobs:
         working-directory: candidate
         run: ./Package.ps1
       - name: Render compact and typical Monitoring pages
+        if: "!cancelled() && hashFiles('candidate/bin/package/MonitoringTests.exe') != ''"
         run: |
           New-Item -ItemType Directory -Force evidence | Out-Null
           & .\candidate\bin\package\MonitoringDetailsTests.exe --live-inventory
@@ -44,7 +45,16 @@ jobs:
         run: |
           .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.0-rc.1-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview)
       - name: Exercise protected registrations on the disposable runner
-        run: .\candidate\tests\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.0-rc.1-Setup.exe) -ProtectedIntegrations
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        run: |
+          $fixtureState = Join-Path $env:LOCALAPPDATA EmberRGB
+          $backup = Join-Path $env:RUNNER_TEMP ('before-uninstall-test-' + [guid]::NewGuid())
+          if (Test-Path $fixtureState) { Move-Item -LiteralPath $fixtureState -Destination $backup }
+          try {
+            .\candidate\tests\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.0-rc.1-Setup.exe) -ProtectedIntegrations
+          } finally {
+            if ((Test-Path $backup) -and !(Test-Path $fixtureState)) { Move-Item -LiteralPath $backup -Destination $fixtureState }
+          }
       - name: Verify pinned optional hardware packages
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: .\candidate\tests\Test-HardwarePackages.ps1 -Assembly .\candidate\bin\package\EmberRGB.exe -Report .\evidence\hardware-packages.json

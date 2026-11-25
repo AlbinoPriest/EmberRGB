@@ -17,7 +17,6 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Test-Setup.ps1') -Destination $root
     $password = ConvertTo-SecureString ([Guid]::NewGuid().ToString('N') + 'aD!9') -AsPlainText -Force
     $account = New-LocalUser -Name $name -Password $password -Description 'Temporary EmberRGB installer validation'
-    $credential = [pscredential]::new(("$env:COMPUTERNAME\$name"),$password)
     $script = Join-Path $root 'run.ps1'
     @'
 $ErrorActionPreference = 'Stop'
@@ -41,9 +40,18 @@ try {
     if ($LASTEXITCODE) { throw 'Could not grant read access to the staged setup.' }
     & icacls $result.FullName /grant ("*"+$account.SID.Value+':(OI)(CI)M') | Out-Null
     if ($LASTEXITCODE) { throw 'Could not grant write access to lifecycle logs.' }
-    $worker = Start-Process -FilePath "$PSHOME\powershell.exe" -Credential $credential -LoadUserProfile -WorkingDirectory $root -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $script + '"') -PassThru
-    if (!$worker.WaitForExit(600000)) { throw 'Standard-user setup tests exceeded ten minutes.' }
-    if ($worker.ExitCode -ne 0) { throw "Standard-user lifecycle tests failed ($($worker.ExitCode))." }
+    $start = [Diagnostics.ProcessStartInfo]::new("$PSHOME\powershell.exe", ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $script + '"'))
+    $start.UseShellExecute = $false
+    $start.UserName = $name
+    $start.Domain = $env:COMPUTERNAME
+    $start.Password = $password
+    $start.LoadUserProfile = $true
+    $start.WorkingDirectory = $root
+    $worker = [Diagnostics.Process]::Start($start)
+    try {
+        if (!$worker.WaitForExit(600000)) { throw 'Standard-user setup tests exceeded ten minutes.' }
+        if ($worker.ExitCode -ne 0) { throw "Standard-user lifecycle tests failed ($($worker.ExitCode))." }
+    } finally { $worker.Dispose() }
 } finally {
     $log = Join-Path $root 'result\setup.log'
     if (Test-Path $log) {
