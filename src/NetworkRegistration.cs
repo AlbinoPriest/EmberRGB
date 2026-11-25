@@ -19,6 +19,7 @@ namespace EmberRGB {
  // The broker accepts only a same-session pipe/PID pair, never executable paths or commands.
  public static class NetworkRegistration {
   const string LocalServiceSid="S-1-5-19";
+  const string ImpersonatePrivilege="SeImpersonatePrivilege";
   public static string UserSid {get{return WindowsIdentity.GetCurrent().User.Value;}}
   public static string DirectoryPath {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"EmberRGB","Network");}}
   public static string HelperPath {get{return Path.Combine(DirectoryPath,"EmberRGB.Network.exe");}}
@@ -32,6 +33,11 @@ namespace EmberRGB {
    if(serviceAccount){
     var logon=doc.SelectSingleNode("//t:LogonType",ns);logon.ParentNode.RemoveChild(logon);
     doc.SelectSingleNode("//t:RunLevel",ns).InnerText="LeastPrivilege";
+    // Task Scheduler strips this privilege unless the task requests it explicitly.
+    var required=doc.CreateElement("RequiredPrivileges",doc.DocumentElement.NamespaceURI);
+    var privilege=doc.CreateElement("Privilege",doc.DocumentElement.NamespaceURI);
+    privilege.InnerText=ImpersonatePrivilege;required.AppendChild(privilege);
+    doc.SelectSingleNode("//t:Principal",ns).AppendChild(required);
    }
    doc.SelectSingleNode("//t:Command",ns).InnerText=HelperPath;doc.SelectSingleNode("//t:Arguments",ns).InnerText=(serviceAccount?"--account-broker ":"--broker ")+sid;doc.SelectSingleNode("//t:WorkingDirectory",ns).InnerText=DirectoryPath;return doc.OuterXml;
   }
@@ -53,12 +59,12 @@ namespace EmberRGB {
    }
    return true;
   }
-  static int RegistrationMode(string sid,bool requireFile=true){
+  static int RegistrationMode(string sid,bool requireReady=true){
    object service=null,folder=null,task=null;
    try{
     new SecurityIdentifier(sid);NoLinks(HelperPath);
     string parent=Path.GetDirectoryName(DirectoryPath);
-    if((requireFile&&!File.Exists(HelperPath))||(Directory.Exists(parent)&&!Protected(parent,true))||
+    if((requireReady&&!File.Exists(HelperPath))||(Directory.Exists(parent)&&!Protected(parent,true))||
        (Directory.Exists(DirectoryPath)&&!Protected(DirectoryPath,true))||(File.Exists(HelperPath)&&!Protected(HelperPath,false)))return 0;
     dynamic scheduler=Connect();service=scheduler;dynamic root=scheduler.GetFolder("\\");folder=root;
     dynamic registered=root.GetTask(TaskName(sid));task=registered;
@@ -74,6 +80,9 @@ namespace EmberRGB {
     string logon=logonNode==null?"":logonNode.InnerText;
     if(args=="--broker "+sid&&user==sid&&logon=="InteractiveToken"&&doc.SelectSingleNode("//t:RunLevel",ns).InnerText=="HighestAvailable")return 1;
     if(args!="--account-broker "+sid||(int)registered.Definition.Principal.LogonType!=5)return 0;
+    // Older registrations remain owned so setup can repair them and uninstall can remove them.
+    var privileges=doc.SelectNodes("//t:Principal/t:RequiredPrivileges/t:Privilege",ns);
+    if(requireReady&&(privileges.Count!=1||privileges[0].InnerText!=ImpersonatePrivilege))return 0;
     var expected=new SecurityIdentifier(LocalServiceSid);
     return user==LocalServiceSid||expected.Equals(new NTAccount(user).Translate(typeof(SecurityIdentifier)))?2:0;
    }catch{return 0;}finally{Release(task);Release(folder);Release(service);}

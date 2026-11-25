@@ -118,7 +118,14 @@ static class NetworkRegistrationTests {
   var tracked=new System.Collections.Generic.Dictionary<int,long>{{7,100}};
   Check(!NetworkRegistration.EventIsEligible(tracked,7,99)&&NetworkRegistration.EventIsEligible(tracked,7,100)&&!NetworkRegistration.EventIsEligible(tracked,8,150),
    "Delayed ETW packets for a prior PID generation or foreign PID must be dropped");
-  if(args.Length==1&&args[0]=="--portable"){Console.WriteLine("PASS PID generation timestamps, scope filtering and registration rollback");return 0;}
+  const string fixtureSid="S-1-5-21-1-2-3-1001";
+  var taskXml=new XmlDocument{XmlResolver=null};taskXml.LoadXml(NetworkRegistration.TaskXml(fixtureSid,true));
+  var taskNs=new XmlNamespaceManager(taskXml.NameTable);taskNs.AddNamespace("t",taskXml.DocumentElement.NamespaceURI);
+  var privileges=taskXml.SelectNodes("//t:Principal/t:RequiredPrivileges/t:Privilege",taskNs);
+  Check(privileges.Count==1&&privileges[0].InnerText=="SeImpersonatePrivilege","Task Scheduler must retain only the requested client impersonation privilege for LocalService");
+  taskXml.LoadXml(NetworkRegistration.TaskXml(fixtureSid));
+  Check(taskXml.SelectSingleNode("//t:RequiredPrivileges",taskNs)==null,"The interactive administrator task must keep its existing privileges");
+  if(args.Length==1&&args[0]=="--portable"){Console.WriteLine("PASS PID generation timestamps, scope filtering, registration rollback and task privileges");return 0;}
   string sid=NetworkRegistration.UserSid;var doc=new XmlDocument{XmlResolver=null};doc.LoadXml(NetworkRegistration.TaskXml(sid));var ns=new XmlNamespaceManager(doc.NameTable);ns.AddNamespace("t",doc.DocumentElement.NamespaceURI);
   Check(doc.SelectNodes("//t:Actions/*",ns).Count==1&&doc.SelectNodes("//t:Triggers/*",ns).Count==0,"The task must have one fixed action and no boot/logon trigger");
   Check(doc.SelectSingleNode("//t:Command",ns).InnerText==NetworkRegistration.HelperPath&&!NetworkRegistration.HelperPath.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),"Elevated action must not point to user-writable LocalAppData");
