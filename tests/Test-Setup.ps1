@@ -207,7 +207,15 @@ Check ((Get-FileHash $exe).Hash -eq $installedHash -and (Get-FileHash $settings)
 Check ((Get-FileHash $companion).Hash -eq $installedCompanion) 'Upgrade retained an old companion or mismatched its capture protocol'
 Set-ItemProperty -Path $runKey -Name 'EmberRGB' -Value ('"'+$exe+'" --tray')
 Set-ItemProperty -Path $runKey -Name 'AmbientLite' -Value ('"'+$companion+'" --startup')
-Run $msiexec "/x $product /qn /norestart EMBER_REMOVE_SETTINGS=1"
+# A locked setting is a postcommit cleanup failure. Windows Installer still
+# removes the product. Setup resumes exactly the purge the user already selected.
+$locked = [IO.File]::Open($settings,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::None)
+try {
+ Run $msiexec "/x $product /qn /norestart EMBER_REMOVE_SETTINGS=1"
+ Check (!(Test-Path $exe) -and (Test-Path $settings) -and (Test-Path 'HKCU:\Software\EmberRGB\PendingRemoval')) 'Locked content lost its recoverable cleanup state'
+} finally { $locked.Dispose() }
+Run $setup '/quiet /cleanup'
+Check (!(Test-Path 'HKCU:\Software\EmberRGB\PendingRemoval')) 'Successful retry did not clear its pending cleanup record'
 Check ($null -eq (Get-ItemPropertyValue $runKey 'EmberRGB' -ErrorAction SilentlyContinue) -and $null -eq (Get-ItemPropertyValue $runKey 'AmbientLite' -ErrorAction SilentlyContinue)) 'Uninstall left an owned legacy startup registration'
 Check (!(Test-Path $startup) -and !(Test-Path $menu) -and !(Test-Path $data) -and (Test-Path $foreign)) 'Explicit uninstall cleanup did not preserve ownership boundaries'
 Write-Output "PASS clean install, standard-user scope, optional components absent, settings retention and removal, interrupted installation rollback, upgrade and uninstall. Logs: $work"
