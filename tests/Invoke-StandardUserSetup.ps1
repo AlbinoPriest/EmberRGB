@@ -19,9 +19,11 @@ try {
     $account = New-LocalUser -Name $name -Password $password -Description 'Temporary EmberRGB installer validation'
     $script = Join-Path $root 'run.ps1'
     @'
+param([switch]$ServerDefaultControl)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-Start-Transcript -Path (Join-Path $PSScriptRoot 'result\setup.log')
+$logName = if ($ServerDefaultControl) { 'result\server-default.log' } else { 'result\setup.log' }
+Start-Transcript -Path (Join-Path $PSScriptRoot $logName)
 try {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     if ([Security.Principal.WindowsPrincipal]::new($identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -40,7 +42,9 @@ try {
     }
     $env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
     [void][IO.Directory]::CreateDirectory($env:TEMP)
-    & .\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\legacy)
+    $userElevation = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Policies\Microsoft\Windows\Installer' -Name AlwaysInstallElevated -ErrorAction SilentlyContinue
+    if ($null -ne $userElevation -and $userElevation -ne 0) { throw 'The test profile must not enable AlwaysInstallElevated.' }
+    & .\Test-Setup.ps1 -ExpectServerPolicyRefusal:$ServerDefaultControl -SetupExe (Resolve-Path .\EmberRGB-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\legacy)
 } catch {
     Write-Output $_.Exception
     Write-Output $_.ScriptStackTrace
@@ -54,23 +58,71 @@ try {
     if ($LASTEXITCODE) { throw 'Could not grant read access to the staged setup.' }
     & icacls $result.FullName /grant ("*"+$account.SID.Value+':(OI)(CI)M') | Out-Null
     if ($LASTEXITCODE) { throw 'Could not grant write access to lifecycle logs.' }
-    $start = [Diagnostics.ProcessStartInfo]::new("$PSHOME\powershell.exe", ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $script + '"'))
-    $start.UseShellExecute = $false
-    $start.UserName = $name
-    $start.Domain = $env:COMPUTERNAME
-    $start.Password = $password
-    $start.LoadUserProfile = $true
-    $start.WorkingDirectory = $root
-    $worker = [Diagnostics.Process]::Start($start)
+    function Run-StandardUser([bool]$ServerDefaultControl) {
+        $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$script+'"'
+        if ($ServerDefaultControl) { $arguments += ' -ServerDefaultControl' }
+        $start = [Diagnostics.ProcessStartInfo]::new("$PSHOME\powershell.exe", $arguments)
+        $start.UseShellExecute = $false
+        $start.UserName = $name
+        $start.Domain = $env:COMPUTERNAME
+        $start.Password = $password
+        $start.LoadUserProfile = $true
+        $start.WorkingDirectory = $root
+        $worker = [Diagnostics.Process]::Start($start)
+        try {
+            [void]$worker.Handle
+            if (!$worker.WaitForExit(600000)) { throw 'Standard-user setup tests exceeded ten minutes.' }
+            if ($worker.ExitCode -ne 0) { throw "Standard-user lifecycle tests failed ($($worker.ExitCode))." }
+        } finally { $worker.Dispose() }
+    }
+    $policyPath = 'SOFTWARE\Policies\Microsoft\Windows\Installer'
+    $machine = [Microsoft.Win32.Registry]::LocalMachine
+    $key = $machine.OpenSubKey($policyPath)
+    $keyExisted = $null -ne $key
     try {
-        if (!$worker.WaitForExit(600000)) { throw 'Standard-user setup tests exceeded ten minutes.' }
-        if ($worker.ExitCode -ne 0) { throw "Standard-user lifecycle tests failed ($($worker.ExitCode))." }
-    } finally { $worker.Dispose() }
+        $disableMsi = if ($key) { $key.GetValue('DisableMSI') }
+        $alwaysElevated = if ($key) { $key.GetValue('AlwaysInstallElevated') }
+        $disableUserInstalls = if ($key) { $key.GetValue('DisableUserInstalls') }
+    } finally { if ($key) { $key.Dispose() } }
+    $os = Get-CimInstance Win32_OperatingSystem
+    Write-Output ("Hosted MSI test baseline " + (@{OperatingSystem=$os.Caption;ProductType=$os.ProductType;DisableMSI=$disableMsi;AlwaysInstallElevated=$alwaysElevated;DisableUserInstalls=$disableUserInstalls} | ConvertTo-Json -Compress))
+    if (($null -ne $disableMsi -and $disableMsi -ne 0) -or $alwaysElevated -gt 0 -or $disableUserInstalls -gt 0) {
+        throw 'The runner has an explicit Windows Installer restriction or elevation policy. Its configured policy is preserved.'
+    }
+    $changedDefault = $false
+    try {
+        if ($os.ProductType -eq 3 -and $null -eq $disableMsi) {
+            # Test and record the documented Server unmanaged-MSI refusal first.
+            # Model the client Windows default only on this disposable hosted Server.
+            Run-StandardUser $true
+            $key = $machine.CreateSubKey($policyPath)
+            try {
+                if ($null -ne $key.GetValue('DisableMSI')) { throw 'An explicit policy appeared during the control run.' }
+                $key.SetValue('DisableMSI',0,[Microsoft.Win32.RegistryValueKind]::DWord)
+                $changedDefault = $true
+            } finally { $key.Dispose() }
+            Write-Output 'Testing client-style per-user MSI installs as the same standard account. AlwaysInstallElevated stays disabled.'
+        }
+        Run-StandardUser $false
+    } finally {
+        if ($changedDefault) {
+            $key = $machine.OpenSubKey($policyPath,$true)
+            try {
+                if ($key.GetValue('DisableMSI') -ne 0) { throw 'The policy changed independently. Its current value is preserved.' }
+                $key.DeleteValue('DisableMSI')
+                $empty = $key.ValueCount -eq 0 -and $key.SubKeyCount -eq 0
+            } finally { $key.Dispose() }
+            if (!$keyExisted -and $empty) { $machine.DeleteSubKey($policyPath,$false) }
+            Write-Output 'Restored the hosted Server MSI default.'
+        }
+    }
 } finally {
-    $log = Join-Path $root 'result\setup.log'
-    if (Test-Path $log) {
-        Get-Content -LiteralPath $log
-        Copy-Item -LiteralPath $log -Destination (Join-Path $env:GITHUB_WORKSPACE 'evidence\setup.log')
+    foreach ($logName in @('server-default.log','setup.log')) {
+        $log = Join-Path $root ('result\'+$logName)
+        if (Test-Path -LiteralPath $log) {
+            Get-Content -LiteralPath $log
+            Copy-Item -LiteralPath $log -Destination (Join-Path $env:GITHUB_WORKSPACE ('evidence\'+$logName))
+        }
     }
     if ($account) { Remove-LocalUser -SID $account.SID }
     if (Test-Path $root) { Remove-Item -LiteralPath $root -Recurse -Force }

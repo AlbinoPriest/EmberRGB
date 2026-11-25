@@ -103,8 +103,12 @@ internal static class Setup {
                 string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "EmberRGB");
                 Process.Start(new ProcessStartInfo(Path.Combine(dir, "EmberRGB.exe")) { WorkingDirectory = dir, UseShellExecute = false });
             }
-            if (result != 0 && result != 1602 && !quiet)
-                MessageBox.Show("Windows Installer returned " + result + ". The installation log is at " + log, "EmberRGB Setup");
+            if (result != 0 && result != 1602 && !quiet) {
+                string reason = result == 1625
+                    ? "Windows Installer policy on this computer prevents this installation. Contact your Windows administrator."
+                    : "Windows Installer returned " + result + ".";
+                MessageBox.Show(reason + " The installation log is at " + log, "EmberRGB Setup");
+            }
             return result;
     }
 }

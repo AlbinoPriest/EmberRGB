@@ -1,7 +1,8 @@
 param(
  [Parameter(Mandatory=$true)][string]$SetupExe,
  [string]$LegacyPackageDirectory,
- [switch]$ProtectedIntegrations
+ [switch]$ProtectedIntegrations,
+ [switch]$ExpectServerPolicyRefusal
 )
 $ErrorActionPreference = 'Stop'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -59,6 +60,15 @@ $assembly = [Reflection.Assembly]::LoadFile($setup)
 $embedded = $assembly.GetManifestResourceStream('Ember.Setup.Msi')
 $file = [IO.File]::Create($msi)
 try { $embedded.CopyTo($file) } finally { $file.Dispose(); $embedded.Dispose() }
+if ($ExpectServerPolicyRefusal) {
+ $controlLog = Join-Path $work 'server-default.log'
+ $installer = Join-Path ([Environment]::SystemDirectory) 'msiexec.exe'
+ Run $installer ('/i "'+$msi+'" /qn /norestart /l*v "'+$controlLog+'"') 1625
+ $reason = Select-String -LiteralPath $controlLog -SimpleMatch 'Non-assigned apps are disabled for non-admin users.' | Select-Object -First 1
+ Check ($null -ne $reason -and !(Test-Path $app) -and !(Test-Path $menu)) 'Expected the stock Server policy to reject the unmanaged product before installation'
+ Write-Output ("PASS stock Server policy refused the untouched MSI under the standard token. "+$reason.Line)
+ return
+}
 $windowsInstaller = New-Object -ComObject WindowsInstaller.Installer
 $db = $windowsInstaller.OpenDatabase($msi,1)
 try {
