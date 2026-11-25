@@ -188,7 +188,7 @@ namespace EmberRGB {
    OptionalReading("CpuEClock",sample!=null&&sample.CpuEClock.HasValue);
    OptionalReading("CpuFan",!String.IsNullOrEmpty(settings.CpuFanSensor)||(sample!=null&&sample.CpuFan.HasValue));
    OptionalReading("GpuFan",!String.IsNullOrEmpty(settings.GpuFanSensor)||(sample!=null&&sample.GpuFan.HasValue));
-   OptionalReading("GpuHotspot",sample!=null&&sample.GpuHotspot.HasValue);
+   OptionalReading("GpuHotspot",true);
   }
 
   void ApplyEditorialDensity() {

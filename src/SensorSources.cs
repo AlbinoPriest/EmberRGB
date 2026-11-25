@@ -135,7 +135,7 @@ namespace EmberRGB {
     if (label == "PSU Power In") return SensorMetric.PsuInput;
     if (label == "PSU Power In (est)") return SensorMetric.EstimatedPsuInput;
    }
-   if (sensor.StartsWith("ASUS EC:", StringComparison.OrdinalIgnoreCase) &&
+   if (sensor.StartsWith("ASUS", StringComparison.OrdinalIgnoreCase) &&
        label.Equals("Water In T Sensor", StringComparison.OrdinalIgnoreCase) && temperature)
     return SensorMetric.WaterIn;
    return SensorMetric.Unknown;

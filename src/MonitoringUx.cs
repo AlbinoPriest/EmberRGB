@@ -124,7 +124,7 @@ namespace EmberRGB {
    return value.ToString(compact && (value==0 || value>=1)?"0":"0.0")+"%";
   }
   static bool UseWindowsClock(MonitorSnapshot sample){return !sample.CpuClock.HasValue && sample.WindowsCpuClock.HasValue;}
-  static string OverviewClockCaption(MonitorSnapshot sample){return UseWindowsClock(sample)?"Windows clock":sample.CpuClockLabel;}
+  static string OverviewClockCaption(MonitorSnapshot sample){return UseWindowsClock(sample)?"Fastest core":sample.CpuClockLabel;}
   void SetMonitor(string key,double? value,string unit,double maximum){MonitorText(monitorText[key],!value.HasValue?"—":unit=="%"?Percent(value.Value,true):value.Value.ToString("0")+unit);monitorMeters[key].Value=value.HasValue?100*value/maximum:null;}
   void RenderMonitoring(MonitorSnapshot sample){monitorLast=sample;PublishMonitoringDetails(sample);RefreshEditorialLoadGraphs();RenderEnvironment(sample);RenderMonitoringRefinements(sample);MonitorText(monitorCaptions["CpuClock"],OverviewClockCaption(sample));
    monitorCaptions["CpuClock"].ToolTip=UseWindowsClock(sample)?"Highest current Windows-reported logical processor frequency.":SensorExplanation("CpuClock");
