@@ -84,7 +84,7 @@ namespace EmberRGB {
    var sensorSection=new StackPanel();sensorSection.Children.Add(MonitorLabel("Monitoring & sensors",16));setup.Children.Insert(0,monitorStatus);
    sensorExpander=new Expander{Header="Sensor settings",Content=setup,Foreground=window.Foreground};
    sensorExpander.Expanded+=(s,e)=>MonitoringVisibility();sensorExpander.Collapsed+=(s,e)=>MonitoringVisibility();
-   sensorSection.Children.Add(sensorExpander);var settingsCard=MonitorCard(sensorSection);monitorSensorSettingsCard=settingsCard;settingsCard.Margin=new Thickness(0,14,0,0);((Panel)Find<ScrollViewer>("SettingsPage").Content).Children.Insert(1,settingsCard);
+   sensorSection.Children.Add(sensorExpander);AddProcessorMetricSettings(sensorSection);var settingsCard=MonitorCard(sensorSection);monitorSensorSettingsCard=settingsCard;settingsCard.Margin=new Thickness(0,14,0,0);((Panel)Find<ScrollViewer>("SettingsPage").Content).Children.Insert(1,settingsCard);
    monitoringPage=new ScrollViewer{Style=(Style)window.FindResource(typeof(ScrollViewer)),Content=root,Visibility=Visibility.Collapsed,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};Grid.SetRow(monitoringPage,1);Grid.SetRowSpan(monitoringPage,3);Find<Grid>("ContentRoot").Children.Add(monitoringPage);
    Find<Button>("MonitoringNav").Click+=(s,e)=>MonitoringPage();
    monitorTimer.Interval=TimeSpan.FromSeconds(settings.MonitorSeconds>=1&&settings.MonitorSeconds<=5?settings.MonitorSeconds:1);monitorTimer.Tick+=async(s,e)=>await RefreshMonitoring();

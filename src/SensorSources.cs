@@ -33,7 +33,7 @@ namespace EmberRGB {
 
  internal struct GpuSensorRequest {
   public GpuFields Missing;
-  public string Model;
+  public string Model, Luid;
   public bool CpuThermal;public int IntervalMs;
   public bool AcceptsModel(string model) {
    return !String.IsNullOrWhiteSpace(model) && (Model==null || String.Equals(Model,model,StringComparison.OrdinalIgnoreCase));
@@ -147,6 +147,7 @@ namespace EmberRGB {
  // The shared feed preserves configured fan mappings. The driver only reads
  // missing fields for one unambiguously identified NVIDIA adapter.
  internal sealed class SensorSources : IDisposable {
+  const GpuFields MemoryFields = GpuFields.MemoryAllocated | GpuFields.MemoryAvailable;
   readonly ISensorSource shared, defaultDriver, amd;
   readonly WddmSensorSource wddm;
   ISensorSource driver;
@@ -178,6 +179,7 @@ namespace EmberRGB {
    string luid=null,uint vendor=0,bool amdCpu=false,int intervalMs=1000) {
    var rows=TryRead(shared,new GpuSensorRequest{Missing=GpuFields.All},now,ref nextShared);
    var request=dashboard?GpuSensorRequest.Select(ref rows,selected,ambiguous):new GpuSensorRequest();
+   request.Luid=luid;
    request.CpuThermal=dashboard && !ambiguous && amdCpu && (rows==null || !rows.Any(r=>r.Metric==SensorMetric.CpuTemperature && r.HasValidValue));
    request.IntervalMs=Math.Max(1000,Math.Min(5000,intervalMs));
    bool hasShared=rows!=null && rows.Any(r=>r.HasValidValue);
@@ -193,11 +195,27 @@ namespace EmberRGB {
     driverActive=supplemental!=null;
    } else if(driverActive){driver.Dispose();driverActive=false;}
    bool hasDriver=false;
+   var driverProviders=new List<string>();
    if(supplemental!=null && supplemental.Count>0) {
-    var accepted=supplemental.Where(r=>r.HasValidValue && request.AcceptsModel(r.Sensor) &&
-      ((request.CpuThermal && r.Metric==SensorMetric.CpuTemperature) || (request.Missing & GpuSensorRequest.Field(r.Metric))!=0)).ToList();
+    var matched=supplemental.Where(r=>r.HasValidValue && request.AcceptsModel(r.Sensor) &&
+      (r.Device==null || String.Equals(request.Luid,r.Device,StringComparison.OrdinalIgnoreCase))).ToList();
+    GpuFields missing=request.Missing;
+    bool replaceMemory=false;
+    if(driver is NvidiaSensorSource && (missing & MemoryFields)!=0 && (missing & MemoryFields)!=MemoryFields) {
+     // Used and free values must come from one query so their sum is the dedicated capacity.
+     replaceMemory=matched.Any(r=>r.Metric==SensorMetric.GpuMemoryAllocated) &&
+       matched.Any(r=>r.Metric==SensorMetric.GpuMemoryAvailable);
+     if(replaceMemory)missing|=MemoryFields;
+    }
+    var accepted=matched.Where(r=>(request.CpuThermal && r.Metric==SensorMetric.CpuTemperature) ||
+      (missing & GpuSensorRequest.Field(r.Metric))!=0).ToList();
     if(accepted.Count>0){
-     snapshot.Sensors=new List<SensorReading>(snapshot.Sensors);snapshot.Sensors.AddRange(accepted);hasDriver=true;
+     snapshot.Sensors=replaceMemory
+      ? snapshot.Sensors.Where(r=>(GpuSensorRequest.Field(r.Metric) & MemoryFields)==0).ToList()
+      : new List<SensorReading>(snapshot.Sensors);
+     if(replaceMemory)hasShared=snapshot.Sensors.Any(r=>r.HasValidValue);
+     snapshot.Sensors.AddRange(accepted);hasDriver=true;
+     driverProviders.AddRange(accepted.Select(r=>r.Provider??driver.Name).Distinct());
     }
    }
    bool hasWindows=false;
@@ -213,7 +231,7 @@ namespace EmberRGB {
    }else if(wddm!=null)wddm.Dispose();
    var providers=new List<string>();
    if(hasShared)providers.Add(shared.Name);
-   if(hasDriver)providers.Add(driver.Name);
+   if(hasDriver)providers.AddRange(driverProviders);
    if(hasWindows)providers.Add(WddmSensorSource.Provider);
    snapshot.SensorStatus=providers.Count==0?"Optional sensors unavailable":"Live sensors · "+String.Join(" + ",providers);
   }

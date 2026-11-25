@@ -112,7 +112,7 @@ namespace EmberRGB {
      shellLayout = -1;
      UpdateShellLayout(window.ActualWidth > 0 ? window.ActualWidth : window.Width,
       window.ActualHeight > 0 ? window.ActualHeight : window.Height);
-     if (monitorLast != null) RenderMonitoringRefinements(monitorLast);
+     if (monitorLast != null) { RenderMonitoringRefinements(monitorLast); UpdateOptionalMonitorRows(); }
      SaveSettings();
     };
     options.Children.Add(option);
@@ -179,16 +179,59 @@ namespace EmberRGB {
    }
   }
 
+  static readonly string[][] ProcessorMetricChoices={
+   new[]{"Cpu", "CPU", "CpuLoad", "Load", "CpuTemperature", "Temperature", "CpuClock", "Fastest core", "CpuEClock", "Fastest E-core", "CpuFan", "Fan", "CpuPower", "Wattage", "CpuLeader", "Top app"},
+   new[]{"Gpu", "GPU", "GpuLoad", "Load", "GpuTemperature", "Temperature", "GpuHotspot", "Hotspot", "GpuClock", "Core clock", "GpuMemoryClock", "Memory clock", "GpuFan", "Fan", "GpuPower", "Wattage", "GpuVram", "VRAM", "GpuLeader", "Top app"}
+  };
+  bool ShowProcessorMetric(string key){return settings.HiddenProcessorMetrics==null || !settings.HiddenProcessorMetrics.Contains(key);}
+  void AddProcessorMetricSettings(Panel parent){
+   var section=new StackPanel{Margin=new Thickness(0,18,0,0)};
+   section.Children.Add(new TextBlock{Text="CPU and GPU card readings",FontSize=14,Foreground=window.Foreground});
+   foreach(var group in ProcessorMetricChoices){
+    section.Children.Add(new TextBlock{Text=group[1],Foreground=MonitorMuted,Margin=new Thickness(0,10,0,2)});
+    var choices=new WrapPanel();section.Children.Add(choices);
+    for(int i=2;i<group.Length;i+=2){
+     string key=group[i];
+     var choice=new CheckBox{Content=group[i+1],IsChecked=ShowProcessorMetric(key),Margin=new Thickness(0,5,20,5)};
+     AutomationProperties.SetName(choice,group[1]+" "+group[i+1]);
+     choice.Click+=(sender,args)=>{
+      if(settings.HiddenProcessorMetrics==null)settings.HiddenProcessorMetrics=new List<string>();
+      settings.HiddenProcessorMetrics.Remove(key);
+      if(choice.IsChecked!=true)settings.HiddenProcessorMetrics.Add(key);
+      if(monitorLast!=null)RenderMonitoring(monitorLast);else UpdateOptionalMonitorRows();
+      SaveSettings();
+     };
+     choices.Children.Add(choice);
+    }
+   }
+   parent.Children.Add(section);
+  }
   void OptionalReading(string key,bool show) {
-   monitorOptionalRows[key+"Line"].Visibility=show?Visibility.Visible:Visibility.Collapsed;
-   monitorOptionalRows[key+"Bar"].Visibility=show&&!IsEditorialMonitoring?Visibility.Visible:Visibility.Collapsed;
+   bool visible=show && ShowProcessorMetric(key);
+   monitorOptionalRows[key+"Line"].Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+   monitorOptionalRows[key+"Bar"].Visibility=visible&&!IsEditorialMonitoring?Visibility.Visible:Visibility.Collapsed;
   }
   void UpdateOptionalMonitorRows() {
    var sample=monitorLast;
+   foreach(string key in new[]{"CpuTemperature","CpuClock","GpuTemperature","GpuClock","GpuMemoryClock"})OptionalReading(key,true);
    OptionalReading("CpuEClock",sample!=null&&sample.CpuEClock.HasValue);
    OptionalReading("CpuFan",!String.IsNullOrEmpty(settings.CpuFanSensor)||(sample!=null&&sample.CpuFan.HasValue));
    OptionalReading("GpuFan",!String.IsNullOrEmpty(settings.GpuFanSensor)||(sample!=null&&sample.GpuFan.HasValue));
    OptionalReading("GpuHotspot",true);
+   foreach(string device in new[]{"Cpu","Gpu"}){
+    bool load=ShowProcessorMetric(device+"Load");
+    monitorGaugeHosts[device].Visibility=load?Visibility.Visible:Visibility.Collapsed;
+    if(editorialLoadGraphs.ContainsKey(device))editorialLoadGraphs[device].Visibility=load&&IsEditorialMonitoring?Visibility.Visible:Visibility.Collapsed;
+    bool vram=device=="Gpu" && monitorVramRow.Visibility==Visibility.Visible;
+    var row=monitorProcessorRows[device];
+    row.Children[0].Visibility=load||vram?Visibility.Visible:Visibility.Collapsed;
+    if(!load&&!vram)row.ColumnDefinitions[0].Width=new GridLength(0);
+    else if(row.ColumnDefinitions[0].Width.Value==0)row.ColumnDefinitions[0].Width=new GridLength((window.ActualWidth>0?window.ActualWidth:window.Width)<1080?104:116);
+    bool leader=ShowProcessorMetric(device+"Leader");
+    monitorLeaderRows[device].Visibility=leader?Visibility.Visible:Visibility.Collapsed;
+    var leaderContainer=monitorLeaderRows[device].Parent as Grid;
+    if(leaderContainer!=null && leaderContainer.Children.Count>2)leaderContainer.Children[2].Visibility=leader&&IsEditorialMonitoring?Visibility.Visible:Visibility.Collapsed;
+   }
   }
 
   void ApplyEditorialDensity() {

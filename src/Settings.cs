@@ -40,6 +40,7 @@ namespace EmberRGB {
   [DataMember] public bool AppNetworkEnabled;
   [DataMember] public bool? SidebarExpanded;
   [DataMember(EmitDefaultValue=false)] public List<string> HiddenTabs;
+  [DataMember(EmitDefaultValue=false)] public List<string> HiddenProcessorMetrics;
   [DataMember] public string Appearance;
   [DataMember(EmitDefaultValue=false)] public string MonitoringLayout;
   [DataMember] public string[] AppearanceColors;

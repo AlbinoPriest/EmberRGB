@@ -38,6 +38,42 @@ internal static class SensorSourcesTests {
   Check(rows.Count==1 && rows[0].Metric==SensorMetric.GpuTemperature,"WDDM replaced another provider's readings");
  }
 
+ static void CheckNvidiaTelemetry(){
+  const string model="NVIDIA GeForce RTX 4080", luid="0x00000000_0x00000041";
+  Check(NvidiaSensorSource.DecodeHotspot(model,19776)==77.25 &&
+   !NvidiaSensorSource.DecodeHotspot(model,0).HasValue &&
+   !NvidiaSensorSource.DecodeHotspot(model,-256).HasValue &&
+   !NvidiaSensorSource.DecodeHotspot("NVIDIA GeForce RTX 5080",19776).HasValue,"NVAPI hotspot channel, scale, or unsupported data");
+  var power=new NvidiaSensorSource.FieldValue{Field=185,Type=1,Value=123456};
+  Check(NvidiaSensorSource.DecodePower(power)==123.456,"NVML field milliwatts conversion");
+  power.Status=3;
+  Check(!NvidiaSensorSource.DecodePower(power).HasValue,"Unsupported power field became a watt reading");
+  Check(System.Runtime.InteropServices.Marshal.SizeOf(typeof(NvidiaSensorSource.ExtendedMemory))==80 &&
+   System.Runtime.InteropServices.Marshal.SizeOf(typeof(NvidiaSensorSource.FieldValue))==40 &&
+   System.Runtime.InteropServices.Marshal.SizeOf(typeof(NvidiaSensorSource.ThermalSensors))==168,"NVIDIA driver ABI sizes");
+  const ulong gib=1073741824;
+  var request=new GpuSensorRequest{Model=model,Luid=luid,Missing=GpuFields.MemoryAvailable};
+  var rows=new List<SensorReading>();
+  Check(!NvidiaSensorSource.AddMemory(rows,request,model,"Fixture NVIDIA",16*gib,12*gib,5*gib) && rows.Count==0,
+   "Inconsistent video-memory totals became readings");
+  Check(NvidiaSensorSource.AddMemory(rows,request,model,"Fixture NVIDIA",16*gib,12*gib,4*gib) &&
+   rows.All(row=>row.Sensor==model && row.Device==luid && row.Provider=="Fixture NVIDIA"),"NVIDIA metrics lost physical adapter identity");
+  var sample=new MonitorSnapshot{Sensors=rows};
+  MonitoringSampler.FillSensors(sample,null,null);
+  Check(sample.GpuMemoryAllocated==4*gib && sample.GpuMemoryTotal==16*gib,"VRAM size or units changed between driver and dashboard");
+
+  var shared=new Source{Name="HWiNFO",Unavailable=true};
+  var driver=new Source{Name="Fixture NVIDIA",Rows=rows};
+  using(var sources=new SensorSources(shared,driver)){
+   sample=new MonitorSnapshot();
+   sources.Read(sample,0,true,model,false,luid,0x10de);
+   Check(driver.LastRequest.Luid==luid && sample.Sensors.Count==2,"Selected LUID was lost before reaching the driver");
+   sample=new MonitorSnapshot();
+   sources.Read(sample,1,true,model,false,"0x00000000_0x00000042",0x10de);
+   Check(sample.Sensors.Count==0 && driver.Closed==1,"Telemetry from a different physical adapter was reused after switching");
+  }
+ }
+
  static void CheckLaptopTelemetry(){
   var wattsExcluded=AmdSensorSource.Decode("AMD Radeon Graphics",new ushort[]{1,2,8,14,27,32},
    new[]{1,2240,2,1600,8,52,14,0,27,72,32,65,23,80,0,0});
@@ -77,6 +113,7 @@ internal static class SensorSourcesTests {
 
  static void Main(){
   CheckWddmTelemetry();
+  CheckNvidiaTelemetry();
   CheckLaptopTelemetry();
   var shared=new Source{Name="HWiNFO",Unavailable=true};
   var driver=new Source{Name="Fixture driver"};

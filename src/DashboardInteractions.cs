@@ -31,7 +31,7 @@ namespace EmberRGB {
    var hover=ThemeBrush("SoftSelectionBrush");Action update=()=>row.Background=row.IsKeyboardFocusWithin||row.IsMouseOver?hover:Brushes.Transparent;row.MouseEnter+=(s,e)=>update();row.MouseLeave+=(s,e)=>update();row.GotKeyboardFocus+=(s,e)=>update();row.LostKeyboardFocus+=(s,e)=>update();
   }
   void RenderEnvironment(MonitorSnapshot sample){
-   monitorText["CpuPower"].Visibility=sample.CpuPower.HasValue?Visibility.Visible:Visibility.Collapsed;monitorText["GpuPower"].Visibility=sample.GpuPower.HasValue?Visibility.Visible:Visibility.Collapsed;MonitorText(monitorText["CpuPower"],sample.CpuPower.HasValue?"· "+sample.CpuPower.Value.ToString("0")+" W":"—");MonitorText(monitorText["GpuPower"],sample.GpuPower.HasValue?"· "+sample.GpuPower.Value.ToString("0")+" W":"—");
+   monitorText["CpuPower"].Visibility=sample.CpuPower.HasValue&&ShowProcessorMetric("CpuPower")?Visibility.Visible:Visibility.Collapsed;monitorText["GpuPower"].Visibility=sample.GpuPower.HasValue&&ShowProcessorMetric("GpuPower")?Visibility.Visible:Visibility.Collapsed;MonitorText(monitorText["CpuPower"],sample.CpuPower.HasValue?"· "+sample.CpuPower.Value.ToString("0")+" W":"—");MonitorText(monitorText["GpuPower"],sample.GpuPower.HasValue?"· "+sample.GpuPower.Value.ToString("0")+" W":"—");
 
    RenderMetricSlot(0,sample);
    RenderMetricSlot(1,sample);

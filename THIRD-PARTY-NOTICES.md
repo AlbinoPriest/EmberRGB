@@ -41,3 +41,7 @@ The official VIA keyboard definitions were inspected to distinguish legacy light
 ## HWiNFO monitoring interface
 
 https://www.hwinfo.com/ — shared-memory interface only. HWiNFO is separately installed and is not bundled, reconfigured or restarted by EmberRGB. The monitoring adapter is an independent read-only parser of the shared-memory v2 layout; no HWiNFO SDK binaries or Stream Deck plugin source are included. HWiNFO's non-Pro 12-hour shared-memory limit is respected. See https://www.hwinfo.com/licenses/ and docs/MONITORING.md. NZXT CAM is a layout/functionality reference only; its assets and implementation are not distributed.
+
+## LibreHardwareMonitor
+
+The NVIDIA hotspot channel mapping and thermal query are informed by LibreHardwareMonitor, licensed under the Mozilla Public License 2.0. Source and license are available at https://github.com/LibreHardwareMonitor/LibreHardwareMonitor.

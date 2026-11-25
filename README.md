@@ -51,7 +51,7 @@ Display profiles/HDR and optional Home Assistant power/RustDesk controls are als
 
 ### Install
 
-Open **EmberRGB-0.14.3-rc.1-Setup.exe** on 64-bit Windows 10 or 11 with .NET Framework 4.8. Setup installs the app and AmbientLite for your Windows account and opens Monitoring. The basic installation works offline. The Start menu shortcut and Apps & features entry belong to your account. Enable **Start with Windows** in Preferences if wanted.
+Open **EmberRGB-0.14.4-rc.1-Setup.exe** on 64-bit Windows 10 or 11 with .NET Framework 4.8. Setup installs the app and AmbientLite for your Windows account and opens Monitoring. The basic installation works offline. The Start menu shortcut and Apps & features entry belong to your account. Enable **Start with Windows** in Preferences if wanted.
 
 When upgrading, quit the installed app and its bundled companion if setup reports they are in use. Setup keeps existing preferences, Scenes, profiles and startup choices. Normal uninstall offers to keep your settings. See the [candidate handoff](docs/RC-HANDOFF.md) for validation and remaining acceptance checks.
 
