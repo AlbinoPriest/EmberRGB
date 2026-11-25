@@ -110,6 +110,22 @@ class HardwareCompatibilityTests {
     LightingOwnership.Conflict(0,2)!=null,"Active vendor controller or duplicate OpenRGB instances must block writes");
    Check(LightingOwnership.MayStartService(true,0) && !LightingOwnership.MayStartService(false,0) &&
     !LightingOwnership.MayStartService(true,1),"Start only a stopped service without a desktop backend");
+   using (var corrupt=new MemoryStream(new byte[]{1,2,3})) {
+    bool rejected=false;
+    try { HardwarePackages.Verify(HardwarePackages.PawnIo,"unused",corrupt); }
+    catch(InvalidDataException) { rejected=true; }
+    Check(rejected,"A damaged prerequisite must be rejected before signature checks or launch");
+   }
+   var noDevices=new RgbDevice[0];
+   var incomplete=new[]{new RgbDevice{Name=""}};
+   var keyboard=new[]{new RgbDevice{Name="GMMK Pro",Location=""}};
+   Check(LightingOwnership.ViaAvailable(noDevices,false,0) && LightingOwnership.ViaAvailable(noDevices,true,1),"Standalone or explicitly unclaimed VIA");
+   Check(!LightingOwnership.ViaAvailable(noDevices,false,1) && !LightingOwnership.ViaAvailable(incomplete,true,1) &&
+    !LightingOwnership.ViaAvailable(keyboard,true,1),"An active SDK of unknown ownership or a listed keyboard must release VIA");
+   string image=@"C:\Program Files\OpenRGB\OpenRGB.exe";
+   Check(OpenRgbService.ExactCommand("\""+image+"\"",image) && !OpenRgbService.ExactCommand(image,image) &&
+    !OpenRgbService.ExactCommand("\""+image+"\" --other",image) && !OpenRgbService.ExactCommand(@"D:\OpenRGB.exe",image),
+    "Only the official MSI service command is accepted");
    Console.WriteLine("PASS: physical header identity, persistence, bounds, SDK resize/readback, refusal paths and ownership decisions.");
    return 0;
   } catch (Exception e) { Console.Error.WriteLine(e); return 1; }

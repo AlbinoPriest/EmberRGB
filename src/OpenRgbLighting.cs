@@ -65,6 +65,8 @@ namespace EmberRGB {
    }
   }
 
+  internal List<RgbDevice> CurrentControllers() { return sdk.Discover(); }
+
   internal Task SizeHeader(RgbDevice device, int index, int count) {
    return Task.Run(() => {
     if (headerFile == null) throw new InvalidOperationException("Header settings are unavailable.");

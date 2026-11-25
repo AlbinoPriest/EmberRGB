@@ -1,9 +1,21 @@
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 
 namespace EmberRGB {
  internal static class LightingOwnership {
+  internal static bool ViaAvailable(IEnumerable<RgbDevice> devices, bool completeSdk, int openRgbs) {
+   if (HasBackendKeyboard(devices)) return false;
+   return openRgbs==0 || (completeSdk && !devices.Any(device=>device.Incomplete));
+  }
+
+  internal static bool HasBackendKeyboard(IEnumerable<RgbDevice> devices) {
+   return devices.Any(device => (device.Location ?? "").IndexOf("vid_320f&pid_5044", StringComparison.OrdinalIgnoreCase) >= 0 ||
+    (device.Name ?? "").IndexOf("GMMK Pro", StringComparison.OrdinalIgnoreCase) >= 0);
+  }
+
   internal static int ProcessCount(string name) {
    var processes = Process.GetProcessesByName(name);
    try { return processes.Length; }
