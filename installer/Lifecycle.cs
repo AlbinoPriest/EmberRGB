@@ -31,19 +31,19 @@ internal static class Lifecycle {
                     using (var tracked = Registry.CurrentUser.OpenSubKey(@"Software\EmberRGB\Installer\Files")) {
                         if (tracked != null && tracked.ValueCount > 0) throw new IOException("Uninstall EmberRGB before retrying optional cleanup.");
                     }
-                    return FinishIntegrations(interactive);
+                    using (var pending = Registry.CurrentUser.OpenSubKey(PendingKey)) {
+                        bool removeSettings = pending != null && Object.Equals(pending.GetValue("RemoveSettings"), 1);
+                        return FinishUninstall(interactive, removeSettings);
+                    }
                 case "protected":
                     return RemoveProtected(args[1]);
                 case "cleanup":
-                    // This action is sequenced only after MSI has committed the uninstall.
-                    int cleanup = FinishIntegrations(interactive);
-                    RemoveStartup();
-                    RemoveSetupCache();
+                    // This action runs only after MSI has committed the desktop uninstall.
                     bool purge = args.Length == 3 && args[2] == "1";
                     if (!purge && interactive && Directory.Exists(Path.Combine(Local, "EmberRGB")))
                         purge = MessageBox.Show("Also delete this account’s EmberRGB settings, scenes, profiles and update cache? Choose No to keep them.",
                             "Uninstall EmberRGB", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
-                    if (purge && cleanup == 0) RemoveSettings(Path.Combine(Local, "EmberRGB"));
+                    FinishUninstall(interactive, purge);
                     return 0;
                 default:
                     return 87;
@@ -88,8 +88,9 @@ internal static class Lifecycle {
 
     [DataContract]
     private sealed class StageManifest {
-        [DataMember] public int Schema, ControlProtocol;
-        [DataMember] public string Product;
+        [DataMember] public int Schema { get; set; }
+        [DataMember] public int ControlProtocol { get; set; }
+        [DataMember] public string Product { get; set; }
     }
 
     private static bool IsUpdatePlan(string file) {
@@ -130,20 +131,29 @@ internal static class Lifecycle {
                     "Uninstall EmberRGB", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) == DialogResult.OK ? 0 : 1;
     }
 
-    private static int FinishIntegrations(bool interactive) {
-        string sid = WindowsIdentity.GetCurrent().User.Value;
-        if (!HasIntegrations(sid)) { Registry.CurrentUser.DeleteSubKey(PendingKey, false); return 0; }
-        using (var state = Registry.CurrentUser.CreateSubKey(PendingKey)) state.SetValue("Pending", 1);
-        int result = 1;
+    private static int FinishUninstall(bool interactive, bool purge) {
+        // Persist only the explicitly selected cleanup scope. After a committed
+        // uninstall an access-denied/locked file must be recoverable by Setup.
+        using (var state = Registry.CurrentUser.CreateSubKey(PendingKey)) state.SetValue("RemoveSettings", purge ? 1 : 0);
+        string problem = null;
         try {
-            var principal = new WindowsPrincipal(WindowsIdentity.GetCurrent());
-            if (principal.IsInRole(WindowsBuiltInRole.Administrator)) result = RemoveProtected(sid);
-            else if (interactive) result = ElevateRemoval(sid);
-        } catch (Win32Exception) { /* Includes an explicitly declined UAC request. */ }
-        if (result == 0) Registry.CurrentUser.DeleteSubKey(PendingKey, false);
-        else if (interactive) MessageBox.Show("The desktop uninstall has finished. Open the original EmberRGB Setup again to retry removal of this account's remaining optional registrations.",
-                    "EmberRGB optional cleanup", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        return result;
+            RemoveStartup();
+            RemoveSetupCache();
+            string sid = WindowsIdentity.GetCurrent().User.Value;
+            if (HasIntegrations(sid)) {
+                var principal = new WindowsPrincipal(WindowsIdentity.GetCurrent());
+                int result = principal.IsInRole(WindowsBuiltInRole.Administrator) ? RemoveProtected(sid)
+                    : interactive ? ElevateRemoval(sid) : 1;
+                if (result != 0) throw new IOException("Optional registrations still need Windows approval or are in use.");
+            }
+            if (purge) RemoveSettings(Path.Combine(Local, "EmberRGB"));
+            Registry.CurrentUser.DeleteSubKey(PendingKey, false);
+            return 0;
+        } catch (Exception error) { problem = error.GetBaseException().Message; }
+        if (interactive) MessageBox.Show("The desktop uninstall has finished. " + problem +
+                    "\nOpen the original EmberRGB Setup again to finish cleanup for this account.",
+                    "EmberRGB cleanup", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        return 1;
     }
 
     private static int ElevateRemoval(string sid) {
