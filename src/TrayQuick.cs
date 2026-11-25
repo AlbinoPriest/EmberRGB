@@ -111,6 +111,7 @@ namespace EmberRGB {
   async Task QuickAmbientChange(string mode,string colour){
    if(ambient==null||ambientMissingMonitor!=null||!await operation.WaitAsync(0))return;CancelAmbientLive();
    try{busy=true;SelectionChanged();AmbientDraft();var current=await AmbientCall("status");var reply=await AmbientMonitorCall("apply",current,QuickAmbientOptions(current.Settings,mode,colour));if(!reply.Running)reply=await AmbientReady(await AmbientCall("start"));RenderAmbient(reply);AmbientUserIntent("start");}
+   catch(AmbientMonitorUnavailableException error){ShowMissingAmbientMonitor(error);}
    catch(Exception e){ambient=null;Find<TextBlock>("AmbientDetail").Text=e.GetBaseException().Message+" Refresh before repeating a change.";}
    finally{busy=false;operation.Release();SelectionChanged();AmbientDraft();UpdateTrayQuick();}
   }
@@ -166,11 +167,11 @@ namespace EmberRGB {
    Quick<Button>("QuickOff").IsEnabled=Find<Button>("OffButton").IsEnabled;Quick<WrapPanel>("QuickPresets").IsEnabled=!busy;
    Quick<TextBlock>("QuickLightingHint").Text=quickReading?"Refreshing quick controls…":busy?"Finishing your changes…":"Changes apply instantly · Current brightness is kept.";
    Quick<TextBlock>("QuickAmbientStatus").Text=ambient==null?"Open Ambient lighting in EmberRGB to connect.":(ambient.Running?"Running · ":"Paused · ")+(ambient.Settings.Mode=="static"?"Static colour":"Screen sync");
-   foreach(string name in new[]{"QuickAmbientStatic","QuickAmbientScreen"})Quick<Button>(name).IsEnabled=ambient!=null&&!busy;
+   foreach(string name in new[]{"QuickAmbientStatic","QuickAmbientScreen"})Quick<Button>(name).IsEnabled=CanControlAmbient(ambient)&&!busy;
    QuickChoice(Quick<Button>("QuickAmbientStatic"),ambient!=null&&ambient.Settings.Mode=="static");QuickChoice(Quick<Button>("QuickAmbientScreen"),ambient!=null&&ambient.Settings.Mode=="screen");
-   Quick<WrapPanel>("QuickAmbientColours").IsEnabled=ambient!=null&&!busy;
+   Quick<WrapPanel>("QuickAmbientColours").IsEnabled=CanControlAmbient(ambient)&&!busy;
    foreach(var item in quickAmbientColours)QuickChoice(item.Value,ambient!=null&&ambient.Settings.Mode=="static"&&String.Equals(ambient.Settings.Colour,item.Key,StringComparison.OrdinalIgnoreCase));
-   Quick<Button>("QuickAmbientToggle").IsEnabled=ambient!=null&&!busy;QuickChoice(Quick<Button>("QuickAmbientToggle"),ambient!=null&&ambient.Running);string playback=ambient!=null&&ambient.Running?"Pause ambient lighting":"Start ambient lighting";Quick<Button>("QuickAmbientToggle").ToolTip=playback;System.Windows.Automation.AutomationProperties.SetName(Quick<Button>("QuickAmbientToggle"),playback);
+   Quick<Button>("QuickAmbientToggle").IsEnabled=CanControlAmbient(ambient)&&!busy;QuickChoice(Quick<Button>("QuickAmbientToggle"),ambient!=null&&ambient.Running);string playback=ambient!=null&&ambient.Running?"Pause ambient lighting":"Start ambient lighting";Quick<Button>("QuickAmbientToggle").ToolTip=playback;System.Windows.Automation.AutomationProperties.SetName(Quick<Button>("QuickAmbientToggle"),playback);
    bool knownBattery=quickMouse!=null&&quickMouse.BatteryRaw>=0;
    Quick<TextBlock>("QuickMouseBattery").Text=knownBattery?quickMouse.BatteryPercent+"%"+(quickMouse.ChargeKnown&&quickMouse.Charging?" · charging":""):"—";
    Quick<Border>("QuickMouseBatteryFill").Width=knownBattery?19.0*quickMouse.BatteryRaw/255:0;

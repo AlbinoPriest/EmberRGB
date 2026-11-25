@@ -32,7 +32,8 @@ namespace EmberRGB {
      // A reply acknowledges the sent snapshot, not edits the user made while it was in flight.
      ambientBaseline=reply.Settings;ambientKey=reply.SettingsKey;RenderAmbient(reply,false);
     }
-   }catch(Exception e){CancelAmbientLive();ambient=null;Find<TextBlock>("AmbientDetail").Text=e.GetBaseException().Message+" Refresh to reconnect; no changes will be sent until then.";}
+   }catch(AmbientMonitorUnavailableException error){CancelAmbientLive();ShowMissingAmbientMonitor(error);}
+   catch(Exception e){CancelAmbientLive();ambient=null;Find<TextBlock>("AmbientDetail").Text=e.GetBaseException().Message+" Refresh to reconnect; no changes will be sent until then.";}
    finally{
     ambientLiveSending=false;busy=false;operation.Release();SelectionChanged();AmbientDraft();
     if(!quitting&&ambient!=null&&ambientPending!=null){if(!AmbientChanged(ambientPending))CancelAmbientLive();else ambientLiveTimer.Start();}

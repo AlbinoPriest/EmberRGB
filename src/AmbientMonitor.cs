@@ -60,8 +60,39 @@ namespace EmberRGB {
    }
    return reply;
   }
+  const string LegacyAmbientMessage="Close the older AmbientLite from its tray and connect the bundled companion to enable controls.";
+  static bool CanControlAmbient(Reply reply){return reply!=null&&reply.GuardsProcessId&&reply.ProcessId>0;}
+
   async Task<Reply> AmbientMonitorCall(string command,Reply current,Options options=null){
-   var request=new Request{Command=command,ExpectedKey=current.SettingsKey,ExpectedProcessId=current.ProcessId,Settings=options};var reply=ambientTransport==null?await Wire.Call(request):await ambientTransport(request);if(reply==null||!reply.Ok)throw new IOException(reply==null?"AmbientLite disconnected.":reply.Error);return reply;
+   if(!CanControlAmbient(current))throw new IOException(LegacyAmbientMessage);
+   if(command=="apply"&&current.Companion&&current.Settings.Mode=="static"&&options.Mode=="screen"){
+    var preference=ambientMonitorLoad();
+    bool migrate=preference==null;
+    int intent=ambientMonitorIntentVersion;
+    if(preference==null||!String.Equals(options.Monitor,current.Settings.Monitor,StringComparison.OrdinalIgnoreCase))
+     preference=await IdentifyAmbientMonitor(options.Monitor);
+    var target=preference.Resolve(await ambientMonitorRead());
+    if(target==null)throw new AmbientMonitorUnavailableException(current,preference.Name);
+    current=await SendAmbientCommand("refresh-displays",current,null);
+    target=preference.Resolve(await ambientMonitorRead());
+    if(target==null||current.Displays==null||!current.Displays.Any(d=>String.Equals(d.Id,target.DeviceName,StringComparison.OrdinalIgnoreCase)))
+     throw new AmbientMonitorUnavailableException(current,preference.Name);
+    options=Wire.Decode<Options>(Wire.Encode(options));
+    options.Monitor=target.DeviceName;
+    if(intent!=ambientMonitorIntentVersion||quitting||exitDraining||ambientSuspended)throw new IOException("Ambient playback changed while choosing a capture monitor.");
+    var applied=await SendAmbientCommand(command,current,options);
+    if(migrate&&String.Equals(applied.Settings.Monitor,target.DeviceName,StringComparison.OrdinalIgnoreCase))ambientMonitorSave(preference);
+    return applied;
+   }
+   return await SendAmbientCommand(command,current,options);
+  }
+
+  async Task<Reply> SendAmbientCommand(string command,Reply current,Options options){
+   var request=new Request{Command=command,ExpectedKey=current.SettingsKey,ExpectedProcessId=current.ProcessId,Settings=options};
+   var reply=ambientTransport==null?await Wire.Call(request):await ambientTransport(request);
+   if(reply==null||!reply.Ok)throw new IOException(reply==null?"AmbientLite disconnected.":reply.Error);
+   if(reply.ProcessId!=current.ProcessId)throw new IOException("The AmbientLite process changed. Refresh the connection.");
+   return reply;
   }
   async Task<Reply> PauseForDisplayRefresh(Reply current){
    if(!current.Running)return current;
@@ -71,7 +102,7 @@ namespace EmberRGB {
    return current;
   }
   async Task<Reply> RefreshAmbientDisplays(Reply current){
-   if(!current.Companion)return current;
+   if(!current.Companion||!CanControlAmbient(current)||current.Settings.Mode=="static")return current;
    int intent=ambientMonitorIntentVersion;
    current=await PauseForDisplayRefresh(current);
    if(!current.CanRefreshDisplays)
@@ -86,6 +117,7 @@ namespace EmberRGB {
   }
 
   async Task<Reply> RestoreAmbientMonitor(Reply current){
+   if(!CanControlAmbient(current)||current.Settings.Mode=="static")return current;
    var preference=ambientMonitorLoad();if(preference==null){await RememberAmbientMonitor(current.Settings.Monitor);return current;}
    var target=preference.Resolve(await ambientMonitorRead());
    if(target==null){

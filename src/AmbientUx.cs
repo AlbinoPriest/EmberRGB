@@ -49,8 +49,8 @@ namespace EmberRGB {
   void HideAmbient(){if(ambientPage!=null)ambientPage.Visibility=ambientBar.Visibility=Visibility.Collapsed;}
   Options AmbientOptions(){int top,side;if(!Int32.TryParse(Find<TextBox>("AmbientTop").Text,out top)||!Int32.TryParse(Find<TextBox>("AmbientSide").Text,out side))throw new ArgumentException("Use whole numbers for the strip layout.");string hex=Find<TextBox>("AmbientHex").Text.Trim();if(!System.Text.RegularExpressions.Regex.IsMatch(hex,"^#[0-9a-fA-F]{6}$")||top<1||side<1||top+2L*side>254)throw new ArgumentException("Check the colour and LED counts (254 LEDs maximum).");return new Options{Mode=Find<RadioButton>("AmbientStatic").IsChecked==true?"static":"screen",Colour=hex.ToUpperInvariant(),Monitor=ambientDisplays.Where(p=>p.Value.IsChecked==true).Select(p=>p.Key).FirstOrDefault(),Brightness=(int)Find<Slider>("AmbientBrightness").Value,Smoothing=(int)Find<Slider>("AmbientSmoothing").Value,Warmth=ambientBaseline!=null&&ambientBaseline.Warmth.HasValue?(int?)Find<Slider>("AmbientWarmth").Value:null,IgnoreBlackBars=ambientBaseline!=null&&ambientBaseline.IgnoreBlackBars.HasValue?(bool?)(captureBlackBars.IsChecked==true):null,HdrToneMapping=ambientBaseline!=null&&ambientBaseline.HdrToneMapping.HasValue?(bool?)(captureHdr.IsChecked==true):null,Rate=(int)Find<Slider>("AmbientRate").Value,Top=top,Side=side,Reverse=Find<CheckBox>("AmbientReverse").IsChecked==true,Compatibility=Find<CheckBox>("AmbientCompatibility").IsChecked==true,OffOnExit=Find<CheckBox>("AmbientOffExit").IsChecked==true,StartInTray=Find<CheckBox>("AmbientTray").IsChecked==true,StartLighting=Find<CheckBox>("AmbientStart").IsChecked==true,StartWithWindows=Find<CheckBox>("AmbientWindows").IsChecked==true};}
   bool AmbientChanged(Options options){return ambientBaseline==null||!Wire.Encode(options).SequenceEqual(Wire.Encode(ambientBaseline));}
-  void AmbientDraft(){if(ambientSync)return;ambientChooseMonitor.Visibility=ambientMissingMonitor==null?Visibility.Collapsed:Visibility.Visible;bool valid=false,changed=false;string hint="Changes update automatically.";try{var o=AmbientOptions();valid=o.Monitor!=null;changed=AmbientChanged(o);if(valid)hint=changed?"Updating your ambient lighting…":"Your ambient settings are up to date.";}catch(Exception e){hint=e.Message;}
-   bool ready=ambient!=null&&(!busy||ambientLiveSending);Find<StackPanel>("AmbientInputs").IsEnabled=ready;Find<StackPanel>("AmbientLayout").IsEnabled=ready&&!ambient.Running;Find<Button>("AmbientConnect").IsEnabled=!busy;Find<Button>("AmbientApply").IsEnabled=false;Find<Button>("AmbientApply").Visibility=Visibility.Collapsed;Find<Button>("AmbientToggle").IsEnabled=ready&&(ambient.Running||valid);Find<Button>("AmbientOff").IsEnabled=ready;Find<Button>("AmbientTest").IsEnabled=ready&&!ambient.Running;Find<Button>("AmbientShow").IsEnabled=ready;
+  void AmbientDraft(){if(ambientSync)return;ambientChooseMonitor.Visibility=ambientMissingMonitor==null&&!ambientNeedsStaticMonitorChoice?Visibility.Collapsed:Visibility.Visible;bool valid=false,changed=false;string hint="Changes update automatically.";try{var o=AmbientOptions();valid=o.Monitor!=null;changed=AmbientChanged(o);if(valid)hint=changed?"Updating your ambient lighting…":"Your ambient settings are up to date.";}catch(Exception e){hint=e.Message;}
+   bool ready=CanControlAmbient(ambient)&&(!busy||ambientLiveSending);Find<StackPanel>("AmbientInputs").IsEnabled=ready;Find<StackPanel>("AmbientLayout").IsEnabled=ready&&!ambient.Running;Find<Button>("AmbientConnect").IsEnabled=!busy;Find<Button>("AmbientApply").IsEnabled=false;Find<Button>("AmbientApply").Visibility=Visibility.Collapsed;Find<Button>("AmbientToggle").IsEnabled=ready&&(ambient.Running||valid);Find<Button>("AmbientOff").IsEnabled=ready;Find<Button>("AmbientTest").IsEnabled=ready&&!ambient.Running;Find<Button>("AmbientShow").IsEnabled=ready;
    Find<Button>("AmbientToggle").Content=ambient!=null&&ambient.Running?"Pause":"Start lighting";Find<TextBlock>("AmbientSummary").Text=ambient==null?"AmbientLite is not connected":ambient.Running?"Monitor strip is running":"Monitor strip is paused";Find<TextBlock>("AmbientHint").Text=ambient==null?"Connect to read your saved settings.":hint;
    bool solid=Find<RadioButton>("AmbientStatic").IsChecked==true;Find<Grid>("AmbientColourControls").Visibility=solid?Visibility.Visible:Visibility.Collapsed;Find<StackPanel>("AmbientScreenControls").Visibility=solid?Visibility.Collapsed:Visibility.Visible;
    foreach(string name in new[]{"AmbientBrightness","AmbientSmoothing","AmbientRate"})Find<TextBlock>(name+"Label").Text=((int)Find<Slider>(name).Value)+(name=="AmbientRate"?" fps":"%");
@@ -60,16 +60,33 @@ namespace EmberRGB {
   }
   void RenderAmbient(Reply reply,bool fill=true){if(!reply.Ok)throw new IOException(reply.Error??"AmbientLite could not complete that command.");bool changedMode=ambient!=null&&ambient.Settings!=null&&ambient.Settings.Mode!=reply.Settings.Mode;
    ambient=reply;
+   if(reply.Settings.Mode=="screen")ambientNeedsStaticMonitorChoice=false;
    if(changedMode&&reply.Running&&ambientRecovery.Wanted){
     if(reply.Settings.Mode=="screen")ScheduleAmbientRecovery(30);
     else if(ambientRecoveryTimer!=null)ambientRecoveryTimer.Stop();
    }
-   ambientSync=true;Find<TextBlock>("AmbientTitle").Text=reply.Title;Find<TextBlock>("AmbientDetail").Text=reply.Detail;Find<Button>("AmbientConnect").Content="Refresh";
+   ambientSync=true;Find<TextBlock>("AmbientTitle").Text=reply.Title;Find<TextBlock>("AmbientDetail").Text=CanControlAmbient(reply)?reply.Detail:LegacyAmbientMessage;Find<Button>("AmbientConnect").Content="Refresh";
    if(fill){CancelAmbientLive();ambientBaseline=reply.Settings;ambientKey=reply.SettingsKey;var o=reply.Settings;captureBlackBars.IsChecked=o.IgnoreBlackBars==true;captureHdr.IsChecked=o.HdrToneMapping==true;Find<RadioButton>(o.Mode=="static"?"AmbientStatic":"AmbientScreen").IsChecked=true;Find<TextBox>("AmbientHex").Text=o.Colour;Find<TextBox>("AmbientTop").Text=o.Top.ToString();Find<TextBox>("AmbientSide").Text=o.Side.ToString();Find<Slider>("AmbientBrightness").Value=o.Brightness;Find<Slider>("AmbientSmoothing").Value=o.Smoothing;Find<Slider>("AmbientRate").Value=o.Rate;Find<Slider>("AmbientWarmth").Value=o.Warmth??0;string[] names={"AmbientReverse","AmbientCompatibility","AmbientOffExit","AmbientTray","AmbientStart","AmbientWindows"};bool[] values={o.Reverse,o.Compatibility,o.OffOnExit,o.StartInTray,o.StartLighting,o.StartWithWindows};for(int i=0;i<names.Length;i++)Find<CheckBox>(names[i]).IsChecked=values[i];ambientDisplays.Clear();var panel=Find<WrapPanel>("AmbientDisplays");panel.Children.Clear();foreach(var display in reply.Displays){var radio=new RadioButton{Content=display.Name,GroupName="AmbientDisplay",Style=(Style)window.FindResource(typeof(RadioButton)),IsChecked=display.Id==o.Monitor,Margin=new Thickness(0,0,8,8)};radio.Checked+=(s,e)=>AmbientEdited();ambientDisplays.Add(display.Id,radio);panel.Children.Add(radio);}}
    ambientSync=false;AmbientDraft();
   }
-  async Task<Reply> AmbientCall(string command,Options options=null){var request=new Request{Command=command,Settings=options,ExpectedKey=ambientKey,ExpectedProcessId=command=="status"||ambient==null?0:ambient.ProcessId};var reply=ambientTransport==null?await Wire.Call(request):await ambientTransport(request);if(!reply.Ok)throw new IOException(reply.Error);return reply;}
-  async Task<Reply> AmbientReady(Reply reply){for(int i=0;i<10&&reply.Transitioning&&reply.Running;i++){await Task.Delay(200);reply=await AmbientCall("status");}return reply;}
+  async Task<Reply> AmbientCall(string command,Options options=null){
+   if(command!="status"){
+    if(options!=null&&ambient!=null&&ambient.SettingsKey!=ambientKey)throw new IOException("Ambient settings changed. Refresh before applying.");
+    return await AmbientMonitorCall(command,ambient,options);
+   }
+   var request=new Request{Command="status"};
+   var reply=ambientTransport==null?await Wire.Call(request):await ambientTransport(request);
+   if(reply==null||!reply.Ok)throw new IOException(reply==null?"AmbientLite disconnected.":reply.Error);
+   return reply;
+  }
+  async Task<Reply> AmbientReady(Reply reply){
+   int processId=reply.ProcessId;
+   for(int i=0;i<10&&reply.Transitioning&&reply.Running;i++){
+    await Task.Delay(200);reply=await AmbientCall("status");
+    if(reply.ProcessId!=processId)throw new IOException("The AmbientLite process changed. Refresh the connection.");
+   }
+   return reply;
+  }
   async Task<Reply> WaitForOwnedCompanion(){
    Exception last=null;
    for(int i=0;i<10;i++){
@@ -121,7 +138,7 @@ namespace EmberRGB {
      if(outdated!=null)reply=await RefreshAmbientDisplays(outdated);
     }
     ambientMissingMonitor=null;
-    if(reply.Companion&&ambientResumeAfterMonitor&&!reply.Running&&!quitting&&!exitDraining&&!ambientSuspended)
+    if(reply.Companion&&CanControlAmbient(reply)&&ambientResumeAfterMonitor&&!reply.Running&&!quitting&&!exitDraining&&!ambientSuspended)
      reply=await AmbientReady(await AmbientMonitorCall("start",reply));
     if(reply.Running)ambientResumeAfterMonitor=false;
     RenderAmbient(reply);
@@ -137,7 +154,8 @@ namespace EmberRGB {
    finally{busy=false;SelectionChanged();AmbientDraft();operation.Release();}
   }
   async Task AmbientCommand(string command){AmbientUserIntent(command);if(ambient==null){if(command=="start")await CheckAmbientRecovery();return;}CancelAmbientLive();await operation.WaitAsync();if(quitting||ambient==null){operation.Release();return;}CancelAmbientLive();try{busy=true;AmbientDraft();if(command=="apply"||command=="start"){var o=AmbientOptions();if(AmbientChanged(o))RenderAmbient(await ApplyAmbientDraft(o));}if(command!="apply")RenderAmbient(await AmbientReady(await AmbientCall(command)),command=="test"||command=="pause"||command=="off");}
+   catch(AmbientMonitorUnavailableException error){ShowMissingAmbientMonitor(error);}
    catch(Exception e){Find<TextBlock>("AmbientDetail").Text=e.GetBaseException().Message+" Refresh before repeating a change.";ambient=null;}finally{busy=false;SelectionChanged();AmbientDraft();operation.Release();}}
-  async Task CloseAmbientOwned(){CancelAmbientLive();if(ambientOwned==null)return;try{if(ambientOwned.HasExited)return;var current=await Wire.Call(new Request{Command="status"},2000);if(!current.Companion||current.ProcessId!=ambientOwned.Id)return;await Wire.Call(new Request{Command="quit",ExpectedProcessId=ambientOwned.Id},2000);await Task.Run(()=>ambientOwned.WaitForExit(3000));}catch{}finally{ambientOwned.Dispose();ambientOwned=null;}}
+  async Task CloseAmbientOwned(){CancelAmbientLive();if(ambientOwned==null)return;try{if(ambientOwned.HasExited)return;var current=await Wire.Call(new Request{Command="status"},2000);if(!CanControlAmbient(current)||!current.Companion||current.ProcessId!=ambientOwned.Id)return;await Wire.Call(new Request{Command="quit",ExpectedProcessId=ambientOwned.Id},2000);await Task.Run(()=>ambientOwned.WaitForExit(3000));}catch{}finally{ambientOwned.Dispose();ambientOwned=null;}}
  }
 }

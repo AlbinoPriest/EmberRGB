@@ -43,7 +43,7 @@ namespace EmberRGB {
   void VerifySceneAmbientRoundTrip(){
    var options=new AmbientLite.Control.Options{Mode="screen",Colour="#FF734D",Brightness=65,Smoothing=45,Warmth=20,Rate=40,
     Monitor="fixture",Top=41,Side=15,HdrToneMapping=true,IgnoreBlackBars=true};
-   var reply=new AmbientLite.Control.Reply{Ok=true,Running=true,CaptureCalibration=true,Settings=options,SettingsKey="fixture-key",
+   var reply=new AmbientLite.Control.Reply{Ok=true,GuardsProcessId=true,ProcessId=37,Running=true,CaptureCalibration=true,Settings=options,SettingsKey="fixture-key",
     Displays=new[]{new AmbientLite.Control.Display{Id="fixture",Name="Ultrawide"}}};
    ambientTransport=request=>{
     if(request.Command=="apply"){

@@ -9,12 +9,12 @@ using AmbientLite.Control;
 namespace EmberRGB {
  public sealed partial class App {
   DispatcherTimer ambientDisplayRecoveryTimer;
-  bool ambientDisplayRecovering, ambientResumeAfterMonitor;
+  bool ambientDisplayRecovering, ambientResumeAfterMonitor, ambientNeedsStaticMonitorChoice;
   AmbientMonitorUnavailableException ambientMissingMonitor;
   Button ambientChooseMonitor;
 
   void QueueAmbientDisplayRecovery(){
-   if(quitting||exitDraining||ambientSuspended||(ambientMissingMonitor==null&&(ambient==null||!ambient.Companion)))return;
+   if(quitting||exitDraining||ambientSuspended||(ambientMissingMonitor==null&&(!CanControlAmbient(ambient)||!ambient.Companion||ambient.Settings.Mode=="static")))return;
    if(ambientDisplayRecoveryTimer==null){
     ambientDisplayRecoveryTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(900)};
     ambientDisplayRecoveryTimer.Tick+=async(s,e)=>{
@@ -56,6 +56,12 @@ namespace EmberRGB {
   }
 
   void ShowMissingAmbientMonitor(AmbientMonitorUnavailableException error){
+   if(error.Current.Settings.Mode=="static"){
+    ambientNeedsStaticMonitorChoice=true;
+    RenderAmbient(error.Current);
+    Find<TextBlock>("AmbientDetail").Text=error.Message;
+    return;
+   }
    ambientMissingMonitor=error;
    ambient=null;
    Find<TextBlock>("AmbientTitle").Text="Your capture monitor is unavailable";
@@ -65,10 +71,11 @@ namespace EmberRGB {
   }
 
   async Task ChooseReplacementMonitor(){
-   if(ambientMissingMonitor==null||!await operation.WaitAsync(0))return;
+   if((ambientMissingMonitor==null&&!ambientNeedsStaticMonitorChoice)||!await operation.WaitAsync(0))return;
    try{
     var reply=await AmbientCall("status");
-    if(!reply.Companion||reply.Running)throw new IOException("Reconnect the paused companion before choosing a screen.");
+    if(!reply.Companion||(reply.Running&&reply.Settings.Mode!="static"))throw new IOException("Reconnect the paused companion before choosing a screen.");
+    reply=await AmbientMonitorCall("refresh-displays",reply);
     var screens=await ambientMonitorRead();
     var menu=new ContextMenu{PlacementTarget=ambientChooseMonitor};
     foreach(var screen in screens){
@@ -88,10 +95,10 @@ namespace EmberRGB {
   async Task SelectReplacementMonitor(AmbientMonitorPreference choice,int processId){
    if(!await operation.WaitAsync(0))return;
    try{
-    if(quitting||exitDraining||ambientSuspended||ambientMissingMonitor==null)return;
+    if(quitting||exitDraining||ambientSuspended||(ambientMissingMonitor==null&&!ambientNeedsStaticMonitorChoice))return;
     var current=await AmbientCall("status");
     var target=choice.Resolve(await ambientMonitorRead());
-    if(!current.Companion||current.ProcessId!=processId||current.Running||target==null||
+    if(!current.Companion||current.ProcessId!=processId||(current.Running&&current.Settings.Mode!="static")||target==null||
        !current.Displays.Any(d=>String.Equals(d.Id,target.DeviceName,StringComparison.OrdinalIgnoreCase)))
      throw new IOException("The available screens changed. Choose the capture monitor again.");
     var options=Wire.Decode<Options>(Wire.Encode(current.Settings));
@@ -103,7 +110,8 @@ namespace EmberRGB {
     ambientMonitorSave(choice);
     ambientMissingMonitor=null;
     ambientResumeAfterMonitor=false;
-    AmbientUserIntent("pause");
+    ambientNeedsStaticMonitorChoice=false;
+    if(!current.Running)AmbientUserIntent("pause");
     RenderAmbient(current);
    }catch(Exception error){Find<TextBlock>("AmbientDetail").Text=error.GetBaseException().Message;}
    finally{operation.Release();AmbientDraft();}

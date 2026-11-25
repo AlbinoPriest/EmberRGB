@@ -36,6 +36,7 @@ namespace AmbientLite.Control {
   [DataMember(EmitDefaultValue=false)] public CapturePreview Preview;
   [DataMember(EmitDefaultValue=false)] public bool CaptureCalibration;
   [DataMember(EmitDefaultValue=false)] public bool CanRefreshDisplays;
+  [DataMember(EmitDefaultValue=false)] public bool GuardsProcessId;
  }
  [DataContract] public sealed class CapturePreview {
   public const int Width=96, Height=48, SourceWidth=256, SourceHeight=128;
@@ -58,11 +59,25 @@ namespace AmbientLite.Control {
    byte[] b=await Read(stream,4,token).ConfigureAwait(false);uint size=(uint)(b[0]|b[1]<<8|b[2]<<16|b[3]<<24);
    if(size==0||size>Limit)throw new IOException("Invalid control message length.");return Decode<T>(await Read(stream,(int)size,token).ConfigureAwait(false));
   }
+  internal static Request ForTransport(Request request) {
+   if(request.ExpectedProcessId==0)return request;
+   // An older server ignores unknown JSON fields. A distinct command also
+   // makes a replacement legacy server reject the operation without acting.
+   return new Request {Command="bound/"+request.Command,ExpectedProcessId=request.ExpectedProcessId,
+    ExpectedKey=request.ExpectedKey,Settings=request.Settings,Version=request.Version};
+  }
+  internal static string ResolveCommand(Request request,int processId) {
+   string command=request.Command??"";
+   if(!command.StartsWith("bound/",StringComparison.Ordinal))return command;
+   if(request.ExpectedProcessId<=0||request.ExpectedProcessId!=processId)
+    throw new IOException("The AmbientLite process changed. Refresh the connection.");
+   return command.Substring("bound/".Length);
+  }
   public static async Task<Reply> Call(Request request,int timeout=5000) {
    using(var budget=new CancellationTokenSource(timeout))
    using(var pipe=new NamedPipeClientStream(".",PipeName,PipeDirection.InOut,PipeOptions.Asynchronous))
    using(budget.Token.Register(()=>pipe.Dispose())) {
-    try{await pipe.ConnectAsync(Math.Min(timeout,1000),budget.Token).ConfigureAwait(false);await Send(pipe,request,budget.Token).ConfigureAwait(false);var reply=await Receive<Reply>(pipe,budget.Token).ConfigureAwait(false);if(reply==null||reply.Version!=1)throw new NotSupportedException("AmbientLite control version is incompatible. Update both apps.");return reply;}
+    try{await pipe.ConnectAsync(Math.Min(timeout,1000),budget.Token).ConfigureAwait(false);await Send(pipe,ForTransport(request),budget.Token).ConfigureAwait(false);var reply=await Receive<Reply>(pipe,budget.Token).ConfigureAwait(false);if(reply==null||reply.Version!=1)throw new NotSupportedException("AmbientLite control version is incompatible. Update both apps.");return reply;}
     catch(Exception e){if(budget.IsCancellationRequested)throw new TimeoutException("AmbientLite did not respond in time. Refresh before repeating a change.",e);throw;}
    }
   }

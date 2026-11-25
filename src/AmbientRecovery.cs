@@ -57,7 +57,7 @@ namespace EmberRGB {
     try{
      if(quitting||exitDraining||!ambientRecovery.Wanted)return;
      var current=await AmbientCall("status");
-     if(!current.Companion){ambientRecovery.SetWanted(false);return;}
+     if(!current.Companion||!CanControlAmbient(current)){ambientRecovery.SetWanted(false);return;}
      if(ambientNeedsStartupChoice&&current.Settings!=null){ambientNeedsStartupChoice=false;if(!current.Settings.StartLighting){ambientRecovery.SetWanted(false);RenderAmbient(current);return;}}
      // Never undo a pause made through the standalone controls.
      if(!ambientAllowPausedStart&&AmbientRecoveryPlan.ExplicitlyPaused(current)){ambientRecovery.SetWanted(false);return;}

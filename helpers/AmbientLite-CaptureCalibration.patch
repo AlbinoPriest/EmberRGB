@@ -1,5 +1,5 @@
 diff --git a/AmbientControlProtocol.cs b/AmbientControlProtocol.cs
-index 06c2268..09d5c2f 100644
+index 06c2268..26126d7 100644
 --- a/AmbientControlProtocol.cs
 +++ b/AmbientControlProtocol.cs
 @@ -14,6 +14,7 @@ namespace AmbientLite.Control {
@@ -18,13 +18,14 @@ index 06c2268..09d5c2f 100644
    [DataMember] public Options Settings;
   }
   [DataContract] public sealed class Reply {
-@@ -31,6 +33,16 @@ namespace AmbientLite.Control {
+@@ -31,6 +33,17 @@ namespace AmbientLite.Control {
    [DataMember] public string Error,AppVersion,Title,Detail,SettingsKey;
    [DataMember] public Options Settings;
    [DataMember] public Display[] Displays;
 +  [DataMember(EmitDefaultValue=false)] public CapturePreview Preview;
 +  [DataMember(EmitDefaultValue=false)] public bool CaptureCalibration;
 +  [DataMember(EmitDefaultValue=false)] public bool CanRefreshDisplays;
++  [DataMember(EmitDefaultValue=false)] public bool GuardsProcessId;
 + }
 + [DataContract] public sealed class CapturePreview {
 +  public const int Width=96, Height=48, SourceWidth=256, SourceHeight=128;
@@ -35,6 +36,33 @@ index 06c2268..09d5c2f 100644
   }
   public static class Wire {
    public const int Limit=16384;
+@@ -46,11 +59,25 @@ namespace AmbientLite.Control {
+    byte[] b=await Read(stream,4,token).ConfigureAwait(false);uint size=(uint)(b[0]|b[1]<<8|b[2]<<16|b[3]<<24);
+    if(size==0||size>Limit)throw new IOException("Invalid control message length.");return Decode<T>(await Read(stream,(int)size,token).ConfigureAwait(false));
+   }
++  internal static Request ForTransport(Request request) {
++   if(request.ExpectedProcessId==0)return request;
++   // An older server ignores unknown JSON fields. A distinct command also
++   // makes a replacement legacy server reject the operation without acting.
++   return new Request {Command="bound/"+request.Command,ExpectedProcessId=request.ExpectedProcessId,
++    ExpectedKey=request.ExpectedKey,Settings=request.Settings,Version=request.Version};
++  }
++  internal static string ResolveCommand(Request request,int processId) {
++   string command=request.Command??"";
++   if(!command.StartsWith("bound/",StringComparison.Ordinal))return command;
++   if(request.ExpectedProcessId<=0||request.ExpectedProcessId!=processId)
++    throw new IOException("The AmbientLite process changed. Refresh the connection.");
++   return command.Substring("bound/".Length);
++  }
+   public static async Task<Reply> Call(Request request,int timeout=5000) {
+    using(var budget=new CancellationTokenSource(timeout))
+    using(var pipe=new NamedPipeClientStream(".",PipeName,PipeDirection.InOut,PipeOptions.Asynchronous))
+    using(budget.Token.Register(()=>pipe.Dispose())) {
+-    try{await pipe.ConnectAsync(Math.Min(timeout,1000),budget.Token).ConfigureAwait(false);await Send(pipe,request,budget.Token).ConfigureAwait(false);var reply=await Receive<Reply>(pipe,budget.Token).ConfigureAwait(false);if(reply==null||reply.Version!=1)throw new NotSupportedException("AmbientLite control version is incompatible. Update both apps.");return reply;}
++    try{await pipe.ConnectAsync(Math.Min(timeout,1000),budget.Token).ConfigureAwait(false);await Send(pipe,ForTransport(request),budget.Token).ConfigureAwait(false);var reply=await Receive<Reply>(pipe,budget.Token).ConfigureAwait(false);if(reply==null||reply.Version!=1)throw new NotSupportedException("AmbientLite control version is incompatible. Update both apps.");return reply;}
+     catch(Exception e){if(budget.IsCancellationRequested)throw new TimeoutException("AmbientLite did not respond in time. Refresh before repeating a change.",e);throw;}
+    }
+   }
 diff --git a/AmbientLite.cs b/AmbientLite.cs
 index 2da29db..e92194b 100644
 --- a/AmbientLite.cs
@@ -91,6 +119,24 @@ index 2da29db..e92194b 100644
   public void Dispose(){if(gpu!=null){gpu.Dispose();gpu=null;}if(gdi!=null){gdi.Dispose();gdi=null;}}
  }
  
+diff --git a/AppEnvironment.cs b/AppEnvironment.cs
+index 3ae35bf..5b50a4d 100644
+--- a/AppEnvironment.cs
++++ b/AppEnvironment.cs
+@@ -10,10 +10,10 @@ using Microsoft.Win32;
+ [assembly: AssemblyCompany("AlbinoPriest")]
+ [assembly: AssemblyCopyright("Copyright © 2026 AlbinoPriest")]
+ [assembly: AssemblyVersion("0.4.1.0")]
+-[assembly: AssemblyFileVersion("0.4.1.0")]
++[assembly: AssemblyFileVersion("0.4.1.1")]
+-
++
+ static class AppEnvironment {
+- public const string Version="0.4.1";
++ public const string Version="0.4.1.1";
+  public static readonly string Executable=Assembly.GetExecutingAssembly().Location;
+  public static readonly bool Installed=File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"installed.marker"));
+  public static readonly string Settings=Path.Combine(Installed?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AmbientLite"):AppDomain.CurrentDomain.BaseDirectory,"settings.txt");
 diff --git a/CaptureCalibration.cs b/CaptureCalibration.cs
 new file mode 100644
 index 0000000..8e5c20e
@@ -325,10 +371,10 @@ index ccd25a5..7b8b833 100644
   async Task Stop(){var source=cancellation;var running=worker;if(source==null)return;sync.IsEnabled=false;UpdateQuick();source.Cancel();try{await running;}catch{}// Start owns disposal and restores the interface.
   }
 diff --git a/LocalControl.cs b/LocalControl.cs
-index c700c84..33f280a 100644
+index c700c84..56d8f6c 100644
 --- a/LocalControl.cs
 +++ b/LocalControl.cs
-@@ -36,28 +36,55 @@ sealed class LocalControl : IDisposable {
+@@ -36,28 +36,56 @@ sealed class LocalControl : IDisposable {
  }
  
  sealed partial class LightWindow {
@@ -344,17 +390,17 @@ index c700c84..33f280a 100644
   static bool StartupEnabled(){using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(StartupRegistration.Key))return key!=null&&key.GetValue("AmbientLite")!=null;}
   static string Key(Options options){using(var hash=SHA256.Create())return BitConverter.ToString(hash.ComputeHash(Wire.Encode(options))).Replace("-","");}
 - Reply Snapshot(){var options=ControlOptions();refreshingStartup=true;try{startWithWindows.IsChecked=options.StartWithWindows;}finally{refreshingStartup=false;}return new Reply{Ok=true,AppVersion=AppEnvironment.Version,ProcessId=System.Diagnostics.Process.GetCurrentProcess().Id,ScreenFrames=Interlocked.CompareExchange(ref frameCount,0,0),Running=IsRunning,Transitioning=IsRunning&&!sync.IsEnabled,Companion=Companion,Title=Get<TextBlock>("StateTitle").Text,Detail=Get<TextBlock>("StateDetail").Text,Settings=options,SettingsKey=Key(options),Displays=screens.Select((s,i)=>new Display{Id=s.DeviceName,Name="Screen "+(i+1)+" · "+s.Bounds.Width+" × "+s.Bounds.Height+(s.Primary?" · Main display":"")}).ToArray()};}
-+ Reply Snapshot(){var options=ControlOptions();refreshingStartup=true;try{startWithWindows.IsChecked=options.StartWithWindows;}finally{refreshingStartup=false;}return new Reply{Ok=true,CaptureCalibration=true,CanRefreshDisplays=true,AppVersion=AppEnvironment.Version,ProcessId=ControlProcessId,ScreenFrames=Interlocked.CompareExchange(ref frameCount,0,0),Running=IsRunning,Transitioning=IsRunning&&!sync.IsEnabled,Companion=Companion,Title=Get<TextBlock>("StateTitle").Text,Detail=Get<TextBlock>("StateDetail").Text,Settings=options,SettingsKey=Key(options),Displays=screens.Select((s,i)=>new Display{Id=s.DeviceName,Name="Screen "+(i+1)+" · "+s.Bounds.Width+" × "+s.Bounds.Height+(s.Primary?" · Main display":"")}).ToArray()};}
++ Reply Snapshot(){var options=ControlOptions();refreshingStartup=true;try{startWithWindows.IsChecked=options.StartWithWindows;}finally{refreshingStartup=false;}return new Reply{Ok=true,CaptureCalibration=true,CanRefreshDisplays=true,GuardsProcessId=true,AppVersion=AppEnvironment.Version,ProcessId=ControlProcessId,ScreenFrames=Interlocked.CompareExchange(ref frameCount,0,0),Running=IsRunning,Transitioning=IsRunning&&!sync.IsEnabled,Companion=Companion,Title=Get<TextBlock>("StateTitle").Text,Detail=Get<TextBlock>("StateDetail").Text,Settings=options,SettingsKey=Key(options),Displays=screens.Select((s,i)=>new Display{Id=s.DeviceName,Name="Screen "+(i+1)+" · "+s.Bounds.Width+" × "+s.Bounds.Height+(s.Primary?" · Main display":"")}).ToArray()};}
   internal static int ResolveWarmth(Options o,int current){return o.Warmth??current;}
   internal static void ValidateControlOptions(Options o){
    if(o==null||(o.Mode!="screen"&&o.Mode!="static")||o.Colour==null||!System.Text.RegularExpressions.Regex.IsMatch(o.Colour,"^#[0-9A-Fa-f]{6}$")||o.Monitor==null||o.Monitor.Length>128||o.Brightness<0||o.Brightness>100||(o.Warmth.HasValue&&(o.Warmth.Value<0||o.Warmth.Value>100))||o.Smoothing<0||o.Smoothing>95||o.Rate<5||o.Rate>60||o.Top<1||o.Side<1||o.Top+2L*o.Side>254)throw new ArgumentException("Check colour, screen, brightness, smoothing, refresh rate and strip layout.");
   }
   async Task<Reply> Control(Request r){
    if(exiting)throw new IOException("AmbientLite is closing.");
-+  if(r.ExpectedProcessId!=0&&r.ExpectedProcessId!=ControlProcessId)throw new IOException("The AmbientLite process changed. Refresh the connection.");
++  r.Command=Wire.ResolveCommand(r,ControlProcessId);
    if(r.Command=="status")return Snapshot();
 +  if(r.Command=="refresh-displays"){
-+   if(!Companion||IsRunning)throw new IOException("Pause the integrated companion before refreshing displays.");
++   if(!Companion||(IsRunning&&liveMode!=1))throw new IOException("Pause screen sync before refreshing displays.");
 +   var old=ControlOptions();
 +   if(r.ExpectedKey!=Key(old))throw new IOException("AmbientLite settings changed. Refresh before continuing.");
 +   var detected=System.Windows.Forms.Screen.AllScreens;
@@ -376,9 +422,11 @@ index c700c84..33f280a 100644
     ValidateControlOptions(r.Settings);var o=r.Settings;int index=Array.FindIndex(screens,s=>s.DeviceName==o.Monitor);
     if(index<0)throw new IOException("That display is no longer available. Refresh the display list.");
     var current=ControlOptions();if(r.ExpectedKey!=Key(current))throw new IOException("AmbientLite settings changed elsewhere. Refresh before applying.");
-    if(IsRunning&&(o.Monitor!=current.Monitor||o.Top!=current.Top||o.Side!=current.Side||o.Reverse!=current.Reverse||o.Compatibility!=current.Compatibility))throw new IOException("Pause ambient lighting before changing the screen or strip setup.");
+-   if(IsRunning&&(o.Monitor!=current.Monitor||o.Top!=current.Top||o.Side!=current.Side||o.Reverse!=current.Reverse||o.Compatibility!=current.Compatibility))throw new IOException("Pause ambient lighting before changing the screen or strip setup.");
++   if(IsRunning&&((o.Monitor!=current.Monitor&&current.Mode!="static")||o.Top!=current.Top||o.Side!=current.Side||o.Reverse!=current.Reverse||o.Compatibility!=current.Compatibility))throw new IOException("Pause ambient lighting before changing the screen or strip setup.");
     if(o.StartWithWindows!=current.StartWithWindows)StartupRegistration.SetEnabled(o.StartWithWindows);
-+   bool restart=IsRunning&&o.HdrToneMapping.HasValue&&o.HdrToneMapping.Value!=liveToneMapping;
++   bool restart=IsRunning&&((current.Mode=="static"&&o.Mode=="screen")||
++    (o.Mode=="screen"&&o.HdrToneMapping.HasValue&&o.HdrToneMapping.Value!=liveToneMapping));
 +   if(restart)await Stop();
 +   liveIgnoreBars=o.IgnoreBlackBars??liveIgnoreBars;liveToneMapping=o.HdrToneMapping??liveToneMapping;
     loading=true;try{monitor.SelectedIndex=index;topCount.Text=o.Top.ToString();sideCount.Text=o.Side.ToString();reverse.IsChecked=o.Reverse;compatibilityCapture.IsChecked=o.Compatibility;brightness.Value=o.Brightness;warmth.Value=ResolveWarmth(o,current.Warmth??0);smoothing.Value=o.Smoothing;rate.Value=o.Rate;turnOffOnExit=o.OffOnExit;startInTray=o.StartInTray;startLighting=o.StartLighting;offAtExit.IsChecked=o.OffOnExit;trayAtStartup.IsChecked=o.StartInTray;lightingAtStartup.IsChecked=o.StartLighting;ChooseColour((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(o.Colour),null);Navigate(o.Mode=="static"?"Colour":"Lighting");}finally{loading=false;}
@@ -401,12 +449,20 @@ index 2bee85f..fd80de8 100644
   if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
  }
 diff --git a/tests/ControlTests.cs b/tests/ControlTests.cs
-index 9642662..136290b 100644
+index 9642662..733373d 100644
 --- a/tests/ControlTests.cs
 +++ b/tests/ControlTests.cs
-@@ -11,6 +11,19 @@ static class AmbientControlChecks {
+@@ -10,7 +10,27 @@ static class AmbientControlChecks {
+  static Options Valid(){return new Options{Mode="screen",Colour="#FF541F",Monitor="display",Brightness=100,Smoothing=45,Rate=20,Top=41,Side=15};}
   static Reply Call(string name,int version){using(var pipe=new NamedPipeClientStream(".",name,PipeDirection.InOut,PipeOptions.Asynchronous)){pipe.Connect(2000);Wire.Send(pipe,new Request{Version=version,Command="status"},CancellationToken.None).GetAwaiter().GetResult();return Wire.Receive<Reply>(pipe,CancellationToken.None).GetAwaiter().GetResult();}}
   static int Main(){try{
++  var legacyRequest=new Request{Command="apply",Settings=Valid()};
++  Assert(Wire.ResolveCommand(legacyRequest,47)=="apply"&&Wire.ForTransport(legacyRequest)==legacyRequest,"Existing protocol 1 clients retain their command semantics.");
++  var protectedRequest=Wire.ForTransport(new Request{Command="pause",ExpectedProcessId=47});
++  Assert(protectedRequest.Command=="bound/pause"&&Wire.ResolveCommand(protectedRequest,47)=="pause","Legacy servers must see an unknown command; a matching worker may handle it.");
++  Reject(()=>Wire.ResolveCommand(protectedRequest,48));
++  var oldReply=Wire.Decode<Reply>(System.Text.Encoding.UTF8.GetBytes("{\"Ok\":true,\"Version\":1}"));
++  Assert(!oldReply.GuardsProcessId,"An older status must not grant protected writes.");
    var legacy=Wire.Decode<Options>(System.Text.Encoding.UTF8.GetBytes("{\"Mode\":\"screen\"}"));Assert(!legacy.Warmth.HasValue&&LightWindow.ResolveWarmth(legacy,63)==63,"Older clients must preserve saved warmth.");
 +  Assert(!legacy.IgnoreBlackBars.HasValue&&!legacy.HdrToneMapping.HasValue,"Older clients must preserve calibration choices.");
 +  var frameBytes=new byte[Capture.W*Capture.H*4];

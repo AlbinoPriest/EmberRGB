@@ -14,7 +14,7 @@ namespace EmberRGB {
  public sealed partial class App {
   static void RecoveryCheck(bool value,string message){if(!value)throw new Exception(message);}
   static Reply RecoveryReply(bool running,bool startup=true,string title="Your lights need a moment."){
-   return new Reply{Ok=true,Companion=true,Running=running,Title=title,Detail="Isolated fixture",SettingsKey="fixture",Settings=new Options{Mode="screen",Colour="#FF5923",Monitor="fixture",Brightness=70,Rate=40,Top=41,Side=15,StartLighting=startup},Displays=new[]{new Display{Id="fixture",Name="Fixture"}}};
+   return new Reply{Ok=true,GuardsProcessId=true,ProcessId=37,Companion=true,Running=running,Title=title,Detail="Isolated fixture",SettingsKey="fixture",Settings=new Options{Mode="screen",Colour="#FF5923",Monitor="fixture",Brightness=70,Rate=40,Top=41,Side=15,StartLighting=startup},Displays=new[]{new Display{Id="fixture",Name="Fixture"}}};
   }
   static async Task VerifyAmbientMonitorBinding(App app){
    var wanted=new AmbientMonitorPreference{Identity="physical-main",Name="Main monitor"};var inventory=new List<DisplayScreen>{new DisplayScreen{Id="physical-main",DeviceName="DISPLAY2",Name="Main monitor"},new DisplayScreen{Id="physical-side",DeviceName="DISPLAY1",Name="Side monitor"}};app.ambientMonitorRead=()=>Task.FromResult(inventory);app.ambientMonitorLoad=()=>wanted;int saves=0;app.ambientMonitorSave=value=>{wanted=value;saves++;};
@@ -50,6 +50,21 @@ namespace EmberRGB {
    app.ambientTransport=normal;calls.Clear();current.Companion=false;
    await app.RefreshAmbientDisplays(current);
    RecoveryCheck(calls.Count==0,"Display changes must never interrupt a separately started standalone engine");
+   current.Companion=true;current.Running=true;current.Settings.Mode="static";
+   current.Settings.Monitor="DISPLAY1";inventory.RemoveAt(1);calls.Clear();
+   await app.RefreshAmbientDisplays(current);await app.RestoreAmbientMonitor(current);
+   RecoveryCheck(current.Running&&calls.Count==0&&wanted.Identity=="physical-main","Static lighting must ignore a missing capture screen and keep its saved identity");
+   var screenOptions=Wire.Decode<Options>(Wire.Encode(current.Settings));screenOptions.Mode="screen";
+   bool keptStatic=false;
+   try{await app.AmbientMonitorCall("apply",current,screenOptions);}catch(AmbientMonitorUnavailableException error){keptStatic=error.Current.Running&&error.Current.Settings.Mode=="static";}
+   RecoveryCheck(keptStatic&&calls.Count==0,"An unavailable capture target must leave healthy static output active");
+   inventory.Add(new DisplayScreen{Id="physical-main",DeviceName="DISPLAY3"});
+   await app.AmbientMonitorCall("apply",current,screenOptions);
+   RecoveryCheck(current.Running&&current.Settings.Monitor=="DISPLAY3"&&String.Join(",",calls.ConvertAll(r=>r.Command))=="refresh-displays,apply",
+    "Screen sync must start on the saved monitor after static mode spans display renumbering");
+   current.GuardsProcessId=false;calls.Clear();
+   bool rejected=false;try{await app.AmbientMonitorCall("off",current);}catch(IOException){rejected=true;}
+   RecoveryCheck(rejected&&calls.Count==0,"A legacy status cannot authorize an unbound hardware write");
   }
   public static async Task VerifyAmbientRecovery(){
    var plan=new AmbientRecoveryPlan();RecoveryCheck(plan.Failed()==0,"Recovery must be opt-in");plan.SetWanted(true);foreach(int delay in new[]{2,5,10,20,40,60})RecoveryCheck(plan.Failed()==delay,"Backoff changed");RecoveryCheck(plan.Failed()==0,"Failures must stop after a finite budget");plan.Healthy();RecoveryCheck(plan.Failed()==2,"A healthy episode must reset the budget");plan.SetWanted(false);RecoveryCheck(plan.Failed()==0,"Pause must prevent retries");

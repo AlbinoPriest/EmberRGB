@@ -33,7 +33,7 @@ namespace EmberRGB {
    var original=new Options{Mode="screen",Colour="#FF541F",Monitor="fixture",Brightness=55,Smoothing=45,Rate=20,Top=41,Side=15,Reverse=true,OffOnExit=true,StartWithWindows=true};
    var selected=QuickAmbientOptions(original,"static","#8cbfff");
    CheckQuick(selected.Mode=="static"&&selected.Colour=="#8CBFFF"&&selected.Brightness==55&&selected.Top==41&&selected.Reverse&&selected.StartWithWindows&&original.Mode=="screen"&&original.Colour=="#FF541F","Ambient quick change preserves unrelated live settings and does not mutate its input");
-   app.RenderAmbient(new Reply{Ok=true,Title="Running",Detail="Fixture",Running=true,SettingsKey="fixture",Settings=original,Displays=new[]{new Display{Id="fixture",Name="Test display"}}});
+   app.RenderAmbient(new Reply{Ok=true,GuardsProcessId=true,ProcessId=37,Title="Running",Detail="Fixture",Running=true,SettingsKey="fixture",Settings=original,Displays=new[]{new Display{Id="fixture",Name="Test display"}}});
    app.quickMouse=new QuickMouseState{Polling=8000,BatteryRaw=187,ChargeKnown=true};app.UpdateTrayQuick();
    CheckQuick(app.Quick<Button>("QuickAmbientToggle").IsEnabled&&app.Quick<Button>("QuickAmbientToggle").ToolTip.ToString()=="Pause ambient lighting","Live ambient state enables Pause");
    CheckQuick(app.Quick<TextBlock>("QuickMouseBattery").Text=="73%"&&app.Quick<Border>("QuickMouseBatteryFill").Width>0,"Battery percentage and fill");

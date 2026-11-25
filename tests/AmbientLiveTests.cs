@@ -14,7 +14,7 @@ using EmberRGB;
 namespace EmberRGB {
  public sealed partial class App {
   static void AmbientLiveCheck(bool good,string message){if(!good)throw new Exception(message);}
-  static Reply AmbientFixture(Options options,string key,bool running=true){return new Reply{Ok=true,Running=running,Title="Fixture",Detail="No hardware access",Settings=Wire.Decode<Options>(Wire.Encode(options)),SettingsKey=key,Displays=new[]{new Display{Id="fixture",Name="Fixture monitor"}}};}
+  static Reply AmbientFixture(Options options,string key,bool running=true){return new Reply{Ok=true,GuardsProcessId=true,ProcessId=37,Running=running,Title="Fixture",Detail="No hardware access",Settings=Wire.Decode<Options>(Wire.Encode(options)),SettingsKey=key,Displays=new[]{new Display{Id="fixture",Name="Fixture monitor"}}};}
   public static async Task VerifyAmbientLive(){
    var app=new App{settings=new Settings()};using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI"))app.window=(Window)XamlReader.Load(xaml);app.ConfigureUx();app.ConfigureMouse();app.ConfigureAmbient();
    var initial=new Options{Mode="screen",Colour="#FF541F",Monitor="fixture",Brightness=55,Smoothing=45,Rate=40,Top=41,Side=15,Warmth=35};
