@@ -33,6 +33,24 @@ namespace EmberRGB {
   public static bool IsApp(string name){return name!="System"&&name!="Memory Compression"&&name!="Registry"&&name!="Secure System"&&name!="Idle";}
   public static string Name(string process){switch(process.ToLowerInvariant()){case "emberrgb.network":return "EmberRGB";case "cam_helper":case "nzxt cam":return "NZXT CAM";case "chrome":return "Chrome";case "msedge":return "Edge";case "firefox":return "Firefox";case "steamwebhelper":case "steam":return "Steam";case "hwinfo64":return "HWiNFO";case "hwinfo":case "hwinfo-plugin":return "HWiNFO widget";case "msmpeng":return "Antimalware Service";case "dwm":return "Desktop Window Manager";case "asusfancontrolservice":return "ASUS Fan Control";default:return process;}}
   static double? GroupGpu(IEnumerable<ProcessUsage> processes){if(!processes.Any(p=>p.Gpu.HasValue))return null;var engines=new Dictionary<string,double>();foreach(var process in processes)if(process.GpuEngines!=null)foreach(var engine in process.GpuEngines){double value;engines.TryGetValue(engine.Key,out value);engines[engine.Key]=value+engine.Value;}return engines.Count>0?(double?)Math.Min(100,engines.Values.Max()):Math.Min(100,processes.Sum(p=>p.Gpu??0));}
+  public static AppUsage LeadingOnAdapter(IEnumerable<ProcessUsage> source,string luid) {
+   string prefix="luid_"+luid+"_";
+   AppUsage leading=null;
+   foreach(var group in source.Where(p=>p.Gpu.HasValue && p.GpuEngines!=null && IsApp(p.Name))
+    .GroupBy(p=>Name(p.Name),StringComparer.OrdinalIgnoreCase)) {
+    AdapterLoad totals=null;
+    foreach(var process in group) foreach(var engine in process.GpuEngines) {
+     if(!engine.Key.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)) continue;
+     if(totals==null) totals=new AdapterLoad();
+     totals.Add(engine.Key,engine.Value);
+    }
+    if(totals==null) continue;
+    double value;
+    if(totals.ByAdapter().TryGetValue(luid,out value) && (leading==null || value>leading.Gpu.Value))
+     leading=new AppUsage{Name=group.Key,ProcessIds=group.Select(p=>p.Id).ToArray(),Gpu=value};
+   }
+   return leading;
+  }
   public static List<AppUsage> Group(IEnumerable<ProcessUsage> source){return source.GroupBy(p=>Name(p.Name),StringComparer.OrdinalIgnoreCase).Select(g=>new AppUsage{Name=g.Key,ProcessIds=g.Select(p=>p.Id).Distinct().ToArray(),Cpu=g.Any(p=>p.CpuKnown)?g.Where(p=>p.CpuKnown).Sum(p=>p.Cpu):(double?)null,Gpu=GroupGpu(g),Memory=g.Sum(p=>p.Memory),Download=g.Any(p=>p.Download.HasValue)?g.Sum(p=>p.Download??0):(double?)null,Upload=g.Any(p=>p.Upload.HasValue)?g.Sum(p=>p.Upload??0):(double?)null}).ToList();}
  }
 }

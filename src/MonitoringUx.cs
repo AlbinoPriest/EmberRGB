@@ -122,7 +122,20 @@ namespace EmberRGB {
    for(int i=0;i<processRows.Count;i++){var row=processRows[i];row.Root.Visibility=i<selected.Length?Visibility.Visible:Visibility.Collapsed;if(i>=selected.Length)continue;var process=selected[i];row.Root.Tag=process;System.Windows.Automation.AutomationProperties.SetName(row.Root,"Details for "+process.Name);MonitorText(row.Name,process.Name);row.Name.ToolTip=process.ProcessIds.Length+" process(es) · PID "+String.Join(", ",process.ProcessIds);MonitorText(row.Cpu,process.Cpu.HasValue?process.Cpu.Value.ToString("0.0")+"%":"—");MonitorText(row.Gpu,process.Gpu.HasValue?process.Gpu.Value.ToString("0.0")+"%":"—");MonitorText(row.Memory,MonitorBytes(process.Memory));MonitorText(row.Download,monitorNetwork.Ready&&process.Download.HasValue?MonitorBytes(process.Download.Value)+"/s":"—");MonitorText(row.Upload,monitorNetwork.Ready&&process.Upload.HasValue?MonitorBytes(process.Upload.Value)+"/s":"—");}
   }
   void AddMonitorLeader(Panel parent,string key){var row=new Grid{Margin=new Thickness(0,10,0,0)};monitorLeaderRows[key]=row;row.ColumnDefinitions.Add(new ColumnDefinition());row.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});var name=MonitorValue(key+"LeaderName",11);name.Foreground=MonitorMuted;name.Margin=new Thickness(0,0,8,0);row.Children.Add(name);var value=MonitorValue(key+"LeaderValue",11);Grid.SetColumn(value,1);row.Children.Add(value);parent.Children.Add(row);}
-  void RenderMonitorLeaders(MonitorSnapshot sample){var apps=(sample.Apps.Count>0?sample.Apps:AppUsageGroups.Group(sample.Processes)).Where(p=>AppUsageGroups.IsApp(p.Name)).ToList();Leader("Cpu",apps.Where(p=>p.Cpu.HasValue).OrderByDescending(p=>p.Cpu).FirstOrDefault(),p=>p.Cpu.Value.ToString("0.0")+"%");Leader("Gpu",apps.Where(p=>p.Gpu.HasValue).OrderByDescending(p=>p.Gpu).FirstOrDefault(),p=>p.Gpu.Value.ToString("0.0")+"%");Leader("Memory",apps.OrderByDescending(p=>p.Memory).FirstOrDefault(),p=>MonitorBytes(p.Memory));Leader("Network",apps.Where(p=>monitorNetwork.Ready&&(p.Download.HasValue||p.Upload.HasValue)).OrderByDescending(p=>(p.Download??0)+(p.Upload??0)).FirstOrDefault(),p=>MonitorBytes((p.Download??0)+(p.Upload??0))+"/s");}
+  AppUsage selectedGpuLeader;
+  List<ProcessUsage> gpuLeaderProcesses;
+  string gpuLeaderLuid;
+  AppUsage LeadingGpuApp(MonitorSnapshot sample,List<AppUsage> apps) {
+   var adapter=systemSpecsInventory==null?null:systemSpecsInventory.DashboardAdapter;
+   if(adapter==null) return apps.Where(p=>p.Gpu.HasValue).OrderByDescending(p=>p.Gpu).FirstOrDefault();
+   if(!Object.ReferenceEquals(sample.Processes,gpuLeaderProcesses) || adapter.Luid!=gpuLeaderLuid) {
+    selectedGpuLeader=AppUsageGroups.LeadingOnAdapter(sample.Processes,adapter.Luid);
+    gpuLeaderProcesses=sample.Processes;
+    gpuLeaderLuid=adapter.Luid;
+   }
+   return selectedGpuLeader;
+  }
+  void RenderMonitorLeaders(MonitorSnapshot sample){var apps=(sample.Apps.Count>0?sample.Apps:AppUsageGroups.Group(sample.Processes)).Where(p=>AppUsageGroups.IsApp(p.Name)).ToList();Leader("Cpu",apps.Where(p=>p.Cpu.HasValue).OrderByDescending(p=>p.Cpu).FirstOrDefault(),p=>p.Cpu.Value.ToString("0.0")+"%");Leader("Gpu",LeadingGpuApp(sample,apps),p=>p.Gpu.Value.ToString("0.0")+"%");Leader("Memory",apps.OrderByDescending(p=>p.Memory).FirstOrDefault(),p=>MonitorBytes(p.Memory));Leader("Network",apps.Where(p=>monitorNetwork.Ready&&(p.Download.HasValue||p.Upload.HasValue)).OrderByDescending(p=>(p.Download??0)+(p.Upload??0)).FirstOrDefault(),p=>MonitorBytes((p.Download??0)+(p.Upload??0))+"/s");}
   void Leader(string key,AppUsage app,Func<AppUsage,string> value){MonitorText(monitorText[key+"LeaderName"],app==null?(key=="Network"?(monitorNetwork.Connected?"App traffic warming up":"App traffic off"):"Reading app usage…"):app.Name);MonitorText(monitorText[key+"LeaderValue"],app==null?"—":value(app));monitorText[key+"LeaderName"].ToolTip=app==null?"Waiting for a valid sample":app.Name+" · "+app.ProcessIds.Length+" process(es)"+(key=="Network"?" · TCP/UDP including local connections":"");}
   async Task EnableNetworkDetails(){await StartNetworkDetails(true);}
   async Task StartSavedNetworkDetails(){if(settings.AppNetworkEnabled)await StartNetworkDetails(false);}

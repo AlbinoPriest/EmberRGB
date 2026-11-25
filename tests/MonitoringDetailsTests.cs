@@ -46,8 +46,11 @@ namespace EmberRGB {
    DrainInventory(LoadSystemSpecs(false,()=>live),window);
    var current=new MonitorSnapshot{GpuName="Integrated model",GpuTemperature=90,GpuMemoryAllocated=5000};
    current.GpuAdapterLoads=new System.Collections.Generic.Dictionary<string,double>{{discrete.Luid,0}};
+   current.Processes.Add(new ProcessUsage{Name="Integrated busy",Id=30,Gpu=95,GpuEngines=new System.Collections.Generic.Dictionary<string,double>{{"luid_0x00000000_0x00000123_phys_0_eng_0_engtype_3D",95}}});
+   current.Processes.Add(new ProcessUsage{Name="Discrete app",Id=31,Gpu=0,GpuEngines=new System.Collections.Generic.Dictionary<string,double>{{"luid_0x00000001_0x00000123_phys_0_eng_0_engtype_3D",0}}});
    ApplyHardwareInventory(current);
    RenderMonitoring(current);
+   DetailCheck(monitorText["GpuLeaderName"].Text=="Discrete app","GPU card selected an app busy on another adapter.");
    DetailCheck(current.Gpu==0&&!current.GpuTemperature.HasValue&&!current.GpuMemoryAllocated.HasValue,"Stale or wrong-adapter telemetry reached the dashboard.");
    DetailCheck(monitorText["GpuName"].Text==discrete.Name&&monitorText["CpuName"].Text==live.CpuModel&&monitorText["MemoryModel"].Text==live.MemoryModel,"Monitoring missed cached hardware names.");
    DetailCheck(monitorRamSpeed.Text.Contains("5600")&&monitorRamSpeed.Text.Contains("Configured"),"Configured memory speed is missing or presented as measured.");
