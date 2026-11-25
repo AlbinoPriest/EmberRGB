@@ -33,6 +33,11 @@ namespace EmberRGB {
   byte[] buffer,metadata;SensorReading[] descriptors;double[] values;List<SensorReading> published;uint sensorOffset,sensorStride,sensorCount,readingOffset,readingStride,readingCount;
   public byte[] Buffer(int length){if(buffer==null||buffer.Length!=length)buffer=new byte[length];return buffer;}
   static string Text(byte[] data,int position,int count){int end=Array.IndexOf(data,(byte)0,position,count);return Encoding.Default.GetString(data,position,end<0?count:end-position);}
+  static string UnitText(byte[] data,int position,int count){
+   int end=Array.IndexOf(data,(byte)0,position,count);int length=end<0?count:end-position;
+   try{return new UTF8Encoding(false,true).GetString(data,position,length);}
+   catch(DecoderFallbackException){return Encoding.Default.GetString(data,position,length);}
+  }
   public List<SensorReading> Decode(byte[] data,int length,long now){
    if(data==null||length<44||length>data.Length||BitConverter.ToUInt32(data,0)!=0x53695748||BitConverter.ToUInt32(data,4)!=2)throw new IOException("Unsupported HWiNFO shared-memory format.");
    long stamp=BitConverter.ToInt64(data,12);if(stamp>now+10||now-stamp>15)throw new IOException("HWiNFO sensor feed is stale.");
@@ -41,7 +46,7 @@ namespace EmberRGB {
    int cursor=0;if(same){for(int i=0;i<sn&&same;i++)for(int j=0;j<264;j++)if(data[(int)(so+i*ss)+j]!=metadata[cursor++]){same=false;break;}for(int i=0;i<rn&&same;i++)for(int j=0;j<284;j++)if(data[(int)(ro+i*rs)+j]!=metadata[cursor++]){same=false;break;}}
    if(!same){
     var names=new string[sn];var keys=new string[sn];for(int i=0;i<sn;i++){int p=(int)(so+i*ss);names[i]=Text(data,p+8,128);keys[i]=BitConverter.ToUInt32(data,p).ToString("X8")+":"+BitConverter.ToUInt32(data,p+4).ToString("X8");}
-    var next=new SensorReading[rn];for(int i=0;i<rn;i++){int p=(int)(ro+i*rs);uint sensor=BitConverter.ToUInt32(data,p+4);if(sensor>=sn)throw new IOException("Invalid sensor index.");next[i]=new SensorReading{Key=keys[sensor]+":"+BitConverter.ToUInt32(data,p+8).ToString("X8"),Provider="HWiNFO",Device=keys[sensor],Sensor=names[sensor],Label=Text(data,p+12,128),Unit=Text(data,p+268,16)};HwInfoSource.IdentifyGpu(next[i]);next[i].Metric=HwInfoSource.Classify(next[i]);if(include!=null&&!include(next[i]))next[i]=null;}
+    var next=new SensorReading[rn];for(int i=0;i<rn;i++){int p=(int)(ro+i*rs);uint sensor=BitConverter.ToUInt32(data,p+4);if(sensor>=sn)throw new IOException("Invalid sensor index.");next[i]=new SensorReading{Key=keys[sensor]+":"+BitConverter.ToUInt32(data,p+8).ToString("X8"),Provider="HWiNFO",Device=keys[sensor],Sensor=names[sensor],Label=Text(data,p+12,128),Unit=UnitText(data,p+268,16)};HwInfoSource.IdentifyGpu(next[i]);next[i].Metric=HwInfoSource.Classify(next[i]);if(include!=null&&!include(next[i]))next[i]=null;}
     var copy=new byte[sn*264+rn*284];cursor=0;for(int i=0;i<sn;i++){System.Buffer.BlockCopy(data,(int)(so+i*ss),copy,cursor,264);cursor+=264;}for(int i=0;i<rn;i++){System.Buffer.BlockCopy(data,(int)(ro+i*rs),copy,cursor,284);cursor+=284;}
     descriptors=next;metadata=copy;sensorOffset=so;sensorStride=ss;sensorCount=sn;readingOffset=ro;readingStride=rs;readingCount=rn;values=new double[rn];published=null;
    }
