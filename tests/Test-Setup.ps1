@@ -106,7 +106,9 @@ try {
 # Only the original immutable media is installed. Faults are test-only MST actions.
 function Read-Registration {
  $productState = $windowsInstaller.ProductState($product)
- $featureState = $windowsInstaller.FeatureState($product,'Complete')
+ $featureState = if ($productState -eq -1) { 'unregistered' } else {
+  try { $windowsInstaller.FeatureState($product,'Complete') } catch { 'unpublished' }
+ }
  return "product=$productState Complete=$featureState"
 }
 $msiexec = Join-Path ([Environment]::SystemDirectory) 'msiexec.exe'
