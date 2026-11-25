@@ -76,7 +76,7 @@ namespace EmberRGB {
    int? result=null;
    string physical=null;
    foreach(var row in rows){
-    if(row.Present!=1 || row.Bus<0 || !String.Equals(requested,(row.Name??"").Trim(),StringComparison.OrdinalIgnoreCase))continue;
+    if((row.Present!=1 && row.Exists!=1) || row.Bus<0 || !String.Equals(requested,(row.Name??"").Trim(),StringComparison.OrdinalIgnoreCase))continue;
     if(row.Vendor!=0x1002 && (row.Udid??"").IndexOf("VEN_1002&",StringComparison.OrdinalIgnoreCase)<0)continue;
     string id=row.Bus+"/"+row.Device+"/"+row.Function;
     if(physical!=null && physical!=id)return null;
@@ -85,8 +85,22 @@ namespace EmberRGB {
    }
    return result;
   }
+  [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr LoadLibraryEx(string file,IntPtr reserved,uint flags);
+  [DllImport("kernel32.dll",ExactSpelling=true,CharSet=CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr module,string symbol);
+  [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr module);
+  static bool HasSessionApi() {
+   IntPtr dll=LoadLibraryEx(Library,IntPtr.Zero,0x800); // LOAD_LIBRARY_SEARCH_SYSTEM32
+   if(dll==IntPtr.Zero)return false;
+   try {
+    foreach(string name in new[]{"ADL2_Main_Control_Create","ADL2_Main_Control_Destroy","ADL2_Adapter_NumberOfAdapters_Get",
+     "ADL2_Adapter_AdapterInfo_Get","ADL2_Adapter_PMLog_Support_Get","ADL2_Device_PMLog_Device_Create",
+     "ADL2_Device_PMLog_Device_Destroy","ADL2_Adapter_PMLog_Start","ADL2_Adapter_PMLog_Stop"})
+     if(GetProcAddress(dll,name)==IntPtr.Zero)return false;
+    return true;
+   } finally {FreeLibrary(dll);}
+  }
   bool Open(GpuSensorRequest request) {
-   if(ADL2_Main_Control_Create(allocator,1,out context)!=0 || context==IntPtr.Zero)return false;
+   if(!HasSessionApi() || ADL2_Main_Control_Create(allocator,1,out context)!=0 || context==IntPtr.Zero)return false;
    int count;
    if(ADL2_Adapter_NumberOfAdapters_Get(context,out count)!=0 || count<=0 || count>256)return false;
    int size=Marshal.SizeOf(typeof(Adapter)),bytes=checked(count*size);

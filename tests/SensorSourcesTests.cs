@@ -38,8 +38,41 @@ internal static class SensorSourcesTests {
   Check(rows.Count==1 && rows[0].Metric==SensorMetric.GpuTemperature,"WDDM replaced another provider's readings");
  }
 
+ static void CheckLaptopTelemetry(){
+  var wattsExcluded=AmdSensorSource.Decode("AMD Radeon Graphics",new ushort[]{1,2,8,14,27,32},
+   new[]{1,2240,2,1600,8,52,14,0,27,72,32,65,23,80,0,0});
+  var snapshot=new MonitorSnapshot{Sensors=wattsExcluded};
+  MonitoringSampler.FillSensors(snapshot,null,null);
+  Check(snapshot.GpuClock==2240 && snapshot.GpuMemoryClock==1600 && snapshot.GpuTemperature==52 && snapshot.GpuHotspot==72 &&
+   snapshot.CpuTemperature==65 && snapshot.GpuFan==0 && !snapshot.GpuPower.HasValue && snapshot.CpuTemperatureSource.Contains("AMD"),"ADL supported channel, units, stopped fan and source");
+  var invalid=AmdSensorSource.Decode("AMD",new ushort[]{1,8},new[]{1,-1,8,255,27,85,0,0});
+  Check(invalid.Count==0,"Invalid and unadvertised AMD fields became readings");
+  var adapters=new[]{new AmdSensorSource.Adapter{Index=4,Present=1,Vendor=0x1002,Bus=3,Name="AMD Radeon Graphics"},
+   new AmdSensorSource.Adapter{Index=5,Exists=1,Vendor=0x1002,Bus=3,Name="AMD Radeon Graphics"}};
+  Check(AmdSensorSource.Select(adapters,"AMD Radeon Graphics")==4,"Duplicate display indices on one physical PCI function");
+  adapters[1].Bus=8;Check(!AmdSensorSource.Select(adapters,"AMD Radeon Graphics").HasValue,"Duplicate AMD model crossed adapters");
+  var clock=new[]{new WindowsProcessorClock.Record{Number=0,Maximum=4800,Current=2800},new WindowsProcessorClock.Record{Number=1,Maximum=4800,Current=3100}};
+  Check(WindowsProcessorClock.Highest(clock)==3100,"Windows clock unit or aggregation");
+  clock[0].Current=0;Check(!WindowsProcessorClock.Highest(clock).HasValue,"Missing Windows clock converted to zero");
+  Check(AsusNotebookFans.Supported("ROG Zephyrus G14 GA402RK_GA402RK") && !AsusNotebookFans.Supported("GA402RKA"),"ASUS model gate");
+  Check(AsusNotebookFans.Decode(AsusNotebookFans.Endpoint.CpuFan,0x1001a)==2600 && AsusNotebookFans.Decode(AsusNotebookFans.Endpoint.GpuFan,0x10000)==0 &&
+   !AsusNotebookFans.Decode(AsusNotebookFans.Endpoint.CpuFan,0).HasValue && !AsusNotebookFans.Decode(AsusNotebookFans.Endpoint.CpuFan,0x1ffff).HasValue,"Firmware presence/scale/range");
+  Check(AsusNotebookFans.Decode(AsusNotebookFans.Endpoint.CpuTemperature,0x1003b)==59 &&
+   !AsusNotebookFans.Decode(AsusNotebookFans.Endpoint.CpuTemperature,0x100ff).HasValue,"CPU firmware temperature units or unsupported sentinel");
+  var packet=AsusNotebookFans.StatusRequest(AsusNotebookFans.Endpoint.CpuTemperature);
+  Check(BitConverter.ToUInt32(packet,0)==0x53545344 && BitConverter.ToUInt32(packet,4)==8 && BitConverter.ToUInt32(packet,8)==0x00120094 &&
+   BitConverter.ToUInt32(packet,12)==0,"ASUS status command must stay read-only");
+  Check(System.Runtime.InteropServices.Marshal.SizeOf(typeof(AmdSensorSource.Adapter))==1572 &&
+   System.Runtime.InteropServices.Marshal.SizeOf(typeof(WindowsProcessorClock.Record))==24,"Driver ABI record sizes");
+  bool rejected=false;try{AsusNotebookFans.StatusRequest((AsusNotebookFans.Endpoint)42);}catch(ArgumentOutOfRangeException){rejected=true;}
+  Check(rejected,"Unexpected ASUS endpoint accepted");
+  var ryzen=new SensorReading{Sensor="CPU [#0]: AMD Ryzen 9 6900HS: Enhanced",Label="CPU (Tctl/Tdie)",Unit="°C",Value=56};
+  Check(HwInfoSource.Classify(ryzen)==SensorMetric.CpuTemperature,"Ryzen Tctl/Tdie mapping");
+ }
+
  static void Main(){
   CheckWddmTelemetry();
+  CheckLaptopTelemetry();
   var shared=new Source{Name="HWiNFO",Unavailable=true};
   var driver=new Source{Name="Fixture driver"};
   driver.Rows.Add(new SensorReading{Provider=driver.Name,Sensor="NVIDIA test GPU",Metric=SensorMetric.GpuClock,Label="driver-local caption",Unit="MHz",Value=0});

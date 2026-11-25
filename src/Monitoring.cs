@@ -80,18 +80,18 @@ namespace EmberRGB {
   readonly Dictionary<string,Tuple<long,long>> network=new Dictionary<string,Tuple<long,long>>();
   ProcessCounters counters;public ProcessNetworkClient Network;public string ProcessStatus;
   List<ProcessUsage> processes=new List<ProcessUsage>();List<AppUsage> apps=new List<AppUsage>();List<DiskUsage> disks=new List<DiskUsage>();double lastDisk=-60;
-  public MonitorSnapshot Read(string cpuFanKey=null,string gpuFanKey=null,string gpuModel=null,bool ambiguousGpu=false,SystemSpecInventory inventory=null,int intervalMs=1000){
+  public MonitorSnapshot Read(string cpuFanKey=null,string gpuFanKey=null,string gpuModel=null,bool ambiguousGpu=false,SystemSpecInventory inventory=null,int intervalMs=1000,bool requestWindowsClock=false){
    double now=clock.Elapsed.TotalSeconds;var result=new MonitorSnapshot();
    long idle,kernel,user;if(GetSystemTimes(out idle,out kernel,out user)){long total=kernel+user;if(lastTotal>0&&total>lastTotal)result.Cpu=Clamp(100.0*(total-lastTotal-(idle-lastIdle))/(total-lastTotal));lastIdle=idle;lastTotal=total;}
    var memory=new Memory{Length=(uint)Marshal.SizeOf(typeof(Memory))};if(GlobalMemoryStatusEx(ref memory)){result.MemoryTotal=memory.TotalPhysical;result.MemoryAvailable=memory.AvailablePhysical;}
    var dashboardAdapter=inventory==null?null:inventory.DashboardAdapter;
    bool amdCpu=inventory!=null && inventory.ProcessorCount==1 && !String.IsNullOrEmpty(inventory.CpuModel) && inventory.CpuModel.IndexOf("AMD",StringComparison.OrdinalIgnoreCase)>=0;
    ReadSensorFeed(result,cpuFanKey,gpuFanKey,true,gpuModel,ambiguousGpu,dashboardAdapter,amdCpu,intervalMs);
-   if(!result.CpuClock.HasValue)result.WindowsCpuClock=osClock.Read();
+   if(requestWindowsClock || !result.CpuClock.HasValue)result.WindowsCpuClock=osClock.Read();
    bool existingEc=result.Sensors.Any(r=>r.Provider=="HWiNFO" && r.Sensor!=null && r.Sensor.IndexOf(" EC",StringComparison.OrdinalIgnoreCase)>=0);
    string board=inventory==null?null:inventory.BoardModel;
    notebookFans.Apply(result,board,!existingEc && !result.CpuFan.HasValue && String.IsNullOrEmpty(cpuFanKey),
-    !existingEc && !result.GpuFan.HasValue && String.IsNullOrEmpty(gpuFanKey));
+    !existingEc && !result.GpuFan.HasValue && String.IsNullOrEmpty(gpuFanKey),!existingEc && !result.CpuTemperature.HasValue);
    double received=0,sent=0;bool hasNetwork=false;var active=new HashSet<string>();
    try{foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces().Where(a=>a.OperationalStatus==OperationalStatus.Up&&(a.NetworkInterfaceType==NetworkInterfaceType.Ethernet||a.NetworkInterfaceType==NetworkInterfaceType.Wireless80211)&&a.Description.IndexOf("virtual",StringComparison.OrdinalIgnoreCase)<0)){
     try{var stats=adapter.GetIPStatistics();result.Links.Add(new MonitorLink{Name=adapter.Name,Type=adapter.NetworkInterfaceType==NetworkInterfaceType.Wireless80211?"Wi-Fi":"Ethernet",BitsPerSecond=adapter.Speed});Tuple<long,long> old;active.Add(adapter.Id);if(lastTime>0&&now>lastTime&&network.TryGetValue(adapter.Id,out old)&&stats.BytesReceived>=old.Item1&&stats.BytesSent>=old.Item2){received+=(stats.BytesReceived-old.Item1)/(now-lastTime);sent+=(stats.BytesSent-old.Item2)/(now-lastTime);hasNetwork=true;}network[adapter.Id]=Tuple.Create(stats.BytesReceived,stats.BytesSent);}catch{}

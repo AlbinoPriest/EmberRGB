@@ -1,70 +1,70 @@
+using Microsoft.Win32.SafeHandles;
 using System;
 using System.Diagnostics;
 using System.Linq;
-using System.Management;
 using System.Runtime.InteropServices;
 
 namespace EmberRGB {
- // Firmware tachometers exposed by ASUS System Control Interface on GA402RK.
- // Only the two DSTS (device status) properties are queried.
+ // ASUS System Control Interface device-status reads for GA402RK. Only these
+ // three telemetry endpoints are accepted and the device handle is read-only.
  internal sealed class AsusNotebookFans : IDisposable {
-  const uint Cpu=0x00110013,Gpu=0x00110014;
+  internal enum Endpoint : uint {CpuFan=0x00110013,GpuFan=0x00110014,CpuTemperature=0x00120094}
+  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+  static extern SafeFileHandle CreateFile(string path,uint access,uint share,IntPtr security,uint creation,uint flags,IntPtr template);
+  [DllImport("kernel32.dll",SetLastError=true)]
+  static extern bool DeviceIoControl(SafeFileHandle handle,uint code,byte[] input,uint inSize,[Out] byte[] output,uint outSize,out uint count,IntPtr overlapped);
+
   readonly Stopwatch clock=Stopwatch.StartNew();
-  ManagementObject instance;
+  readonly byte[] output=new byte[16];
+  SafeFileHandle handle;
   long nextRead;
-  double? cpu,gpu;
-  bool previousCpu,previousGpu;
+  double? cpu,gpu,temperature;
+  int lastDemand;
   internal static bool Supported(string model) {
    return !String.IsNullOrEmpty(model) && model.Split(' ','_','-','.',',','/').Contains("GA402RK",StringComparer.OrdinalIgnoreCase);
   }
-  internal static double? Rpm(uint value) {
-   uint ticks=value & 0xffff;
-   if((value & 0x10000)==0 || ticks>120)return null;
-   return ticks*100;
-  }
-  bool Connect() {
-   if(instance!=null)return true;
-   var options=new EnumerationOptions{ReturnImmediately=true,Timeout=TimeSpan.FromSeconds(2)};
-   using(var query=new ManagementObjectSearcher(new ManagementScope(@"\\.\root\wmi"),
-    new ObjectQuery("SELECT * FROM AsusAtkWmi_WMNB"),options))
-   using(var rows=query.Get()){
-    if(rows.Count!=1)return false;
-    foreach(ManagementObject row in rows){instance=row;break;}
-   }
-   return instance!=null;
-  }
-  double? Read(uint endpoint) {
-   using(var input=instance.GetMethodParameters("DSTS")){
-    input["Device_ID"]=endpoint;
-    using(var reply=instance.InvokeMethod("DSTS",input,new InvokeMethodOptions{Timeout=TimeSpan.FromSeconds(2)})){
-     if(reply==null)return null;
-     foreach(var key in new[]{"device_status","result","ReturnValue"})
-      foreach(PropertyData field in reply.Properties)
-       if(String.Equals(field.Name,key,StringComparison.OrdinalIgnoreCase) && field.Value is uint){
-        var rpm=Rpm((uint)field.Value);
-        if(rpm.HasValue)return rpm;
-       }
-    }
-   }
+  internal static double? Decode(Endpoint field,uint value) {
+   if((value & 0x10000)==0)return null;
+   uint raw=value & 0xffff;
+   if(field==Endpoint.CpuTemperature)return raw>0 && raw<125?(double?)raw:null;
+   if(field==Endpoint.CpuFan || field==Endpoint.GpuFan)return raw<=120?(double?)(raw*100):null;
    return null;
   }
-  public void Apply(MonitorSnapshot sample,string board,bool needCpu,bool needGpu) {
-   if(!Supported(board) || (!needCpu && !needGpu)){Dispose();return;}
+  internal static byte[] StatusRequest(Endpoint endpoint) {
+   if(endpoint!=Endpoint.CpuFan && endpoint!=Endpoint.GpuFan && endpoint!=Endpoint.CpuTemperature)
+    throw new ArgumentOutOfRangeException("endpoint");
+   byte[] data=new byte[16];
+   Buffer.BlockCopy(BitConverter.GetBytes(0x53545344u),0,data,0,4); // DSTS
+   Buffer.BlockCopy(BitConverter.GetBytes(8u),0,data,4,4);
+   Buffer.BlockCopy(BitConverter.GetBytes((uint)endpoint),0,data,8,4);
+   return data;
+  }
+  double? Read(Endpoint endpoint) {
+   uint length;
+   if(!DeviceIoControl(handle,0x0022240c,StatusRequest(endpoint),16,output,(uint)output.Length,out length,IntPtr.Zero) || length<4)return null;
+   return Decode(endpoint,BitConverter.ToUInt32(output,0));
+  }
+  public void Apply(MonitorSnapshot sample,string board,bool needCpu,bool needGpu,bool needTemperature) {
+   int demand=(needCpu?1:0)|(needGpu?2:0)|(needTemperature?4:0);
+   if(demand==0 || !Supported(board)){Dispose();return;}
    long now=clock.ElapsedMilliseconds;
-   if(needCpu!=previousCpu || needGpu!=previousGpu){nextRead=0;cpu=null;gpu=null;}
-   previousCpu=needCpu;previousGpu=needGpu;
+   if(lastDemand!=demand){nextRead=0;lastDemand=demand;}
    if(now>=nextRead){
-    cpu=null;gpu=null;
-    try {if(Connect()){
-     if(needCpu)cpu=Read(Cpu);
-     if(needGpu)gpu=Read(Gpu);
-    }} catch(ManagementException){Dispose();}catch(UnauthorizedAccessException){Dispose();}
-      catch(COMException){Dispose();}catch(InvalidOperationException){Dispose();}
-    nextRead=now+(cpu.HasValue || gpu.HasValue?3000:30000);
+    cpu=gpu=temperature=null;
+    if(handle==null)handle=CreateFile(@"\\.\ATKACPI",0x80000000,3,IntPtr.Zero,3,0,IntPtr.Zero);
+    if(!handle.IsInvalid){
+     if(needCpu)cpu=Read(Endpoint.CpuFan);
+     if(needGpu)gpu=Read(Endpoint.GpuFan);
+     if(needTemperature)temperature=Read(Endpoint.CpuTemperature);
+    }
+    bool any=cpu.HasValue || gpu.HasValue || temperature.HasValue;
+    if(!any){handle.Dispose();handle=null;}
+    nextRead=now+(any?3000:30000);
    }
    if(needCpu && cpu.HasValue){sample.CpuFan=cpu;sample.CpuFanSource="ASUS firmware · CPU fan tachometer (100 RPM increments)";}
    if(needGpu && gpu.HasValue){sample.GpuFan=gpu;sample.GpuFanSource="ASUS firmware · chassis GPU fan tachometer (100 RPM increments)";}
+   if(needTemperature && temperature.HasValue){sample.CpuTemperature=temperature;sample.CpuTemperatureSource="ASUS firmware · CPU temperature";}
   }
-  public void Dispose(){if(instance!=null){instance.Dispose();instance=null;}cpu=null;gpu=null;nextRead=0;}
+  public void Dispose(){if(handle!=null){handle.Dispose();handle=null;}cpu=gpu=temperature=null;nextRead=0;lastDemand=0;}
  }
 }

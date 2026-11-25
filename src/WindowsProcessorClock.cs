@@ -9,7 +9,7 @@ namespace EmberRGB {
   internal struct Record { internal uint Number,Maximum,Current,Limit,MaxIdleState,IdleState; }
   [DllImport("kernel32.dll")] static extern uint GetActiveProcessorCount(ushort group);
   [DllImport("kernel32.dll")] static extern ushort GetActiveProcessorGroupCount();
-  [DllImport("powrprof.dll")] static extern uint CallNtPowerInformation(int level, IntPtr input, uint inputSize,
+  [DllImport("powrprof.dll"),DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern uint CallNtPowerInformation(int level, IntPtr input, uint inputSize,
     [Out] Record[] output,uint outputSize);
   Record[] records;
   internal static double? Highest(Record[] readings) {
