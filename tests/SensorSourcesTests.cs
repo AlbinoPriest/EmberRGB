@@ -20,7 +20,26 @@ internal static class SensorSourcesTests {
   var sample=new MonitorSnapshot();sources.Read(sample,now,dashboard,selected,ambiguous);MonitoringSampler.FillSensors(sample,null,null);return sample;
  }
 
+ static void CheckWddmTelemetry() {
+  const string luid="0xfedcba98_0x76543210";
+  uint high,low;
+  Check(WddmSensorSource.TryLuid(luid,out high,out low) && high==0xfedcba98 && low==0x76543210,"WDDM physical LUID halves reversed");
+  Check(!WddmSensorSource.TryLuid("GPU 0",out high,out low),"Unverified adapter index accepted as a LUID");
+  var rows=new List<SensorReading>();
+  WddmSensorSource.AddAdapterRows(rows,"AMD Radeon",luid,GpuFields.All,461,1800000000,0,5100);
+  Check(rows.Count==3 && rows.All(r=>r.Device==luid && r.Provider==WddmSensorSource.Provider),"WDDM device attribution");
+  Check(rows.Single(r=>r.Metric==SensorMetric.GpuTemperature).Value==46.1 &&
+        rows.Single(r=>r.Metric==SensorMetric.GpuMemoryClock).Value==1800 &&
+        rows.Single(r=>r.Metric==SensorMetric.GpuFanRpm).Value==0,"WDDM units and stopped fan");
+  rows.Clear();
+  WddmSensorSource.AddAdapterRows(rows,"AMD Radeon",luid,GpuFields.All,0,0,0,0);
+  Check(rows.Count==0,"Unsupported zero-filled driver data produced sensor readings");
+  WddmSensorSource.AddAdapterRows(rows,"AMD Radeon",luid,GpuFields.Temperature,451,1800000000,2000,5100);
+  Check(rows.Count==1 && rows[0].Metric==SensorMetric.GpuTemperature,"WDDM replaced another provider's readings");
+ }
+
  static void Main(){
+  CheckWddmTelemetry();
   var shared=new Source{Name="HWiNFO",Unavailable=true};
   var driver=new Source{Name="Fixture driver"};
   driver.Rows.Add(new SensorReading{Provider=driver.Name,Sensor="NVIDIA test GPU",Metric=SensorMetric.GpuClock,Label="driver-local caption",Unit="MHz",Value=0});
