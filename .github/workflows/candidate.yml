@@ -51,10 +51,10 @@ jobs:
           path: baseline
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 8e35d9cea1c2d7cb2fe49e42ee084d3b005e7552
+          ref: 71f7cc346c32ec2326323159d1e3cf20a05d1612
           persist-credentials: false
           path: previous-rc
-      - name: Build the pinned 0.14.1 per-user installer for upgrade validation
+      - name: Build the pinned 0.14.2 per-user installer for upgrade validation
         working-directory: previous-rc
         run: ./Package.ps1
       - name: Build and validate the baseline package
@@ -96,7 +96,7 @@ jobs:
       - name: Exercise setup from a clean standard-user profile
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
-          .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.2-rc.1-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview) -PreviousSetupExe (Resolve-Path .\EmberRGB-0.14.1-rc.1-Setup.exe)
+          .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.3-rc.1-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview) -PreviousSetupExe (Resolve-Path .\EmberRGB-0.14.2-rc.1-Setup.exe)
       - name: Exercise protected registrations on the disposable runner
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
@@ -104,13 +104,13 @@ jobs:
           $backup = Join-Path $env:RUNNER_TEMP ('before-uninstall-test-' + [guid]::NewGuid())
           if (Test-Path $fixtureState) { Move-Item -LiteralPath $fixtureState -Destination $backup }
           try {
-            .\candidate\tests\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.2-rc.1-Setup.exe) -ProtectedIntegrations
+            .\candidate\tests\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.3-rc.1-Setup.exe) -ProtectedIntegrations
           } finally {
             if ((Test-Path $backup) -and !(Test-Path $fixtureState)) { Move-Item -LiteralPath $backup -Destination $fixtureState }
           }
       - name: Verify per-app traffic from a standard Windows account
         if: "!cancelled() && steps.package.outcome == 'success'"
-        run: .\candidate\tests\Test-StandardAppTraffic.ps1 -PackageDirectory .\candidate\bin\package -SetupExe .\EmberRGB-0.14.2-rc.1-Setup.exe -Evidence .\evidence\account-traffic.txt
+        run: .\candidate\tests\Test-StandardAppTraffic.ps1 -PackageDirectory .\candidate\bin\package -SetupExe .\EmberRGB-0.14.3-rc.1-Setup.exe -Evidence .\evidence\account-traffic.txt
       - name: Verify pinned optional hardware packages
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: .\candidate\tests\Test-HardwarePackages.ps1 -Assembly .\candidate\bin\package\EmberRGB.exe -Report .\evidence\hardware-packages.json
@@ -121,7 +121,7 @@ jobs:
           name: windows-candidate-${{ github.event.pull_request.head.sha }}
           path: |
             evidence/*
-            EmberRGB-0.14.2-rc.1-Setup.exe
+            EmberRGB-0.14.3-rc.1-Setup.exe
           retention-days: 7
           if-no-files-found: warn
   profile:

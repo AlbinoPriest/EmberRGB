@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 
 namespace EmberRGB {
  // Read-only NVML queries against the DLL installed by the display driver.
- // Restrict every entry point to the Windows system directory.
+ // Load the vendor-installed library from its standard protected location.
  internal sealed class NvidiaSensorSource : ISensorSource {
   const string Library = "nvml.dll";
   const CallingConvention Abi = CallingConvention.Cdecl;
@@ -26,6 +27,10 @@ namespace EmberRGB {
   [DefaultDllImportSearchPaths(DllImportSearchPath.System32), DllImport(Library, CallingConvention=Abi)]
   static extern int nvmlDeviceGetPowerUsage(IntPtr device, out uint milliwatts);
 
+  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+  static extern IntPtr LoadLibraryEx(string path,IntPtr file,uint flags);
+  [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr module);
+  IntPtr library;
   bool initialized;
   IntPtr device;
   string model;
@@ -33,6 +38,11 @@ namespace EmberRGB {
 
   bool Open() {
    if (initialized) return device != IntPtr.Zero;
+   if(library==IntPtr.Zero) {
+    string directory=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+    string path=Path.Combine(directory,"NVIDIA Corporation","NVSMI","nvml.dll");
+    library=LoadLibraryEx(path,IntPtr.Zero,0x00000100 | 0x00000800);
+   }
    if (nvmlInit_v2() != 0) return false;
    initialized = true;
    uint count;
@@ -62,9 +72,8 @@ namespace EmberRGB {
    return rows;
   }
   public void Dispose() {
-   if (!initialized) return;
-   try { nvmlShutdown(); }
-   finally { initialized=false; device=IntPtr.Zero; model=null; }
+   try { if(initialized) nvmlShutdown(); }
+   finally { initialized=false; device=IntPtr.Zero; model=null; if(library!=IntPtr.Zero){FreeLibrary(library);library=IntPtr.Zero;} }
   }
  }
 }

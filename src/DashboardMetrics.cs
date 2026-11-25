@@ -116,26 +116,36 @@ namespace EmberRGB {
   }
   void ShowSlotPicker(int slot) {
    var button=slotPickers[slot];
-   var menu=new ContextMenu{PlacementTarget=button,Placement=PlacementMode.Bottom};
-   menu.Background=new SolidColorBrush(Color.FromRgb(245,239,235));
-   menu.Foreground=new SolidColorBrush(Color.FromRgb(48,38,36));
-   menu.BorderBrush=ThemeBrush("SoftAccentBrush");menu.BorderThickness=new Thickness(1);menu.Padding=new Thickness(4);
-   menu.Resources[SystemColors.MenuBrushKey]=menu.Background;menu.Resources[SystemColors.MenuTextBrushKey]=menu.Foreground;
-   menu.Resources[SystemColors.HighlightBrushKey]=new SolidColorBrush(Color.FromRgb(224,192,183));
-   menu.Resources[SystemColors.HighlightTextBrushKey]=menu.Foreground;
-   button.ContextMenu=menu;menu.Closed+=(s,e)=>{if(button.ContextMenu==menu)button.ContextMenu=null;};
-   var automatic=new MenuItem{Header="Automatic",IsCheckable=true,IsChecked=savedMetrics[slot]==null};
-   automatic.Click+=(s,e)=>SelectSlot(slot,null,true);menu.Items.Add(automatic);
-   foreach(var group in MetricChoices(monitorLast).GroupBy(m=>m.Group)) {
-    var category=new MenuItem{Header=group.Key};
-    foreach(var metric in group) {
-     var choice=metric;
-     var item=new MenuItem{Header=choice.Label,IsCheckable=true,IsChecked=savedMetrics[slot]!=null&&savedMetrics[slot].Id==choice.Id};
-     item.Click+=(s,e)=>SelectSlot(slot,choice,true);category.Items.Add(item);
+   var popup=new Popup{PlacementTarget=button,Placement=PlacementMode.Bottom,StaysOpen=false,AllowsTransparency=true};
+   var panel=new StackPanel();
+   var search=new TextBox{Margin=new Thickness(8),ToolTip="Filter metrics",Style=(Style)window.FindResource(typeof(TextBox))};
+   AutomationProperties.SetName(search,"Filter metrics");
+   panel.Children.Add(search);
+   var list=new StackPanel();
+   var scroll=new ScrollViewer{Content=list,MaxHeight=Math.Max(160,Math.Min(400,SystemParameters.WorkArea.Height-120)),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+   panel.Children.Add(scroll);
+   var choices=MetricChoices(monitorLast).ToList();
+   Action populate=()=>{
+    list.Children.Clear();
+    string filter=search.Text.Trim();
+    if(filter.Length==0 || "Automatic".IndexOf(filter,StringComparison.OrdinalIgnoreCase)>=0){
+     var auto=new Button{Content=(savedMetrics[slot]==null?"✓  ":"    ")+"Automatic",HorizontalContentAlignment=HorizontalAlignment.Left,Background=Brushes.Transparent,Foreground=window.Foreground,Style=(Style)window.FindResource(typeof(Button)),BorderThickness=new Thickness(0),Margin=new Thickness(4,0,4,0)};
+     auto.Click+=(sender,args)=>{SelectSlot(slot,null,true);popup.IsOpen=false;};list.Children.Add(auto);
     }
-    menu.Items.Add(category);
-   }
-   menu.IsOpen=true;
+    foreach(var group in choices.Where(m=>filter.Length==0 || (m.Label+" "+m.Group).IndexOf(filter,StringComparison.OrdinalIgnoreCase)>=0).GroupBy(m=>m.Group)){
+     var heading=MonitorLabel(group.Key,11);heading.Foreground=MonitorMuted;heading.Margin=new Thickness(12,10,12,4);list.Children.Add(heading);
+     foreach(var metric in group){
+      var choice=metric;
+      var item=new Button{Content=(savedMetrics[slot]!=null&&savedMetrics[slot].Id==choice.Id?"✓  ":"    ")+choice.Label,HorizontalContentAlignment=HorizontalAlignment.Left,Background=Brushes.Transparent,Foreground=window.Foreground,Style=(Style)window.FindResource(typeof(Button)),BorderThickness=new Thickness(0),Margin=new Thickness(4,0,4,0),ToolTip=choice.Label};
+      item.Click+=(sender,args)=>{SelectSlot(slot,choice,true);popup.IsOpen=false;};list.Children.Add(item);
+     }
+    }
+   };
+   search.TextChanged+=(sender,args)=>populate();populate();
+   popup.Child=new Border{Child=panel,Width=Math.Max(240,Math.Min(480,SystemParameters.WorkArea.Width-40)),Background=ThemeBrush("SurfaceBrush"),BorderBrush=ThemeBrush("OutlineBrush"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(10),Padding=new Thickness(4)};
+   ((FrameworkElement)popup.Child).Resources.MergedDictionaries.Add(window.Resources);
+   search.PreviewKeyDown+=(sender,args)=>{if(args.Key==System.Windows.Input.Key.Escape){popup.IsOpen=false;button.Focus();args.Handled=true;}};
+   popup.IsOpen=true;search.Focus();
   }
   Border MetricSlotCard(int slot,string key) {
    savedMetrics[slot]=SavedMetric(slot==0?settings.FirstMetric:settings.SecondMetric);

@@ -162,7 +162,7 @@ namespace EmberRGB {
    var efficiency=readings[SensorMetric.EfficiencyCoreClock];
    s.CpuCoreClocks=performance.Concat(efficiency).Concat(readings[SensorMetric.CoreClock]).ToList();
    s.CpuEClock=efficiency.Select(r=>(double?)r.Value).Max();
-   s.CpuClockLabel=performance.Any()?"Fastest P-core":"Fastest core";
+   s.CpuClockLabel=performance.Any() && efficiency.Any()?"Fastest P-core":"Fastest core";
    s.CpuClock=performance.Select(r=>(double?)r.Value).Max()??s.CpuCoreClocks.Select(r=>(double?)r.Value).Max();
    s.CpuAverageClock=s.CpuCoreClocks.Select(r=>(double?)r.Value).Average();
    s.CpuEffectiveClock=value(SensorMetric.EffectiveClock);

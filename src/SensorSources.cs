@@ -78,7 +78,7 @@ namespace EmberRGB {
  }
 
  internal sealed class HwInfoSource : ISensorSource {
-  readonly HwInfoDecoder decoder = new HwInfoDecoder(MonitoringSampler.UsedSensor);
+  readonly HwInfoDecoder decoder = new HwInfoDecoder();
   public string Name { get { return "HWiNFO"; } }
   public List<SensorReading> Read(GpuSensorRequest request) { return HwInfoFeed.Read(decoder); }
   public void Dispose() {}
@@ -178,7 +178,7 @@ namespace EmberRGB {
    var request=dashboard?GpuSensorRequest.Select(ref rows,selected,ambiguous):new GpuSensorRequest();
    request.CpuThermal=dashboard && !ambiguous && amdCpu && (rows==null || !rows.Any(r=>r.Metric==SensorMetric.CpuTemperature && r.HasValidValue));
    request.IntervalMs=Math.Max(1000,Math.Min(5000,intervalMs));
-   bool hasShared=rows!=null && rows.Any(r=>r.Metric!=SensorMetric.Unknown && r.HasValidValue);
+   bool hasShared=rows!=null && rows.Any(r=>r.HasValidValue);
    if(hasShared)snapshot.Sensors=rows;
    ISensorSource target=vendor==0x1002?amd:(vendor==0x10de || (amd==null && vendor==0)?defaultDriver:null);
    if(driver!=target || !String.Equals(lastIdentity,luid??selected,StringComparison.OrdinalIgnoreCase)) {
