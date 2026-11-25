@@ -29,7 +29,7 @@ try {
  & (Join-Path $toolsDir 'light.exe') -nologo -out EmberRGB.msi product.wixobj
  if ($LASTEXITCODE) { throw 'WiX could not link the per-user installer.' }
  & $signer -Path (Join-Path $work 'EmberRGB.msi') -Thumbprint $SignCertificateSha1
- & $compiler @common @refs ('/out:'+$output) '/resource:EmberRGB.msi,Ember.Setup.Msi' (Join-Path $PSScriptRoot 'Setup.cs')
+ & $compiler @common @refs ('/out:'+$output) '/resource:EmberRGB.msi,Ember.Setup.Msi' '/resource:Lifecycle.exe,Ember.Setup.Lifecycle' (Join-Path $PSScriptRoot 'Setup.cs')
  if ($LASTEXITCODE) { throw 'Could not embed the validated MSI into setup.' }
  & $signer -Path $output -Thumbprint $SignCertificateSha1
  Get-FileHash -LiteralPath $output -Algorithm SHA256

@@ -85,7 +85,7 @@ def write_product(payload, maintenance, version, output):
     sequence = element(product, "InstallExecuteSequence")
     for action, args, condition, when, order in [
         ("CheckRunning", 'check "[UILevel]"', "1", "Before", "InstallValidate"),
-        ("RemoveIntegrations", 'integrations "[UILevel]"', 'REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE',
+        ("PreflightIntegrations", 'preflight "[UILevel]"', 'REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE',
          "After", "InstallValidate"),
         ("RemoveUserState", 'cleanup "[UILevel]" "[EMBER_REMOVE_SETTINGS]"',
          'REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE', "After", "InstallFinalize"),

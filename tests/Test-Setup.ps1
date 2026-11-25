@@ -1,11 +1,13 @@
 param(
  [Parameter(Mandatory=$true)][string]$SetupExe,
- [string]$LegacyPackageDirectory
+ [string]$LegacyPackageDirectory,
+ [switch]$ProtectedIntegrations
 )
 $ErrorActionPreference = 'Stop'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-if ((New-Object Security.Principal.WindowsPrincipal $identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
- throw 'Run the setup lifecycle test in a fresh standard-user Windows session.'
+$isAdmin = (New-Object Security.Principal.WindowsPrincipal $identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($isAdmin -ne [bool]$ProtectedIntegrations) {
+ throw 'Use a fresh standard user for basic lifecycle tests, or a disposable elevated runner account for -ProtectedIntegrations.'
 }
 $app = Join-Path $env:LOCALAPPDATA 'Programs\EmberRGB'
 $data = Join-Path $env:LOCALAPPDATA 'EmberRGB'
@@ -45,10 +47,38 @@ try {
  # Execute the MSI script, then fail before InstallFinalize commits. The shipped MSI has no fault hook.
  Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Sequence``) VALUES ('InstallExecute', 6500)"
  Invoke-Sql $db "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Target``) VALUES ('FixtureFailure', 19, 'Intentional rollback fixture')"
- Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Sequence``) VALUES ('FixtureFailure', 6501)"
+ Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('FixtureFailure', 'EMBER_FIXTURE_FAIL=1', 6501)"
  $db.Commit()
 } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($db); [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($windowsInstaller) }
 $msiexec = Join-Path ([Environment]::SystemDirectory) 'msiexec.exe'
+if ($ProtectedIntegrations) {
+ # On a disposable admin CI account exercise real demand-task and service ownership.
+ # No MQTT credentials, RustDesk, hardware, remote commands or app activation.
+ $protectedRoot = Join-Path $env:ProgramFiles 'EmberRGB'
+ $protectedData = Join-Path $env:ProgramData 'EmberRGB'
+ if ((Test-Path $protectedRoot) -or (Test-Path $protectedData) -or (Get-Service EmberRGB.HomeAssistant,RustDesk -ErrorAction SilentlyContinue) -or (Get-ScheduledTask -TaskName 'EmberRGB.Network.*' -ErrorAction SilentlyContinue)) { throw 'Protected lifecycle tests require a clean, disposable Windows runner.' }
+ Run $msiexec ('/i "'+$msi+'" /qn /norestart')
+ $sid = $identity.User.Value
+ Run (Join-Path $app 'EmberRGB.Network.exe') ("--install "+$sid)
+ Run (Join-Path $app 'EmberRGB.HomeAssistant.exe') ("--install "+$sid)
+ $taskName = 'EmberRGB.Network.'+$sid
+ $beforeTask = Export-ScheduledTask -TaskName $taskName
+ $credentialPath = Join-Path $protectedData 'HomeAssistant\configuration.dpapi'
+ # A disabled synthetic configuration for checking byte-for-byte preservation.
+ Add-Type -AssemblyName System.Security
+ $disabled = [Text.Encoding]::UTF8.GetBytes('{"Enabled":false}')
+ [IO.File]::WriteAllBytes($credentialPath,[Security.Cryptography.ProtectedData]::Protect($disabled,$null,[Security.Cryptography.DataProtectionScope]::LocalMachine))
+ $beforeCredential = (Get-FileHash $credentialPath).Hash
+ $failureLog = Join-Path $work 'protected-rollback.log'
+ Run $msiexec ('/x '+$product+' /qn /norestart EMBER_FIXTURE_FAIL=1 /l*v "'+$failureLog+'"') 1603
+ Check ((Get-Content $failureLog -Raw).Contains('Intentional rollback fixture')) 'Uninstall stopped before the injected rollback'
+ Check ((Export-ScheduledTask -TaskName $taskName) -eq $beforeTask) 'Failed uninstall removed or changed the network task'
+ Check ((Get-Service EmberRGB.HomeAssistant).Status -eq 'Running' -and (Get-FileHash $credentialPath).Hash -eq $beforeCredential) 'Failed uninstall changed the bridge registration or saved data'
+ Run $msiexec ("/x "+$product+" /qn /norestart")
+ Check (!(Get-Service EmberRGB.HomeAssistant -ErrorAction SilentlyContinue) -and !(Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) -and !(Test-Path $credentialPath)) 'Committed uninstall did not finish owned protected cleanup'
+ Write-Output "PASS failed uninstall preserved both enabled registrations and protected configuration; committed uninstall cleaned the owned task and service. Log: $failureLog"
+ return
+}
 Run $setup '/quiet'
 $exe = Join-Path $app 'EmberRGB.exe'
 $companion = Join-Path $app 'AmbientLite\AmbientLite.exe'
@@ -86,12 +116,36 @@ try {
  if (!$gui.HasExited) { $gui.Kill(); $gui.WaitForExit() }
  $gui.Dispose()
 }
+# Old update helpers wait outside the update mutex until their parent has exited.
+# Reproduce that migration window without downloading or replacing an app.
+$stage = Join-Path $data ('Updates\'+[guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $stage -Force | Out-Null
+$oldHelper = Join-Path $stage 'Updater.exe'
+$fixtureCode = 'public static class WaitingUpdater { public static void Main(){System.Threading.Thread.Sleep(120000);} }'
+Add-Type -TypeDefinition $fixtureCode -OutputAssembly $oldHelper -OutputType ConsoleApplication
+[IO.File]::WriteAllText((Join-Path $stage 'plan.json'),'{"Product":"EmberRGB","Schema":1,"ControlProtocol":1}')
+$waiting = Start-Process $oldHelper -PassThru -WindowStyle Hidden
+try {
+ Run $setup '/quiet' 1603
+ Check (!$waiting.HasExited) 'Setup interfered with a running staged updater'
+} finally {
+ if (!$waiting.HasExited) { $waiting.Kill(); $waiting.WaitForExit() }
+ $waiting.Dispose()
+}
 $installedHash = (Get-FileHash $exe).Hash
+$installedCompanion = (Get-FileHash $companion).Hash
+Check ((Get-Item $companion).VersionInfo.FileVersion -eq '0.4.1.1') 'The protected capture companion is missing its patch revision'
 New-Item -ItemType Directory -Path $data -Force | Out-Null
 $settings = Join-Path $data 'settings.json'
 [IO.File]::WriteAllText($settings,'{"StartMinimized":true,"Fixture":"preserve existing preferences"}')
 $settingsHash = (Get-FileHash $settings).Hash
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+New-Item -Path $runKey -Force | Out-Null
+$foreignCommand = '"C:\SomeOtherInstallation\External.exe" --startup'
+Set-ItemProperty -Path $runKey -Name 'EmberRGB' -Value $foreignCommand
+Set-ItemProperty -Path $runKey -Name 'AmbientLite' -Value $foreignCommand
 Run $msiexec "/x $product /qn /norestart"
+Check ((Get-ItemPropertyValue $runKey 'EmberRGB') -eq $foreignCommand -and (Get-ItemPropertyValue $runKey 'AmbientLite') -eq $foreignCommand) 'Uninstall changed a startup value belonging to a different installation'
 Check (!(Test-Path $exe) -and !(Test-Path $menu) -and (Get-FileHash $settings).Hash -eq $settingsHash) 'Uninstall removed settings or left managed app files'
 New-Item -ItemType Directory -Path $app -Force | Out-Null
 if ($LegacyPackageDirectory) {
@@ -104,6 +158,8 @@ if ($LegacyPackageDirectory) {
 $foreign = Join-Path $app 'user-note.txt'
 [IO.File]::WriteAllText($foreign,'preserve')
 $oldHash = (Get-FileHash $exe).Hash
+$oldCompanion = if (Test-Path $companion) { (Get-FileHash $companion).Hash }
+if ($LegacyPackageDirectory) { Check ($oldCompanion -and $oldCompanion -ne $installedCompanion) 'Supply a real older companion for migration coverage' }
 $shell = New-Object -ComObject WScript.Shell
 $link = $shell.CreateShortcut($startup)
 $link.TargetPath = $exe
@@ -111,14 +167,19 @@ $link.Arguments = '--startup'
 $link.Save()
 $startupHash = (Get-FileHash $startup).Hash
 $rollbackLog = Join-Path $work 'rollback.log'
-Run $msiexec ('/i "'+$msi+'" /qn /norestart /l*v "'+$rollbackLog+'"') 1603
+Run $msiexec ('/i "'+$msi+'" /qn /norestart EMBER_FIXTURE_FAIL=1 /l*v "'+$rollbackLog+'"') 1603
 Check ((Get-Content $rollbackLog -Raw).Contains('Intentional rollback fixture')) 'MSI failed before the rollback fixture'
 Check ((Get-FileHash $exe).Hash -eq $oldHash -and (Get-FileHash $settings).Hash -eq $settingsHash -and (Get-FileHash $startup).Hash -eq $startupHash) 'Rollback lost previous files, preferences or startup'
+if ($oldCompanion) { Check ((Get-FileHash $companion).Hash -eq $oldCompanion) 'Rollback lost the older companion' }
 # A real older versioned file should be upgraded. whoami.exe has a higher
 # Windows version and is only a rollback sentinel, so remove it for this path.
 if (!$LegacyPackageDirectory) { Remove-Item -LiteralPath $exe }
 Run $setup '/quiet'
 Check ((Get-FileHash $exe).Hash -eq $installedHash -and (Get-FileHash $settings).Hash -eq $settingsHash -and (Get-FileHash $startup).Hash -eq $startupHash) 'Upgrade changed preferences/startup or did not install the expected binary'
+Check ((Get-FileHash $companion).Hash -eq $installedCompanion) 'Upgrade retained an old companion or mismatched its capture protocol'
+Set-ItemProperty -Path $runKey -Name 'EmberRGB' -Value ('"'+$exe+'" --tray')
+Set-ItemProperty -Path $runKey -Name 'AmbientLite' -Value ('"'+$companion+'" --startup')
 Run $msiexec "/x $product /qn /norestart EMBER_REMOVE_SETTINGS=1"
+Check ($null -eq (Get-ItemPropertyValue $runKey 'EmberRGB' -ErrorAction SilentlyContinue) -and $null -eq (Get-ItemPropertyValue $runKey 'AmbientLite' -ErrorAction SilentlyContinue)) 'Uninstall left an owned legacy startup registration'
 Check (!(Test-Path $startup) -and !(Test-Path $menu) -and !(Test-Path $data) -and (Test-Path $foreign)) 'Explicit uninstall cleanup did not preserve ownership boundaries'
 Write-Output "PASS clean install, standard-user scope, optional components absent, settings retention and removal, interrupted installation rollback, upgrade and uninstall. Logs: $work"

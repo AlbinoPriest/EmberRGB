@@ -14,10 +14,11 @@ using Microsoft.Win32;
 internal static class Setup {
     [STAThread]
     private static int Main(string[] args) {
-        bool quiet = false, launch = true;
+        bool quiet = false, launch = true, cleanup = false;
         foreach (string arg in args) {
             if (String.Equals(arg, "/quiet", StringComparison.OrdinalIgnoreCase)) quiet = true;
             else if (String.Equals(arg, "/nolaunch", StringComparison.OrdinalIgnoreCase)) launch = false;
+            else if (String.Equals(arg, "/cleanup", StringComparison.OrdinalIgnoreCase)) cleanup = true;
             else return 87;
         }
         Application.EnableVisualStyles();
@@ -28,19 +29,40 @@ internal static class Setup {
                 throw new IOException("EmberRGB requires Windows 10 or later.");
             object net = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full", "Release", 0);
             if (Convert.ToInt32(net) < 528040) throw new IOException("EmberRGB needs Microsoft .NET Framework 4.8 or later. Install Microsoft's runtime, then open setup again.");
-            if (!quiet && MessageBox.Show("Install EmberRGB for this Windows account? Your preferences and startup choices are kept.",
+            bool pending;
+            using (var state = Registry.CurrentUser.OpenSubKey(@"Software\EmberRGB\PendingRemoval")) pending = state != null;
+            if (pending && !cleanup && !quiet) {
+                var choice = MessageBox.Show("Finish removing optional EmberRGB registrations left by the previous uninstall? Choose No to install EmberRGB again.",
+                            "EmberRGB Setup", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (choice == DialogResult.Cancel) return 1602;
+                cleanup = choice == DialogResult.Yes;
+            }
+            if (!quiet && !cleanup && MessageBox.Show("Install EmberRGB for this Windows account? Your preferences and startup choices are kept.",
                     "EmberRGB Setup", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return 1602;
             using (var gate = new Mutex(false, @"Local\EmberRGB.Update")) {
                 try { if (!gate.WaitOne(0)) throw new IOException("An EmberRGB setup or update is already running."); }
                 catch (AbandonedMutexException) { /* The previous operation has ended. */ }
                 try {
-                    return Install(quiet, launch);
+                    return cleanup ? ResumeCleanup(quiet) : Install(quiet, launch);
                 } finally { gate.ReleaseMutex(); }
             }
         } catch (Exception error) {
             if (!quiet) MessageBox.Show(error.GetBaseException().Message, "EmberRGB Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1603;
         }
+    }
+
+    private static int ResumeCleanup(bool quiet) {
+        string path = Path.Combine(Path.GetTempPath(), "EmberRGB.Resume." + Guid.NewGuid().ToString("N") + ".exe");
+        try {
+            using (var source = Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.Setup.Lifecycle"))
+            using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                source.CopyTo(output);
+            using (var process = Process.Start(new ProcessStartInfo(path, quiet ? "resume 2" : "resume 5") { UseShellExecute = false })) {
+                process.WaitForExit();
+                return process.ExitCode;
+            }
+        } finally { File.Delete(path); }
     }
 
     private static int Install(bool quiet, bool launch) {
@@ -76,6 +98,7 @@ internal static class Setup {
             var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"), options) { UseShellExecute = false };
             int result;
             using (var process = Process.Start(start)) { process.WaitForExit(); result = process.ExitCode; }
+            if (result == 0) Registry.CurrentUser.DeleteSubKey(@"Software\EmberRGB\PendingRemoval", false);
             if (result == 0 && !quiet && launch) {
                 string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "EmberRGB");
                 Process.Start(new ProcessStartInfo(Path.Combine(dir, "EmberRGB.exe")) { WorkingDirectory = dir, UseShellExecute = false });

@@ -37,6 +37,17 @@ namespace EmberRGB {
      &&String.Equals(account,@"NT SERVICE\"+ServiceName,StringComparison.OrdinalIgnoreCase);
    }
   }
+  public static bool CanRemoveOwnedService(string sid) {
+   if(OwnerSid!=sid)return true;
+   if(!ServiceMatchesInstallation())return false;
+   using(var registration=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\"+ServiceName)){
+    if(registration==null)return true;
+   }
+   try{using(var service=new ServiceController(ServiceName)){
+    if(service.Status==ServiceControllerStatus.Stopped)return true;
+    return service.Status==ServiceControllerStatus.Running&&!Call(new HomeAssistantPipeRequest{Operation="status"}).ShutdownPending;
+   }}catch{return false;}
+  }
   static void RemoveKnownFiles(string directory,params string[] names) {
    if(!Directory.Exists(directory))return;
    ValidateExistingTree(directory);
@@ -45,7 +56,12 @@ namespace EmberRGB {
    string parent=Path.GetDirectoryName(directory);
    if(Directory.GetFileSystemEntries(parent).Length==0)Directory.Delete(parent);
   }
-  public static int Install(string owner,bool remove){bool created=false;try{if(!Admin||new SecurityIdentifier(owner).Value!=WindowsIdentity.GetCurrent().User.Value)return 2;if(!ServiceMatchesInstallation()||(OwnerSid!=null&&OwnerSid!=owner)||(remove&&OwnerSid!=owner))return 2;ValidateExistingTree(Path.GetDirectoryName(DirectoryPath));ValidateExistingTree(Path.GetDirectoryName(DataPath));if(!remove){Secure(Path.GetDirectoryName(DirectoryPath),false);Secure(DirectoryPath,false);Secure(Path.GetDirectoryName(DataPath),false);Secure(DataPath,true);}bool exists;using(var service=new ServiceController(ServiceName)){try{var state=service.Status;exists=true;if(state==ServiceControllerStatus.Running&&Call(new HomeAssistantPipeRequest{Operation="status"}).ShutdownPending)return 3;if(state!=ServiceControllerStatus.Stopped){service.Stop();service.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(15));}}catch(InvalidOperationException){exists=false;}}
+  public static int Install(string owner,bool remove){bool created=false;try{if(!Admin||new SecurityIdentifier(owner).Value!=WindowsIdentity.GetCurrent().User.Value)return 2;if(!ServiceMatchesInstallation()||(OwnerSid!=null&&OwnerSid!=owner)||(remove&&OwnerSid!=owner))return 2;ValidateExistingTree(Path.GetDirectoryName(DirectoryPath));ValidateExistingTree(Path.GetDirectoryName(DataPath));if(!remove){Secure(Path.GetDirectoryName(DirectoryPath),false);Secure(DirectoryPath,false);Secure(Path.GetDirectoryName(DataPath),false);Secure(DataPath,true);}bool exists;using(var service=new ServiceController(ServiceName)){try{var state=service.Status;exists=true;if(state==ServiceControllerStatus.Running&&Call(new HomeAssistantPipeRequest{Operation="status"}).ShutdownPending)return 3;if(state!=ServiceControllerStatus.Stopped){service.Stop();service.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(15));}}catch(InvalidOperationException){
+      using(var registered=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\"+ServiceName)){
+       if(registered!=null)throw;
+      }
+      exists=false;
+     }}
     if(remove){
      if(exists)Sc("delete "+ServiceName);
      SetRustDeskAccess(ServiceSid,false);SetShutdownAccess(ServiceSid,false);

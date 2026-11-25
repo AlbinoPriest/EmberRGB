@@ -32,26 +32,36 @@ namespace EmberRGB {
   static void SecureDirectory(string path){NoLinks(path);System.IO.Directory.CreateDirectory(path);var acl=new DirectorySecurity();acl.SetAccessRuleProtection(true,false);acl.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null));foreach(var type in new[]{WellKnownSidType.LocalSystemSid,WellKnownSidType.BuiltinAdministratorsSid,WellKnownSidType.BuiltinUsersSid})acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(type,null),type==WellKnownSidType.BuiltinUsersSid?FileSystemRights.ReadAndExecute:FileSystemRights.FullControl,InheritanceFlags.ContainerInherit|InheritanceFlags.ObjectInherit,PropagationFlags.None,AccessControlType.Allow));System.IO.Directory.SetAccessControl(path,acl);}
   static bool Protected(string path,bool directory){FileSystemSecurity acl=directory?(FileSystemSecurity)System.IO.Directory.GetAccessControl(path):File.GetAccessControl(path);var owner=(SecurityIdentifier)acl.GetOwner(typeof(SecurityIdentifier));if(!owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid)&&!owner.IsWellKnown(WellKnownSidType.LocalSystemSid))return false;foreach(FileSystemAccessRule rule in acl.GetAccessRules(true,true,typeof(SecurityIdentifier))){var sid=(SecurityIdentifier)rule.IdentityReference;if(rule.AccessControlType==AccessControlType.Allow&&(rule.FileSystemRights&(FileSystemRights.Write|FileSystemRights.Delete|FileSystemRights.ChangePermissions|FileSystemRights.TakeOwnership|FileSystemRights.DeleteSubdirectoriesAndFiles))!=0&&!sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid)&&!sid.IsWellKnown(WellKnownSidType.LocalSystemSid))return false;}return true;}
   public static bool IsReady(){object service=null,folder=null,task=null;try{NoLinks(HelperPath);if(!File.Exists(HelperPath)||!Protected(Path.GetDirectoryName(DirectoryPath),true)||!Protected(DirectoryPath,true)||!Protected(HelperPath,false))return false;dynamic s=Connect();service=s;dynamic f=s.GetFolder("\\");folder=f;dynamic t=f.GetTask(TaskName(UserSid));task=t;var doc=new XmlDocument{XmlResolver=null};doc.LoadXml((string)t.Xml);var ns=new XmlNamespaceManager(doc.NameTable);ns.AddNamespace("t",doc.DocumentElement.NamespaceURI);return doc.SelectNodes("//t:Actions/*",ns).Count==1&&doc.SelectNodes("//t:Triggers/*",ns).Count==0&&doc.SelectSingleNode("//t:Exec/t:Command",ns).InnerText==HelperPath&&doc.SelectSingleNode("//t:Exec/t:Arguments",ns).InnerText=="--broker "+UserSid&&doc.SelectSingleNode("//t:UserId",ns).InnerText==UserSid&&doc.SelectSingleNode("//t:RunLevel",ns).InnerText=="HighestAvailable"&&doc.SelectSingleNode("//t:LogonType",ns).InnerText=="InteractiveToken"&&doc.SelectSingleNode("//t:WorkingDirectory",ns).InnerText==DirectoryPath;}catch{return false;}finally{Release(task);Release(folder);Release(service);}}
+  static string PendingPath {get{return Path.Combine(DirectoryPath,"removing-"+UserSid+".marker");}}
+  public static bool PendingRemoval {get{try{NoLinks(PendingPath);return File.Exists(PendingPath)&&Protected(DirectoryPath,true)&&Protected(PendingPath,false);}catch{return false;}}}
   static void RemoveOwnedTask(dynamic folder, string sid) {
-   if (!IsReady()) throw new IOException("The app traffic registration does not match this account and helper.");
-   dynamic task=folder.GetTask(TaskName(sid));
-   try {
-    if ((int)task.State==4) throw new IOException("App traffic collection is still stopping. Retry uninstall after it closes.");
-   } finally { Release((object)task); }
-   folder.DeleteTask(TaskName(sid),0);
+   if (IsReady()) {
+    dynamic task=folder.GetTask(TaskName(sid));
+    try { if ((int)task.State==4) throw new IOException("App traffic collection is still stopping."); }
+    finally { Release((object)task); }
+    NoLinks(PendingPath);
+    File.WriteAllText(PendingPath,sid);
+    var journalAcl=File.GetAccessControl(PendingPath);
+    journalAcl.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null));
+    File.SetAccessControl(PendingPath,journalAcl);
+    folder.DeleteTask(TaskName(sid),0);
+   } else if (!PendingRemoval) throw new IOException("This account has no verified app traffic removal in progress.");
    // The protected executable is shared by the per-user demand tasks.
    dynamic tasks=folder.GetTasks(1);
    try {
     for (int i=1; i<=tasks.Count; i++) {
      dynamic other=tasks.Item(i);
      try {
-      if (((string)other.Name).StartsWith("EmberRGB.Network.",StringComparison.OrdinalIgnoreCase)) return;
+      if (((string)other.Name).StartsWith("EmberRGB.Network.",StringComparison.OrdinalIgnoreCase)) {
+       if(String.Equals((string)other.Name,TaskName(sid),StringComparison.OrdinalIgnoreCase))throw new IOException("The task is still registered.");
+       File.Delete(PendingPath);return;
+      }
      } finally { Release((object)other); }
     }
    } finally { Release((object)tasks); }
    NoLinks(HelperPath);
-   if (!Protected(DirectoryPath,true) || !Protected(HelperPath,false)) throw new IOException("Unexpected helper permissions.");
-   File.Delete(HelperPath);
+   if (!Protected(DirectoryPath,true) || (File.Exists(HelperPath)&&!Protected(HelperPath,false))) throw new IOException("Unexpected helper permissions.");
+   File.Delete(HelperPath);File.Delete(PendingPath);
    if (Directory.GetFileSystemEntries(DirectoryPath).Length==0) Directory.Delete(DirectoryPath);
    string parent=Path.GetDirectoryName(DirectoryPath);
    if (Directory.GetFileSystemEntries(parent).Length==0) Directory.Delete(parent);
