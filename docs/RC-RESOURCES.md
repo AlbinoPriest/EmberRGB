@@ -16,6 +16,23 @@ Example cloud Windows invocation after selecting the workload:
 .\Measure-FullStack.ps1 -Scenario Monitoring -BuildId 54084df -Conditions '1240x800; 1s dashboard; 3s apps; no optional sensors' -Intervals 6 -IntervalSeconds 10 -OutputFile baseline-monitoring-1.json
 ```
 
+## Component and privilege inventory
+
+This inventory comes from the baseline source, package and existing reference-PC notes. It is independent of any live installation.
+
+| Component | Feature and activity | Startup / privilege |
+| --- | --- | --- |
+| EmberRGB.exe | WPF shell, Windows CPU/RAM/network/storage/PDH readings and process table. Hides to tray; pauses dashboard sampling. Scenes check configured process/game triggers at five seconds while enabled. Native display-profile/HDR operations are on demand. | Normal interactive user. Optional per-user Startup shortcut with `--startup`; older previews could have an HKCU Run value. |
+| WMI, PDH, DXGI and Windows HID | Windows APIs used in-process or through existing OS infrastructure. VIA owns one compatible keyboard HID collection. Viper controls use native HID; title-bar battery refresh is bounded to two minutes while visible. | Inbox platform. No Ember hardware service. |
+| OpenRGB | One localhost SDK backend for supported board/RAM lighting, with static effects applied once. Include desktop and service instances separately if both exist; record conflicts. | Third-party desktop process or installed service; some SMBus access uses separately installed signed PawnIO. Shared drivers incur system costs. |
+| AmbientLite.exe | Companion owns the Robobloq strip, rendering static or active screen sync. Its separate WPF process and any enabled preview count toward the workload. | Bundled user-mode app, controlled by per-user feature preferences. |
+| HWiNFO64 | Optional shared-memory producer for deep sensors. A PC using HWiNFO for Stream Deck can retain it independently. List HWiNFO driver and widget helper processes. Candidate can use system-installed NVIDIA NVML in-process for supported GPU fields. | Third-party startup/task/driver under the user's separate configuration. Ember reads the feed as the signed-in user. |
+| EmberRGB.Network.exe | ETW collection for per-app TCP/UDP traffic. Count the live helper when enabled and active. | Optional elevated registration of a protected helper and highest-available, SID-specific, demand-only scheduled task. |
+| EmberRGB.HomeAssistant.exe | Optional MQTT integration persists separately from the WPF window. Count broker-side/remote compute separately if the comparison includes it. | Explicit elevated setup installs an auto-start service with its own virtual service account. Shutdown/remote commands require applicable service rights. |
+| RustDesk | Existing remote-access service started only by the enabled integration when requested. Service running status alone cannot establish connectivity. | Shared third-party installation and its existing service rights. |
+| EmberRGB.Update.exe / GitHub CLI | Manual release check/download or short-lived update swap; record separately during update. | No idle updater. Baseline private-repo acquisition may use an already signed-in GitHub CLI. Basic offline setup and launch operate independently. |
+| Vendor comparison | Include all CAM Electron/helper/service processes, SignalRGB app/service, Synapse clients and services. Track shared Stream Deck, retained fan/cooling software, GPU-driver services and OS composition separately. | Preserve existing installations and record start modes, including disabled services still running. Never credit their footprint as retired until absent in the matched workload. |
+
 ## Historical context and comparison coverage
 
 The closest historical sample used two roughly 46-second windows on a 24-logical-processor PC, one-second visible Monitoring, 3440 × 1440 AmbientLite at 40 fps/71 LEDs, OpenRGB and HWiNFO. Its precise app commit and modern workload are unmatched. The CAM comparison ran concurrently and lacked screen capture. [Original measurement](FULL-STACK-COMPARISON.md)
