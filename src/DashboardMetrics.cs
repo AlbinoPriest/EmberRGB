@@ -77,8 +77,12 @@ namespace EmberRGB {
    if(!id.StartsWith("Sensor:",StringComparison.Ordinal) || String.IsNullOrWhiteSpace(setting.Label))return null;
    string key=id.Substring(7);
    return SlotMetric.Create(id,setting.Label,setting.Unit,"Specs","Sensor readings",s=>{
-    var row=s.Sensors.FirstOrDefault(r=>r.Key==key&&r.Unit==setting.Unit&&r.HasValidValue);
-    return row==null?(double?)null:row.Value;
+    SensorReading matched=null;
+    foreach(var row in s.Sensors)if(row.Key==key&&row.Unit==setting.Unit&&row.HasValidValue){
+     if(matched!=null)return null;
+     matched=row;
+    }
+    return matched==null?(double?)null:matched.Value;
    });
   }
   IEnumerable<SlotMetric> MetricChoices(MonitorSnapshot sample) {
@@ -152,8 +156,10 @@ namespace EmberRGB {
    MonitorText(slotLabels[slot],title);slotLabels[slot].ToolTip=title;
    MonitorText(slotValues[slot],metric.Display(metric.Read(sample)));
    var card=slot==0?monitorPowerCard:monitorWaterCard;
-   card.ToolTip=title+" · "+slotValues[slot].Text;
-   AutomationProperties.SetName(card,title+" details");
+   string detail=title+" · "+slotValues[slot].Text;
+   if(!Equals(card.ToolTip,detail))card.ToolTip=detail;
+   string accessibility=title+" details";
+   if(AutomationProperties.GetName(card)!=accessibility)AutomationProperties.SetName(card,accessibility);
   }
  }
 }

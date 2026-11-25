@@ -1,12 +1,12 @@
 # Process details and compact shell — 0.7.0
 
-Monitoring shows the leading app under CPU, GPU and Memory. Top apps combines related processes by executable name and a small explicit friendly-name mapping; this is not Windows package identity. Show processes exposes individual PIDs. The six columns sort by CPU, GPU, private resident RAM, download or upload. More expands five rows to twelve. Process measurements refresh every three seconds; totals and sensors retain their existing cadence.
+Top apps groups related processes by executable name and the known friendly names. Windows background processes also appear when they lead a metric. The column headings sort CPU, GPU, private resident RAM, download or upload. Four rows expand to twelve. A row's tooltip gives member PIDs and the sample time. Clicking a row follows the group selected on mouse-down even if the ranking changes before release. Process measurements refresh every three seconds. A missing per-PID GPU counter appears unavailable. A measured zero remains zero.
 
 CPU uses Windows PDH deltas normalized across all logical processors. RAM is private working set: resident memory unique to the process, excluding shared pages. This differs from the old total-working-set column and does not sum to system memory usage. GPU uses Windows GPU Engine counters: matching engines are summed within an app, then the busiest engine is shown. This can differ from the HWiNFO device-load reading. Unavailable/warming counters show a dash. Protected processes may lack some counters. System and Memory Compression appear in process view but are excluded from app leaders.
 
 ## Optional app traffic
 
-Press Enable app details on Network to start the bundled EmberRGB.Network.exe. Windows requires an elevation prompt each new permission session. The main app remains unelevated. Cancelling leaves system adapter totals available and app traffic unavailable; boot never silently enables this collector or raises this prompt.
+Choose **Enable app traffic** beside **Top apps** to start per-process download and upload accounting. Windows can request administrator approval for first-time setup. The standard dashboard remains available if setup is declined. Down and Up remain visible while off. A completed ETW interval supplies per-app TCP/UDP rates, including local and VPN traffic. The helper and its retry and stop controls are documented in [App network setup](APP-NETWORK.md).
 
 The helper uses the existing Microsoft-Windows-Kernel-Network ETW provider and reads only PID and byte-count fields for TCP/UDP send/receive events over IPv4/IPv6. It validates the installed event schema first. No packet contents, endpoints, trace files, analytics, service or driver are added. A same-user local pipe authenticates both process endpoints. Counters and IPC have bounded sizes and timeouts. Dropped events invalidate the affected sample instead of claiming accurate zero traffic.
 

@@ -98,11 +98,13 @@ namespace EmberRGB {
     var selected=inventory.DashboardAdapter;
     if (selected!=null) {
      bool matched=GraphicsAdapterInfo.MatchesSensor(inventory.Adapters,selected,sample.GpuName);
-     if(!matched) {
-      var gpuRows=sample.Sensors.Where(r=>r.IsGpuMetric&&r.HasValidValue).ToList();
-      matched=gpuRows.Count>0&&gpuRows.All(r=>r.Provider==WddmSensorSource.Provider &&
-       String.Equals(r.Device,selected.Luid,StringComparison.OrdinalIgnoreCase));
+     bool hasLuid=false,hasModelOnly=false,wrongLuid=false;
+     foreach(var sensor in sample.Sensors)if(sensor.IsGpuMetric && sensor.HasValidValue) {
+      if(sensor.Provider!=WddmSensorSource.Provider)hasModelOnly=true;
+      else if(String.Equals(sensor.Device,selected.Luid,StringComparison.OrdinalIgnoreCase))hasLuid=true;
+      else wrongLuid=true;
      }
+     matched=!wrongLuid && (matched || (hasLuid && !hasModelOnly));
      if (!matched) {
       sample.Gpu=sample.GpuTemperature=sample.GpuClock=sample.GpuHotspot=sample.GpuMemoryClock=null;
       sample.GpuPower=sample.GpuMemoryAllocated=sample.GpuMemoryTotal=null;

@@ -69,6 +69,14 @@ namespace EmberRGB {
    RenderMonitoring(next);
    DetailCheck(renderedLeaderNetworkReady,"Leader cache did not respond to a network state change.");
    monitorNetwork.Ready=false;
+   live.Adapters.Add(new GraphicsAdapterInfo{Name=discrete.Name,Luid="0x00000000_0x00007654"});
+   var sameModel=new MonitorSnapshot{GpuName=discrete.Name,GpuTemperature=39};
+   sameModel.Sensors.Add(new SensorReading{Metric=SensorMetric.GpuTemperature,Provider=WddmSensorSource.Provider,Device=discrete.Luid,Unit="°C",Value=39});
+   ApplyHardwareInventory(sameModel);
+   DetailCheck(sameModel.GpuTemperature==39,"LUID-verified WDDM reading lost on identical adapter names.");
+   sameModel.Sensors[0].Device=live.Adapters.Last().Luid;
+   ApplyHardwareInventory(sameModel);
+   DetailCheck(!sameModel.GpuTemperature.HasValue,"Wrong physical adapter contributed WDDM telemetry.");
   }
   public static void VerifyDetails(string directory){
    var app=new App();app.settings=new Settings();using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI"))app.window=(Window)XamlReader.Load(xaml);app.ConfigureUx();app.ConfigureMouse();app.ConfigureAmbient();app.ConfigureMonitoring();app.ConfigureMonitoringDetails();app.ConfigureSystemSpecs();app.ConfigureShell();

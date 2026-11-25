@@ -95,17 +95,19 @@ namespace EmberRGB {
   void MonitoringPage(){CloseMonitoringDetails();HideSystemSpecs();HideAmbient();Find<Grid>("LightingPage").Visibility=Visibility.Collapsed;Find<ScrollViewer>("LightingScroll").Visibility=Visibility.Collapsed;Find<ScrollViewer>("MousePage").Visibility=Visibility.Collapsed;Find<ScrollViewer>("SettingsPage").Visibility=Visibility.Collapsed;foreach(string id in new[]{"LightingStatus","ApplyBar","MouseApplyBar"})Find<Border>(id).Visibility=Visibility.Collapsed;monitoringPage.Visibility=Visibility.Visible;Navigation("MonitoringNav");Find<TextBlock>("PageTitle").Text="Your PC, at a glance.";EnsureVisibleInventory();MonitoringVisibility();}
   void HideMonitoring(){HideSystemSpecs();CloseMonitoringDetails();if(monitoringPage!=null){monitoringPage.Visibility=Visibility.Collapsed;MonitoringVisibility();}}
   bool MonitoringActive {get{return MonitoringVisible||!monitoringSuspended&&sensorExpander!=null&&sensorExpander.IsExpanded&&Find<ScrollViewer>("SettingsPage").Visibility==Visibility.Visible&&window.Opacity>0&&window.IsVisible&&window.WindowState!=WindowState.Minimized&&!quitting;}}
-  static MonitorSnapshot MonitoringRead(MonitoringSampler sampler,string cpu,string gpu,bool dashboard,SystemSpecInventory inventory,int intervalMs){
+  static MonitorSnapshot MonitoringRead(MonitoringSampler sampler,string cpu,string gpu,bool dashboard,SystemSpecInventory inventory,int intervalMs,bool windowsClock){
    if(!dashboard)return sampler.ReadSensors(cpu,gpu);
    var adapter=inventory==null?null:inventory.DashboardAdapter;
    bool ambiguous=adapter!=null && !GraphicsAdapterInfo.MatchesSensor(inventory.Adapters,adapter,adapter.Name);
-   return sampler.Read(cpu,gpu,adapter==null?null:adapter.Name,ambiguous,inventory,intervalMs);
+   return sampler.Read(cpu,gpu,adapter==null?null:adapter.Name,ambiguous,inventory,intervalMs,windowsClock);
   }
   bool MonitoringVisible {get{return (monitoringPage!=null&&monitoringPage.Visibility==Visibility.Visible||monitoringDetailPage!=null&&monitoringDetailPage.Visibility==Visibility.Visible)&&!monitoringSuspended&&window.Opacity>0&&window.IsVisible&&window.WindowState!=WindowState.Minimized&&!quitting;}}
   async void MonitoringVisibility(){if(!MonitoringVisible)PauseMonitoringDetails();if(MonitoringActive){monitorNetwork.SetActive(MonitoringVisible);if(!monitorTimer.IsEnabled){if(!monitorReading&&monitorSampler!=null)monitorSampler.Dispose();monitorSampler=new MonitoringSampler{Network=monitorNetwork};monitorTimer.Start();await RefreshMonitoring();}}else{PauseMonitoringDetails();monitorTimer.Stop();monitorGeneration++;monitorNetwork.SetActive(false);if(!monitorReading&&monitorSampler!=null)monitorSampler.Dispose();}}
   async Task RefreshMonitoring(){
    if(monitorReading||!MonitoringActive)return;monitorReading=true;int generation=monitorGeneration;string cpu=settings.CpuFanSensor,gpu=settings.GpuFanSensor;var sampler=monitorSampler;bool monitoringDashboardRead=MonitoringVisible;var inventory=systemSpecsInventory;int intervalMs=(int)monitorTimer.Interval.TotalMilliseconds;
-   await DispatchMonitoringRead(()=>MonitoringRead(sampler,cpu,gpu,monitoringDashboardRead,inventory,intervalMs),(sample,error)=>{try{if(generation!=monitorGeneration||!MonitoringActive)return;if(error!=null){
+   bool windowsClock=(monitoringDetailPage!=null&&monitoringDetailKey=="Cpu")||
+    (savedMetrics[0]!=null&&savedMetrics[0].Id=="WindowsCpuClock")||(savedMetrics[1]!=null&&savedMetrics[1].Id=="WindowsCpuClock");
+   await DispatchMonitoringRead(()=>MonitoringRead(sampler,cpu,gpu,monitoringDashboardRead,inventory,intervalMs,windowsClock),(sample,error)=>{try{if(generation!=monitorGeneration||!MonitoringActive)return;if(error!=null){
     string reason="Monitoring unavailable · "+error.GetBaseException().Message;
     monitorStatus.Text=reason;
     if(MonitoringVisible){var missing=new MonitorSnapshot{SensorStatus=reason,ProcessStatus=reason};ApplyHardwareInventory(missing);RenderMonitoring(missing);}
