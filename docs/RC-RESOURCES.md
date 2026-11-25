@@ -49,7 +49,11 @@ The closest historical sample used two roughly 46-second windows on a 24-logical
 | Minimized / settled tray | EmberRGB, any enabled startup components | Pending matched Windows runs |
 | Static RGB, restore finished | EmberRGB, active OpenRGB service or desktop backend, PawnIO if installed, AmbientLite only for its strip | Pending compatible hardware |
 | Active screen sync | EmberRGB + AmbientLite, any other enabled lighting backend | Pending compatible hardware |
-| Per-app ETW / Home Assistant / remote enabled | EmberRGB + each active helper/service and driver, measured individually | Pending enabled-service Windows runs |
+| Per-app ETW | Visible dashboard, protected task-launched helper and live kernel trace | Paired Windows runner script prepared, numeric results pending |
+| Home Assistant helper enabled | Visible dashboard plus installed virtual-account bridge and keepalive; loopback fixture peer shown separately | Paired Windows runner script prepared, numeric results pending |
+| RustDesk remote enabled | Existing installed remote service and paired frontend/relay workload | Pending authorized equivalent setup |
 | Optional sensors | EmberRGB, HWiNFO when running, its driver, separately attributable Stream Deck helpers | Pending compatible hardware |
+
+The Windows job runs three alternating paired trials for each helper after the basic suite. It uses the packaged ETW registration and verifies a live trace before and after each sample. For Home Assistant it verifies the installed service's authenticated control reply and active connection to a synthetic MQTT broker bound to runner loopback. Both device-control permissions are off. The fixture acknowledges keepalives and sends no MQTT commands. Its executable appears under additional workload components, separate from the app and real service. A live external Home Assistant deployment, actual remote sessions and true cold boot remain separate gates. [Runner harness](../tests/Measure-HelperRunner.ps1)
 
 No estimate of vendor retirements or process elimination is counted as a measured reduction. HWiNFO and its driver may still serve independent applications after EmberRGB changes.
