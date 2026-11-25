@@ -5,8 +5,8 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using EmberRGB;
-[assembly:System.Reflection.AssemblyVersion("0.14.4.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.14.4.0")]
+[assembly:System.Reflection.AssemblyVersion("0.14.5.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.14.5.0")]
 static class UpdateEntry {
  [STAThread]static int Main(string[] args){bool restart=false;try{
   if(UpdateFiles.SetupManaged)throw new IOException("Use EmberRGB Setup to update this Windows Installer installation.");

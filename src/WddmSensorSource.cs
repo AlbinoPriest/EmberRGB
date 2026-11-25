@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 
 namespace EmberRGB {
@@ -12,6 +13,7 @@ namespace EmberRGB {
   const GpuFields AdapterFields = GpuFields.Temperature | GpuFields.MemoryClock | GpuFields.FanRpm;
   const int PhysicalAdapterCount = 30, NodeMetadata = 25, NodePerfData = 61, AdapterPerfData = 62, AdapterPerfCaps = 63;
   const int Engine3D = 1;
+  const int UmdDriverName = 1, UmdDx11 = 2, UmdFileNameChars = 260;
   const int NodeMetadataSize = 78; // d3dkmdt.h packs this WDDM metadata block to one byte.
   const double RetrySeconds = 30;
   readonly object gate = new object();
@@ -41,6 +43,44 @@ namespace EmberRGB {
     && String.Compare(luid,10,"_0x",0,3,StringComparison.OrdinalIgnoreCase)==0
     && UInt32.TryParse(luid.Substring(2,8), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out high)
     && UInt32.TryParse(luid.Substring(13,8), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out low);
+  }
+
+  internal static string DriverPackageNvml(string systemDirectory,string umdPath) {
+   if(String.IsNullOrEmpty(systemDirectory) || String.IsNullOrEmpty(umdPath))return null;
+   const string systemRoot=@"\SystemRoot\";
+   if(umdPath.StartsWith(systemRoot,StringComparison.OrdinalIgnoreCase))
+    umdPath=Path.Combine(Path.GetDirectoryName(systemDirectory),umdPath.Substring(systemRoot.Length));
+   if(umdPath.StartsWith(@"\??\",StringComparison.Ordinal) || umdPath.StartsWith(@"\\?\",StringComparison.Ordinal))
+    umdPath=umdPath.Substring(4);
+   if(!Path.IsPathRooted(umdPath))return null;
+   try {
+    string repository=Path.Combine(systemDirectory,"DriverStore","FileRepository")+Path.DirectorySeparatorChar;
+    string package=Path.GetDirectoryName(Path.GetFullPath(umdPath));
+    if(package==null || !package.StartsWith(repository,StringComparison.OrdinalIgnoreCase))return null;
+    return Path.Combine(package,"nvml.dll");
+   } catch(ArgumentException) { return null; }
+     catch(NotSupportedException) { return null; }
+     catch(PathTooLongException) { return null; }
+  }
+
+  internal static string FindDriverPackageNvml(string luid) {
+   var adapter=new OpenAdapter();
+   if(!TryLuid(luid,out adapter.High,out adapter.Low) || D3DKMTOpenAdapterFromLuid(ref adapter)!=0)return null;
+   try {
+    // D3DKMT_UMDFILENAMEINFO: native enum followed by MAX_PATH WCHARs.
+    var bytes=new byte[sizeof(int)+UmdFileNameChars*sizeof(char)];
+    IntPtr data=Marshal.AllocHGlobal(bytes.Length);
+    try {
+     Marshal.Copy(bytes,0,data,bytes.Length);
+     Marshal.WriteInt32(data,UmdDx11);
+     var query=new QueryInfo{Handle=adapter.Handle,Type=UmdDriverName,Data=data,Size=(uint)bytes.Length};
+     if(D3DKMTQueryAdapterInfo(ref query)!=0)return null;
+     string path=Marshal.PtrToStringUni(IntPtr.Add(data,sizeof(int)),UmdFileNameChars);
+     int end=path.IndexOf('\0');
+     if(end<=0)return null;
+     return DriverPackageNvml(Environment.SystemDirectory,path.Substring(0,end));
+    } finally { Marshal.FreeHGlobal(data); }
+   } finally { D3DKMTCloseAdapter(ref adapter.Handle); }
   }
 
   bool Query(int type, int size, int ordinal=0) {

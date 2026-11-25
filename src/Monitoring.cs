@@ -67,7 +67,7 @@ namespace EmberRGB {
   public string CpuClockLabel="Fastest core",PsuName,CoolantSource;public bool PsuPowerInEstimated;
   public List<SensorReading> CpuCoreClocks=new List<SensorReading>();
   public ulong MemoryTotal,MemoryAvailable;public double? Download,Upload;
-  public string CpuName="Processor",GpuName="Graphics",SensorStatus,ProcessStatus;
+  public string CpuName="Processor",GpuName="Graphics",SensorStatus,ProcessStatus,GpuDiagnostic;
   public IDictionary<string,double> GpuAdapterLoads;public string GpuLoadSource;
   public List<AppUsage> Apps=new List<AppUsage>();
   internal List<AppUsage> GroupedApps {

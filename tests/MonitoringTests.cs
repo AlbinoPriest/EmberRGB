@@ -189,6 +189,17 @@ namespace EmberRGB {
    }finally{SynchronizationContext.SetSynchronizationContext(previousContext);}
    app.ConfigureUx();app.ConfigureMouse();app.ConfigureAmbient();app.ConfigureMonitoring();app.ConfigureMonitoringDetails();app.ConfigureSystemSpecs();app.ConfigureShell();app.MonitoringPage();
    if(app.monitorTimer.IsEnabled||app.MonitoringVisible)throw new Exception("Hidden monitoring must not run a timer.");
+   var selectedAdapter=new GraphicsAdapterInfo{Name="NVIDIA GeForce RTX 4080",Luid="0x00000001_0x00000002"};
+   var otherAdapter=new GraphicsAdapterInfo{Name=selectedAdapter.Name,Luid="0x00000003_0x00000004"};
+   var gpuInventory=new SystemSpecInventory{DashboardAdapter=selectedAdapter};gpuInventory.Adapters.Add(selectedAdapter);gpuInventory.Adapters.Add(otherAdapter);app.systemSpecsInventory=gpuInventory;
+   var bound=new MonitorSnapshot{GpuName=selectedAdapter.Name,GpuPower=100,GpuHotspot=65,GpuMemoryAllocated=1024,GpuMemoryTotal=2048};
+   bound.Sensors.Add(new SensorReading{Sensor=selectedAdapter.Name,Device=selectedAdapter.Luid,Provider="NVIDIA driver (NVAPI)",Metric=SensorMetric.GpuHotspot,Value=65,Unit="°C",IsLuidBound=true});
+   app.ApplyHardwareInventory(bound);
+   if(bound.GpuHotspot!=65 || bound.GpuPower!=100 || bound.GpuMemoryTotal!=2048)throw new Exception("LUID-bound readings were discarded for duplicate models");
+   bound.Sensors.Add(new SensorReading{Sensor=selectedAdapter.Name,Device=otherAdapter.Luid,Provider="Windows display driver (WDDM)",Metric=SensorMetric.GpuClock,Value=500,Unit="MHz",IsLuidBound=true});
+   app.ApplyHardwareInventory(bound);
+   if(bound.GpuHotspot.HasValue || bound.GpuPower.HasValue || bound.GpuMemoryTotal.HasValue)throw new Exception("Mismatched LUID readings were accepted");
+   app.systemSpecsInventory=null;
    var fixture=new MonitorSnapshot{Cpu=27,Gpu=12,CpuTemperature=43,GpuTemperature=31,CpuClock=4200,GpuClock=350,CpuFan=980,MemoryTotal=32UL*1024*1024*1024,MemoryAvailable=16UL*1024*1024*1024,Download=81920,Upload=10240,CpuName="Intel Core i7-13700K",GpuName="NVIDIA GeForce RTX 4080",SensorStatus="Fixture"};
    fixture.Disks.Add(new DiskUsage{Name="C:\\",Total=1000,Free=500});fixture.Processes.Add(new ProcessUsage{Name="First",Id=1,Cpu=5,CpuKnown=true,Memory=1024});fixture.Processes.Add(new ProcessUsage{Name="Second",Id=2,Cpu=1,CpuKnown=true,Memory=2048});
    app.RenderMonitoring(fixture);if(app.monitorOptionalRows["GpuFanLine"].Visibility!=Visibility.Collapsed||app.monitorOptionalRows["GpuFanBar"].Visibility!=Visibility.Collapsed)throw new Exception("Unassigned GPU cooling must collapse both row and bar");if(app.monitorEnvironment.Visibility!=Visibility.Visible||app.slotLabels[0].Text!="Fastest core clock"||app.slotLabels[1].Text!="Memory available")throw new Exception("Missing PSU/coolant must leave two useful laptop metric slots.");fixture.CpuPower=66;fixture.GpuPower=26;app.RenderMonitoring(fixture);if(app.monitorEnvironment.Visibility!=Visibility.Visible||!app.monitorText["CpuPower"].Text.Contains("66 W")||!app.monitorText["GpuPower"].Text.Contains("26 W"))throw new Exception("Component watts must live in headers without empty strip");fixture.PsuPowerOut=148;fixture.CoolantTemperature=25;app.RenderMonitoring(fixture);if(app.monitorEnvironment.Visibility!=Visibility.Visible||!app.monitorText["SystemPower"].Text.Contains("148"))throw new Exception("PSU/coolant values not exposed");var diskRow=app.driveRows[0].Root;var processRow=app.processRows[0].Root;app.RenderMonitoring(fixture);

@@ -15,6 +15,8 @@ namespace EmberRGB {
   public string Key, Sensor, Label, Unit, Device, Provider;
   internal int? GpuIndex;
   internal string GpuModel;
+  bool verifiedLuid;
+  internal bool IsLuidBound { get { return verifiedLuid || Provider==WddmSensorSource.Provider; } set { verifiedLuid=value; } }
   internal bool IsGpuMetric {get{return (Metric>=SensorMetric.GpuTemperature && Metric<=SensorMetric.GpuMemoryAvailable) || Metric==SensorMetric.GpuFanRpm;}}
   public SensorMetric Metric;
   public double Value;
@@ -34,9 +36,15 @@ namespace EmberRGB {
  internal struct GpuSensorRequest {
   public GpuFields Missing;
   public string Model, Luid;
-  public bool CpuThermal;public int IntervalMs;
+  public bool CpuThermal,ModelAmbiguous;public int IntervalMs;
   public bool AcceptsModel(string model) {
    return !String.IsNullOrWhiteSpace(model) && (Model==null || String.Equals(Model,model,StringComparison.OrdinalIgnoreCase));
+  }
+  public bool AcceptsReading(SensorReading row) {
+   if(!row.HasValidValue)return false;
+   if(row.IsLuidBound)return Luid!=null && String.Equals(Luid,row.Device,StringComparison.OrdinalIgnoreCase);
+   return !ModelAmbiguous && AcceptsModel(row.Sensor) &&
+     (row.Device==null || String.Equals(Luid,row.Device,StringComparison.OrdinalIgnoreCase));
   }
   public static GpuFields Field(SensorMetric metric) {
    switch(metric) {
@@ -58,7 +66,7 @@ namespace EmberRGB {
    string model=selected;
    if(rows!=null){
     foreach(var row in rows){
-     if(!row.GpuIndex.HasValue || (selected!=null && !String.Equals(selected,row.GpuModel,StringComparison.OrdinalIgnoreCase)))continue;
+     if(!row.IsGpuMetric || !row.GpuIndex.HasValue || (selected!=null && !String.Equals(selected,row.GpuModel,StringComparison.OrdinalIgnoreCase)))continue;
      if(index.HasValue && (index!=row.GpuIndex || !String.Equals(model,row.GpuModel,StringComparison.OrdinalIgnoreCase)))ambiguous=true;
      index=row.GpuIndex;
      model=row.GpuModel;
@@ -68,7 +76,7 @@ namespace EmberRGB {
       String.Equals(r.GpuModel,model,StringComparison.OrdinalIgnoreCase));
     if(rows.Any(r=>!keep(r)))rows=rows.Where(keep).ToList();
    }
-   var request=new GpuSensorRequest{Model=model,Missing=ambiguous?GpuFields.None:GpuFields.All};
+   var request=new GpuSensorRequest{Model=selected??model,ModelAmbiguous=ambiguous,Missing=ambiguous?GpuFields.None:GpuFields.All};
    if(rows!=null)foreach(var row in rows)if(row.HasValidValue)request.Missing &= ~Field(row.Metric);
    return request;
   }
@@ -184,7 +192,13 @@ namespace EmberRGB {
    request.IntervalMs=Math.Max(1000,Math.Min(5000,intervalMs));
    bool hasShared=rows!=null && rows.Any(r=>r.HasValidValue);
    if(hasShared)snapshot.Sensors=rows;
-   ISensorSource target=vendor==0x1002?amd:(vendor==0x10de || (amd==null && vendor==0)?defaultDriver:null);
+   bool tryNvidia=vendor==0x10de || (vendor==0 && (amd==null || luid!=null ||
+     (request.Model!=null && request.Model.StartsWith("NVIDIA ",StringComparison.OrdinalIgnoreCase))));
+   if(dashboard && !tryNvidia && vendor==0 && luid==null && request.Model==null)
+    snapshot.GpuDiagnostic="Windows has not identified the dashboard GPU.";
+   ISensorSource target=vendor==0x1002?amd:(tryNvidia?defaultDriver:null);
+   var nvidia=target as NvidiaSensorSource;
+   if(dashboard && nvidia!=null && request.ModelAmbiguous && luid!=null)request.Missing=GpuFields.All;
    if(driver!=target || !String.Equals(lastIdentity,luid??selected,StringComparison.OrdinalIgnoreCase)) {
     if(driver!=null)driver.Dispose();
     driver=target;driverActive=false;nextDriver=0;lastIdentity=luid??selected;
@@ -194,11 +208,14 @@ namespace EmberRGB {
     supplemental=TryRead(driver,request,now,ref nextDriver);
     driverActive=supplemental!=null;
    } else if(driverActive){driver.Dispose();driverActive=false;}
+   if(dashboard && nvidia!=null) {
+    if(request.Missing==GpuFields.None && request.ModelAmbiguous) snapshot.GpuDiagnostic="NVIDIA telemetry needs a Windows adapter identifier for this GPU.";
+    else if(request.Missing!=GpuFields.None) snapshot.GpuDiagnostic=nvidia.Diagnostic;
+   }
    bool hasDriver=false;
    var driverProviders=new List<string>();
    if(supplemental!=null && supplemental.Count>0) {
-    var matched=supplemental.Where(r=>r.HasValidValue && request.AcceptsModel(r.Sensor) &&
-      (r.Device==null || String.Equals(request.Luid,r.Device,StringComparison.OrdinalIgnoreCase))).ToList();
+    var matched=supplemental.Where(request.AcceptsReading).ToList();
     GpuFields missing=request.Missing;
     bool replaceMemory=false;
     if(driver is NvidiaSensorSource && (missing & MemoryFields)!=0 && (missing & MemoryFields)!=MemoryFields) {

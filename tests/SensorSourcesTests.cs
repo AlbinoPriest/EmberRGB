@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using EmberRGB;
 
 internal static class SensorSourcesTests {
@@ -20,11 +21,48 @@ internal static class SensorSourcesTests {
   var sample=new MonitorSnapshot();sources.Read(sample,now,dashboard,selected,ambiguous);MonitoringSampler.FillSensors(sample,null,null);return sample;
  }
 
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+ static extern IntPtr LoadLibraryEx(string path,IntPtr file,uint flags);
+
+ static void CheckNativeNvidiaFixture(string path) {
+  const string model="NVIDIA GeForce RTX 4080", luid="0x00000000_0x00000042";
+  Func<string,IntPtr> load=name=>LoadLibraryEx(Path.GetFullPath(path),IntPtr.Zero,0x00000100 | 0x00000800);
+  var shared=new Source{Name="HWiNFO",Unavailable=true};
+  using(var driver=new NvidiaSensorSource(load))
+  using(var sources=new SensorSources(shared,driver)) {
+   var sample=new MonitorSnapshot();
+   sources.Read(sample,0,true,model,true,luid,0x10de);
+   MonitoringSampler.FillSensors(sample,null,null);
+   Check(sample.GpuHotspot==92 && sample.GpuMemoryAllocated==8*1073741824L && sample.GpuMemoryTotal==16*1073741824L &&
+    sample.Sensors.All(r=>r.IsLuidBound && r.Device==luid) && !sample.GpuPower.HasValue,
+    "NVAPI must bind the second same-model GPU by Windows LUID and skip model-only NVML readings");
+   Check(sample.GpuDiagnostic.Contains("matched by Windows adapter") && sample.GpuDiagnostic.Contains("ambiguous"),"NVIDIA diagnostics lost adapter selection");
+  }
+  using(var driver=new NvidiaSensorSource(load)){
+   var rows=driver.Read(new GpuSensorRequest{Model=model,Luid=luid,Missing=GpuFields.Power});
+   Check(rows.Count==1 && rows[0].Value==94.25 && rows[0].Metric==SensorMetric.GpuPower && !rows[0].IsLuidBound,
+    "NVML did not marshal a real native power-field response or overstated identity");
+  }
+  using(var driver=new NvidiaSensorSource(load)){
+   var rows=driver.Read(new GpuSensorRequest{Model=model,Luid="0x00000000_0x00000043",Missing=GpuFields.Hotspot|GpuFields.MemoryAllocated});
+   Check(rows.Count==0 && driver.Diagnostic.Contains("no GPU matched"),"NVAPI accepted different LUIDs as the selected GPU");
+  }
+ }
+
  static void CheckWddmTelemetry() {
   const string luid="0xfedcba98_0x76543210";
   uint high,low;
   Check(WddmSensorSource.TryLuid(luid,out high,out low) && high==0xfedcba98 && low==0x76543210,"WDDM physical LUID halves reversed");
   Check(!WddmSensorSource.TryLuid("GPU 0",out high,out low),"Unverified adapter index accepted as a LUID");
+  if(Environment.OSVersion.Platform==PlatformID.Win32NT){
+   const string sys=@"C:\Windows\System32", root=sys+@"\DriverStore\FileRepository";
+   const string package=root+@"\nv_dispi.inf_amd64_1234";
+   Check(WddmSensorSource.DriverPackageNvml(sys,package+@"\nvldumdx.dll")==package+@"\nvml.dll" &&
+    WddmSensorSource.DriverPackageNvml(sys,@"\SystemRoot\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_1234\nvldumdx.dll")==package+@"\nvml.dll" &&
+    WddmSensorSource.DriverPackageNvml(sys,root+@"-external\nvldumdx.dll")==null &&
+    WddmSensorSource.DriverPackageNvml(sys,package+@"\..\..\..\..\Temp\nvldumdx.dll")==null &&
+    WddmSensorSource.DriverPackageNvml(sys,@"nvldumdx.dll")==null,"NVML protected driver package path");
+  }
   var rows=new List<SensorReading>();
   WddmSensorSource.AddAdapterRows(rows,"AMD Radeon",luid,GpuFields.All,461,1800000000,0,5100);
   Check(rows.Count==3 && rows.All(r=>r.Device==luid && r.Provider==WddmSensorSource.Provider),"WDDM device attribution");
@@ -44,11 +82,19 @@ internal static class SensorSourcesTests {
    !NvidiaSensorSource.DecodeHotspot(model,0).HasValue &&
    !NvidiaSensorSource.DecodeHotspot(model,-256).HasValue &&
    !NvidiaSensorSource.DecodeHotspot("NVIDIA GeForce RTX 5080",19776).HasValue,"NVAPI hotspot channel, scale, or unsupported data");
+  var strict=new GpuSensorRequest{Model=model,Luid=luid,ModelAmbiguous=true};
+  var verified=new SensorReading{Sensor=model,Device=luid,IsLuidBound=true,Value=75,Unit="°C"};
+  Check(strict.AcceptsReading(verified),"Verified LUID was blocked by a duplicate GPU model");
+  verified.IsLuidBound=false;
+  Check(!strict.AcceptsReading(verified),"Duplicate GPU models accepted a model-only sensor");
+  verified.IsLuidBound=true;verified.Device="0x00000000_0x00000042";
+  Check(!strict.AcceptsReading(verified),"A different physical Windows adapter passed the identity check");
   var power=new NvidiaSensorSource.FieldValue{Field=185,Type=1,Value=123456};
   Check(NvidiaSensorSource.DecodePower(power)==123.456,"NVML field milliwatts conversion");
   power.Status=3;
   Check(!NvidiaSensorSource.DecodePower(power).HasValue,"Unsupported power field became a watt reading");
   Check(System.Runtime.InteropServices.Marshal.SizeOf(typeof(NvidiaSensorSource.ExtendedMemory))==80 &&
+   Marshal.SizeOf(typeof(NvidiaSensorSource.LogicalGpu))==568 &&
    System.Runtime.InteropServices.Marshal.SizeOf(typeof(NvidiaSensorSource.FieldValue))==40 &&
    System.Runtime.InteropServices.Marshal.SizeOf(typeof(NvidiaSensorSource.ThermalSensors))==168,"NVIDIA driver ABI sizes");
   const ulong gib=1073741824;
@@ -111,7 +157,8 @@ internal static class SensorSourcesTests {
   Check(HwInfoSource.Classify(ryzen)==SensorMetric.CpuTemperature,"Ryzen Tctl/Tdie mapping");
  }
 
- static void Main(){
+ static void Main(string[] args){
+  if(args.Length>0)CheckNativeNvidiaFixture(args[0]);
   CheckWddmTelemetry();
   CheckNvidiaTelemetry();
   CheckLaptopTelemetry();
