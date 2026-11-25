@@ -48,8 +48,13 @@ def write_product(payload, maintenance, version, output):
     element(product, "Condition", Message="EmberRGB requires 64-bit Windows 10 or later.").text = "Installed OR (VersionNT64 >= 603)"
     target = element(product, "Directory", Id="TARGETDIR", Name="SourceDir")
     local = element(target, "Directory", Id="LocalAppDataFolder")
-    programs = element(local, "Directory", Id="LocalPrograms", Name="Programs")
-    app = element(programs, "Directory", Id="AppDir", Name="EmberRGB")
+    app = element(local, "Directory", Id="AppDir", Name="EmberRGB")
+    # The shared LocalAppData/Programs directory must never be an MSI-owned
+    # Directory/RemoveFile row. Set our leaf after Windows resolves the profile.
+    element(product, "CustomAction", Id="SetAppDirectory", Directory="AppDir",
+            Value=r"[LocalAppDataFolder]Programs\EmberRGB")
+    ui = element(product, "InstallUISequence")
+    element(ui, "Custom", Action="SetAppDirectory", After="CostFinalize").text = "1"
     menu = element(target, "Directory", Id="ProgramMenuFolder")
     feature = element(product, "Feature", Id="Complete", Title="EmberRGB", Level="1")
     directories = {Path("."): app}
@@ -83,6 +88,7 @@ def write_product(payload, maintenance, version, output):
     # The MSI caches this helper with the package for uninstall even after payload damage.
     element(product, "Binary", Id="Lifecycle", SourceFile=source(maintenance))
     sequence = element(product, "InstallExecuteSequence")
+    element(sequence, "Custom", Action="SetAppDirectory", After="CostFinalize").text = "1"
     for action, args, condition, when, order in [
         ("CheckRunning", 'check "[UILevel]"', "1", "Before", "InstallValidate"),
         ("PreflightIntegrations", 'preflight "[UILevel]"', 'REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE',
