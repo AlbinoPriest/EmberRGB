@@ -309,6 +309,7 @@ try {
 } finally { $locked.Dispose() }
 Run $setup '/quiet /cleanup'
 Check (!(Test-Path 'HKCU:\Software\EmberRGB\PendingRemoval')) 'Successful retry did not clear its pending cleanup record'
-Check ($null -eq (Get-ItemPropertyValue $runKey 'EmberRGB' -ErrorAction SilentlyContinue) -and $null -eq (Get-ItemPropertyValue $runKey 'AmbientLite' -ErrorAction SilentlyContinue)) 'Uninstall left an owned legacy startup registration'
+$remainingStartupNames = if (Test-Path -LiteralPath $runKey) { (Get-Item -LiteralPath $runKey).GetValueNames() }
+Check ($remainingStartupNames -notcontains 'EmberRGB' -and $remainingStartupNames -notcontains 'AmbientLite') 'Uninstall left an owned legacy startup registration'
 Check (!(Test-Path $startup) -and !(Test-Path $menu) -and !(Test-Path $data) -and (Test-Path $foreign)) 'Explicit uninstall cleanup did not preserve ownership boundaries'
 Write-Output "PASS clean install, standard-user scope, optional components absent, settings retention and removal, interrupted installation rollback, upgrade and uninstall. Logs: $work"
