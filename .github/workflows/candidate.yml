@@ -107,6 +107,9 @@ jobs:
           } finally {
             if ((Test-Path $backup) -and !(Test-Path $fixtureState)) { Move-Item -LiteralPath $backup -Destination $fixtureState }
           }
+      - name: Verify per-app traffic from a standard Windows account
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        run: .\candidate\tests\Test-StandardAppTraffic.ps1 -PackageDirectory .\candidate\bin\package -SetupExe .\EmberRGB-0.14.1-rc.1-Setup.exe -Evidence .\evidence\account-traffic.txt
       - name: Verify pinned optional hardware packages
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: .\candidate\tests\Test-HardwarePackages.ps1 -Assembly .\candidate\bin\package\EmberRGB.exe -Report .\evidence\hardware-packages.json
