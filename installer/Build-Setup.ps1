@@ -26,7 +26,9 @@ try {
  if ($LASTEXITCODE) { throw 'Could not generate the MSI file list.' }
  & (Join-Path $toolsDir 'candle.exe') -nologo -arch x64 product.wxs
  if ($LASTEXITCODE) { throw 'WiX could not compile the installer source.' }
- & (Join-Path $toolsDir 'light.exe') -nologo -out EmberRGB.msi product.wixobj
+ # ICE64 demands removal even of shared %LOCALAPPDATA%\Programs. product.py
+ # enforces its rule on all owned directories and forbids that one shared removal.
+ & (Join-Path $toolsDir 'light.exe') -nologo -sice:ICE64 -out EmberRGB.msi product.wixobj
  if ($LASTEXITCODE) { throw 'WiX could not link the per-user installer.' }
  & $signer -Path (Join-Path $work 'EmberRGB.msi') -Thumbprint $SignCertificateSha1
  & $compiler @common @refs ('/out:'+$output) '/resource:EmberRGB.msi,Ember.Setup.Msi' '/resource:Lifecycle.exe,Ember.Setup.Lifecycle' (Join-Path $PSScriptRoot 'Setup.cs')

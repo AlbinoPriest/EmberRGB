@@ -51,6 +51,13 @@ function Run([string]$File,[string]$Arguments,[int]$Expected=0) {
   }
  } finally { $process.Dispose() }
 }
+function Save-MsiEvidence([string]$Phase) {
+ $log = Get-ChildItem -LiteralPath $env:TEMP -File -Filter 'EmberRGB-Setup-*.log' | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+ if (!$log) { return }
+ if ($env:EMBER_SETUP_EVIDENCE) { Copy-Item -LiteralPath $log.FullName -Destination (Join-Path $env:EMBER_SETUP_EVIDENCE ($Phase+'-msi.log')) -Force }
+ Write-Output "$Phase product state: $(Read-Registration)"
+ Select-String -LiteralPath $log.FullName -Pattern 'Property\(S\): (REINSTALL|AppDir|LocalPrograms)','Component: IdC337929AA8FD56F0A3BD8D5924BCDAE6','File: .*EmberRGB\.Network\.exe' | Select-Object -Last 12 | ForEach-Object { $_.Line }
+}
 function Invoke-Sql($Db,[string]$Sql) {
  $view = $Db.OpenView($Sql)
  try { $view.Execute() } finally { $view.Close(); [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view) }
@@ -195,8 +202,10 @@ $networkHash = (Get-FileHash $networkHelper).Hash
 $updateHash = (Get-FileHash $updateHelper).Hash
 Remove-Item -LiteralPath $networkHelper
 [IO.File]::WriteAllText($updateHelper,'damaged fixture')
+Write-Output "Current-account product state before repair: $(Read-Registration)"
 Run $setup '/quiet'
-Check ((Get-FileHash $networkHelper).Hash -eq $networkHash -and (Get-FileHash $updateHelper).Hash -eq $updateHash -and (Get-FileHash $settings).Hash -eq $settingsHash) 'Re-running the same setup did not repair the missing/corrupt files while keeping settings'
+Save-MsiEvidence 'repair'
+Check ((Test-Path $networkHelper) -and (Get-FileHash $networkHelper).Hash -eq $networkHash -and (Get-FileHash $updateHelper).Hash -eq $updateHash -and (Get-FileHash $settings).Hash -eq $settingsHash) 'Re-running the same setup did not repair the missing/corrupt files while keeping settings'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 New-Item -Path $runKey -Force | Out-Null
 $foreignCommand = '"C:\SomeOtherInstallation\External.exe" --startup'
@@ -239,6 +248,7 @@ New-ItemProperty -Path $approvalKey -Name 'EmberRGB.lnk' -Value $approval -Prope
 if ($LegacyPackageDirectory) {
  $savedStartup = [IO.File]::ReadAllBytes($startup)
  Run $setup '/quiet'
+ Save-MsiEvidence 'legacy-upgrade'
  Check ((Get-FileHash $exe).Hash -eq $installedHash -and (Get-FileHash $companion).Hash -eq $installedCompanion) 'Ordinary legacy upgrade did not replace the application and companion'
  Check ((Get-FileHash $settings).Hash -eq $settingsHash -and $shell.CreateShortcut($startup).TargetPath -eq $exe) 'Ordinary legacy upgrade lost settings or startup'
  Run $msiexec "/x $product /qn /norestart"
@@ -256,6 +266,7 @@ if ($oldCompanion) { Check ((Get-FileHash $companion).Hash -eq $oldCompanion) 'R
 # Windows version and is only a rollback sentinel, so remove it for this path.
 if (!$LegacyPackageDirectory) { Remove-Item -LiteralPath $exe }
 Run $setup '/quiet'
+Save-MsiEvidence 'rollback-retry'
 $actualHash = (Get-FileHash $exe).Hash
 $afterSettings = (Get-FileHash $settings).Hash
 $afterStartup = $shell.CreateShortcut($startup)

@@ -31,11 +31,6 @@ def main():
     def quote(value):
         return "'" + value.replace("'", "''") + "'"
     for action in product.findall("w:CustomAction", NS):
-        if action.get("Id") == "SetAppDirectory":
-            sql.append("INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) VALUES ('SetAppDirectory', 35, %s, %s)" %
-                       (quote(action.attrib["Directory"]), quote(action.attrib["Value"])))
-            product.remove(action)
-            continue
         if action.get("Execute") != "immediate" or action.get("Return") != "check":
             raise ValueError("Unsupported custom action: " + action.get("Id"))
         name = action.get("Id")
@@ -73,10 +68,6 @@ def main():
         raise RuntimeError("Previous installation must be removable inside the rollback transaction")
     actions = subprocess.check_output(["msiinfo", "export", output, "CustomAction"], text=True)
     for item in sequence.findall("w:Custom", NS):
-        if item.get("Action") == "SetAppDirectory":
-            if "SetAppDirectory\t35\tAppDir\t[LocalAppDataFolder]Programs\\EmberRGB" not in actions:
-                raise RuntimeError("Wrong install directory action")
-            continue
         if item.get("Action") + "\t2\tLifecycle\t" not in actions:
             raise RuntimeError("Missing lifecycle action " + item.get("Action"))
 

@@ -44,6 +44,7 @@ try {
     [void][IO.Directory]::CreateDirectory($env:TEMP)
     $userElevation = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Policies\Microsoft\Windows\Installer' -Name AlwaysInstallElevated -ErrorAction SilentlyContinue
     if ($null -ne $userElevation -and $userElevation -ne 0) { throw 'The test profile must not enable AlwaysInstallElevated.' }
+    $env:EMBER_SETUP_EVIDENCE = Join-Path $PSScriptRoot 'result'
     & .\Test-Setup.ps1 -ExpectServerPolicyRefusal:$ServerDefaultControl -SetupExe (Resolve-Path .\EmberRGB-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\legacy)
 } catch {
     Write-Output $_.Exception
@@ -117,10 +118,10 @@ try {
         }
     }
 } finally {
-    foreach ($logName in @('server-default.log','setup.log')) {
+    foreach ($logName in @('server-default.log','setup.log','repair-msi.log','legacy-upgrade-msi.log','rollback-retry-msi.log')) {
         $log = Join-Path $root ('result\'+$logName)
         if (Test-Path -LiteralPath $log) {
-            Get-Content -LiteralPath $log
+            if ($logName -notlike '*-msi.log') { Get-Content -LiteralPath $log }
             Copy-Item -LiteralPath $log -Destination (Join-Path $env:GITHUB_WORKSPACE ('evidence\'+$logName))
         }
     }

@@ -18,6 +18,25 @@ def ident(name):
     return "Id" + identity(name).replace("-", "")
 
 
+def validate_directory_cleanup(product):
+    """Apply ICE64's cleanup requirement to every authored profile directory except shared Programs."""
+    local = product.find(".//Directory[@Id='LocalAppDataFolder']")
+    shared = local.find("Directory[@Id='LocalPrograms']")
+    if shared is None or shared.get("Name") != "Programs" or shared.find("Component") is not None:
+        raise ValueError("Shared LocalAppData/Programs must be a path container only")
+    if shared.find("Directory[@Id='AppDir']").get("Name") != "EmberRGB":
+        raise ValueError("Unexpected legacy installation directory")
+    standard = {"TARGETDIR", "LocalAppDataFolder", "ProgramMenuFolder"}
+    required = {d.attrib["Id"] for d in product.iter("Directory")} - standard - {"LocalPrograms"}
+    removed = set()
+    for directory in product.iter("Directory"):
+        for removal in directory.findall("Component/RemoveFolder"):
+            if removal.get("On") in {"uninstall", "both"}:
+                removed.add(removal.get("Directory", directory.attrib["Id"]))
+    if removed != required:
+        raise ValueError("Every owned directory must have an uninstall row; shared directories must have none")
+
+
 def write_product(payload, maintenance, version, output):
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("Expected a three-part MSI version")
@@ -48,13 +67,8 @@ def write_product(payload, maintenance, version, output):
     element(product, "Condition", Message="EmberRGB requires 64-bit Windows 10 or later.").text = "Installed OR (VersionNT64 >= 603)"
     target = element(product, "Directory", Id="TARGETDIR", Name="SourceDir")
     local = element(target, "Directory", Id="LocalAppDataFolder")
-    app = element(local, "Directory", Id="AppDir", Name="EmberRGB")
-    # The shared LocalAppData/Programs directory must never be an MSI-owned
-    # Directory/RemoveFile row. Set our leaf after Windows resolves the profile.
-    element(product, "CustomAction", Id="SetAppDirectory", Directory="AppDir",
-            Value=r"[LocalAppDataFolder]Programs\EmberRGB")
-    ui = element(product, "InstallUISequence")
-    element(ui, "Custom", Action="SetAppDirectory", After="CostFinalize").text = "1"
+    programs = element(local, "Directory", Id="LocalPrograms", Name="Programs")
+    app = element(programs, "Directory", Id="AppDir", Name="EmberRGB")
     menu = element(target, "Directory", Id="ProgramMenuFolder")
     feature = element(product, "Feature", Id="Complete", Title="EmberRGB", Level="1")
     directories = {Path("."): app}
@@ -88,7 +102,6 @@ def write_product(payload, maintenance, version, output):
     # The MSI caches this helper with the package for uninstall even after payload damage.
     element(product, "Binary", Id="Lifecycle", SourceFile=source(maintenance))
     sequence = element(product, "InstallExecuteSequence")
-    element(sequence, "Custom", Action="SetAppDirectory", After="CostFinalize").text = "1"
     for action, args, condition, when, order in [
         ("CheckRunning", 'check "[UILevel]"', "1", "Before", "InstallValidate"),
         ("PreflightIntegrations", 'preflight "[UILevel]"', 'REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE',
@@ -99,6 +112,7 @@ def write_product(payload, maintenance, version, output):
         element(product, "CustomAction", Id=action, BinaryKey="Lifecycle", ExeCommand=args,
                 Execute="immediate", Return="check")
         element(sequence, "Custom", Action=action, **{when: order}).text = condition
+    validate_directory_cleanup(product)
     ET.indent(root)
     ET.ElementTree(root).write(output, encoding="utf-8", xml_declaration=True)
 
