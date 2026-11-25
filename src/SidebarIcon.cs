@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Media;
 
 namespace EmberRGB {
- public enum SidebarIconKind { Monitoring, Specs, Lighting, Ambient, Mouse, Preferences, Displays, HomeAssistant }
+ public enum SidebarIconKind { Monitoring, Specs, Lighting, Ambient, Mouse, Preferences, Displays, HomeAssistant, Scenes }
  // Original, shared-weight vector artwork; no font glyph or bitmap scaling.
  public sealed class SidebarIcon : FrameworkElement {
   public SidebarIconKind Kind { get; set; }
@@ -18,7 +18,8 @@ namespace EmberRGB {
    Shape("M 7,8 C 7,-1 21,-1 21,8 L 21,15 C 21,24 7,24 7,15 Z M 14,3 L 14,8"),
    Shape("M 3,5 L 25,5 M 3,12 L 25,12 M 3,19 L 25,19"),
    Shape("M 3,3 L 25,3 L 25,18 L 3,18 Z M 14,18 L 14,22 M 9,22 L 19,22"),
-   Shape("M 3,11 L 14,2 L 25,11 M 6,9 L 6,22 L 22,22 L 22,9 M 11,22 L 11,15 L 17,15 L 17,22")
+   Shape("M 3,11 L 14,2 L 25,11 M 6,9 L 6,22 L 22,22 L 22,9 M 11,22 L 11,15 L 17,15 L 17,22"),
+   Shape("M 3,7 L 14,2 L 25,7 L 14,12 Z M 3,12 L 14,17 L 25,12 M 3,17 L 14,22 L 25,17")
   };
   static Pen Ink(Brush brush,double thickness){return new Pen(brush,thickness){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round,LineJoin=PenLineJoin.Round};}
   static readonly Geometry ambientStrip=Shape("M 2,16 L 2,5 Q 2,2 5,2 L 23,2 Q 26,2 26,5 L 26,16");

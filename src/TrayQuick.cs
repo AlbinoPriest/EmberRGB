@@ -42,7 +42,7 @@ namespace EmberRGB {
    return row;
   }
   void SetupTrayQuick(){
-   Find<Button>("QuickAccess").Click+=(s,e)=>OpenTrayQuick();
+
    quickClickDelay=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(Forms.SystemInformation.DoubleClickTime)};
    quickClickDelay.Tick+=(s,e)=>{quickClickDelay.Stop();ToggleTrayQuick();};
    tray.MouseClick+=(s,e)=>window.Dispatcher.BeginInvoke(new Action(()=>{if(DateTime.UtcNow<ignoreQuickUntil)return;if(e.Button==Forms.MouseButtons.Right){quickClickDelay.Stop();ToggleTrayQuick();}else if(e.Button==Forms.MouseButtons.Left){quickClickDelay.Stop();quickClickDelay.Start();}}));
@@ -64,6 +64,14 @@ namespace EmberRGB {
    lighting.Children.Add(QuickColours("QuickDeviceColours",quickDeviceColours,QuickDeviceColour,false));
    lighting.Children.Add(QuickName(new ScrollViewer{Style=(Style)window.FindResource(typeof(ScrollViewer)),Content=QuickName(new WrapPanel(),"QuickPresets"),MaxHeight=74,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},"QuickPresetArea"));
    body.Children.Add(QuickName(QuickCard(lighting),"QuickDeviceCard"));
+   var sceneControls=new StackPanel();
+   sceneControls.Children.Add(QuickText("Scenes",14));
+   quickScenes=new WrapPanel{Margin=new Thickness(0,8,0,0)};
+   sceneControls.Children.Add(quickScenes);
+   quickSceneCard=QuickCard(sceneControls);
+   body.Children.Add(quickSceneCard);
+   RefreshQuickScenes();
+   if(quickScenes.Children.Count==0)quickSceneCard.Visibility=Visibility.Collapsed;
    var ambientPanel=new StackPanel();ambientPanel.Children.Add(QuickHeader(QuickText("Ambient lighting",14),QuickIcon("QuickAmbientToggle","\uE7E8","Pause ambient lighting",async()=>await QuickAmbientPlayback())));ambientPanel.Children.Add(QuickNote("QuickAmbientStatus"));
    var solid=QuickButton("QuickAmbientStatic","Static",async()=>await QuickAmbientChange("static",null));var screen=QuickButton("QuickAmbientScreen","Screen sync",async()=>await QuickAmbientChange("screen",null));
    var modes=new Grid{Margin=new Thickness(0,0,0,12)};modes.ColumnDefinitions.Add(new ColumnDefinition());modes.ColumnDefinitions.Add(new ColumnDefinition());solid.Margin=new Thickness(5,0,0,0);Grid.SetColumn(solid,1);modes.Children.Add(screen);modes.Children.Add(solid);ambientPanel.Children.Add(modes);
@@ -114,7 +122,7 @@ namespace EmberRGB {
   }
   async Task ReadQuickMouse(){
    int generation=mouseGeneration;
-   try{var state=await Task.Run(()=>{using(var mouse=new RazerMouse())return mouse.ReadQuickState();});if(generation!=mouseGeneration)throw new IOException("Devices changed. Refresh the mouse.");quickMouse=state;quickMouseError=null;}
+   try{var state=await Task.Run(()=>{using(var mouse=new RazerMouse())return mouse.ReadQuickState();});if(generation!=mouseGeneration)throw new IOException("Devices changed. Refresh the mouse.");quickMouse=state;quickMouseError=null;PublishHeaderBattery(state.BatteryRaw,state.ChargeKnown&&state.Charging);}
    catch(Exception e){quickMouse=null;quickMouseError=e.GetBaseException().Message;}
   }
   async Task QuickRefreshMouse(){

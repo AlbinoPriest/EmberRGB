@@ -5,10 +5,10 @@ using System.Windows.Controls;
 
 namespace EmberRGB {
  public sealed partial class App {
-  static readonly string[] NavigationIds={"MonitoringNav","SpecsNav","DisplaysNav","LightingNav","AmbientNav","MouseNav","HomeAssistantNav","SettingsNav"};
+  static readonly string[] NavigationIds={"MonitoringNav","SpecsNav","DisplaysNav","LightingNav","AmbientNav","MouseNav","ScenesNav","HomeAssistantNav","SettingsNav"};
   readonly Dictionary<string,FrameworkElement> additionalPages=new Dictionary<string,FrameworkElement>();
   static SidebarIconKind NavigationIcon(string name){
-   switch(name){case "MonitoringNav":return SidebarIconKind.Monitoring;case "SpecsNav":return SidebarIconKind.Specs;case "DisplaysNav":return SidebarIconKind.Displays;case "LightingNav":return SidebarIconKind.Lighting;case "AmbientNav":return SidebarIconKind.Ambient;case "MouseNav":return SidebarIconKind.Mouse;case "HomeAssistantNav":return SidebarIconKind.HomeAssistant;default:return SidebarIconKind.Preferences;}
+   switch(name){case "MonitoringNav":return SidebarIconKind.Monitoring;case "SpecsNav":return SidebarIconKind.Specs;case "DisplaysNav":return SidebarIconKind.Displays;case "LightingNav":return SidebarIconKind.Lighting;case "AmbientNav":return SidebarIconKind.Ambient;case "MouseNav":return SidebarIconKind.Mouse;case "ScenesNav":return SidebarIconKind.Scenes;case "HomeAssistantNav":return SidebarIconKind.HomeAssistant;default:return SidebarIconKind.Preferences;}
   }
   void NavigateAdditionalPage(string nav,FrameworkElement page){
    HideMonitoring();HideAmbient();

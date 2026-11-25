@@ -42,7 +42,7 @@ namespace EmberRGB {
    activeNavigation=active;
    HideAdditionalPages(active);
    foreach(string name in NavigationIds){var button=Find<Button>(name);bool selected=name==active;button.Background=Brushes.Transparent;button.Tag=selected?"True":"False";System.Windows.Automation.AutomationProperties.SetHelpText(button,selected?"Current page":"");var row=button.Content as StackPanel;if(row!=null&&row.Children.Count>0&&row.Children[0] is SidebarIcon)((SidebarIcon)row.Children[0]).IsActive=selected;}
-   Find<TextBlock>("PageHeading").Text=active=="MonitoringNav"?"Monitoring":active=="SpecsNav"?"System specs":active=="DisplaysNav"?"Displays":active=="HomeAssistantNav"?"Home Assistant":active=="LightingNav"?"Device lighting":active=="AmbientNav"?"Ambient lighting":active=="MouseNav"?"Mouse":"Preferences";
+   Find<TextBlock>("PageHeading").Text=active=="MonitoringNav"?"Monitoring":active=="SpecsNav"?"System specs":active=="DisplaysNav"?"Displays":active=="HomeAssistantNav"?"Home Assistant":active=="LightingNav"?"Device lighting":active=="AmbientNav"?"Ambient lighting":active=="MouseNav"?"Mouse":active=="ScenesNav"?"Scenes":"Preferences";
   }
   bool MouseValues(out int x,out int y,out int hz,out int idle) {
    x=y=hz=idle=0;decimal minutes;
@@ -63,7 +63,7 @@ namespace EmberRGB {
    UpdateTrayQuick();
   }
   void RenderMouse(MouseState state,bool preserveDraft=false) {
-   mouseState=state;mouseSync=true;
+   mouseState=state;mouseSync=true;PublishHeaderBattery(state.BatteryRaw,state.ChargeKnown&&state.Charging);
    quickMouse=new QuickMouseState{Polling=state.Polling,BatteryRaw=state.BatteryRaw,Charging=state.Charging,ChargeKnown=state.ChargeKnown};quickMouseError=null;
    if(!preserveDraft){Find<TextBox>("MouseDpiX").Text=state.DpiX.ToString();Find<TextBox>("MouseDpiY").Text=state.DpiY.ToString();
    Find<CheckBox>("MouseLinkDpi").IsChecked=state.DpiX==state.DpiY;Find<TextBox>("MouseDpiY").IsEnabled=state.DpiX!=state.DpiY;
@@ -79,7 +79,7 @@ namespace EmberRGB {
    mouseSync=false;MouseDraft();
   }
   void InvalidateMouse() {
-   CancelPendingMouseChange();mouseGeneration++;mouseState=null;
+   CancelPendingMouseChange();mouseGeneration++;mouseState=null;MarkHeaderBatteryUnavailable();
    quickMouse=null;quickMouseError="Devices changed. Refresh the mouse.";
    Find<TextBlock>("MouseBattery").Text="—";
    Find<TextBlock>("MouseStatus").Text="Devices changed or Windows resumed. Refresh before changing mouse settings.";
