@@ -21,9 +21,16 @@ $work = Join-Path $env:TEMP ('EmberRGB.SetupTests.'+[guid]::NewGuid().ToString('
 New-Item -ItemType Directory $work | Out-Null
 function Check([bool]$Pass,[string]$Reason) { if (!$Pass) { throw $Reason } }
 function Run([string]$File,[string]$Arguments,[int]$Expected=0) {
- $process = Start-Process -PassThru -FilePath $File -ArgumentList $Arguments
- if (!$process.WaitForExit(120000)) { throw "Timed out waiting for $File" }
- Check ($process.ExitCode -eq $Expected) "$File returned $($process.ExitCode), expected $Expected"
+ $start = New-Object Diagnostics.ProcessStartInfo $File,$Arguments
+ $start.UseShellExecute = $false
+ $process = [Diagnostics.Process]::Start($start)
+ try {
+  # Keep a process handle through the bounded wait, including very short Win32 actions.
+  [void]$process.Handle
+  if (!$process.WaitForExit(120000)) { throw "Timed out waiting for $File" }
+  $exitCode = $process.ExitCode
+  Check ($exitCode -eq $Expected) "$File returned $exitCode, expected $Expected"
+ } finally { $process.Dispose() }
 }
 function Invoke-Sql($Db,[string]$Sql) {
  $view = $Db.OpenView($Sql)
@@ -68,6 +75,9 @@ if ($ProtectedIntegrations) {
  Add-Type -AssemblyName System.Security
  $disabled = [Text.Encoding]::UTF8.GetBytes('{"Enabled":false}')
  [IO.File]::WriteAllBytes($credentialPath,[Security.Cryptography.ProtectedData]::Protect($disabled,$null,[Security.Cryptography.DataProtectionScope]::LocalMachine))
+ $credentialAcl = Get-Acl -LiteralPath $credentialPath
+ $credentialAcl.SetOwner((New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'))
+ Set-Acl -LiteralPath $credentialPath -AclObject $credentialAcl
  $beforeCredential = (Get-FileHash $credentialPath).Hash
  $failureLog = Join-Path $work 'protected-rollback.log'
  Run $msiexec ('/x '+$product+' /qn /norestart EMBER_FIXTURE_FAIL=1 /l*v "'+$failureLog+'"') 1603
