@@ -94,6 +94,7 @@ jobs:
             } finally { $buffer.Dispose(); $bitmap.Dispose() }
           }
       - name: Exercise setup from a clean standard-user profile
+        if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
           .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.14.1-rc.1-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview) -PreviousSetupExe (Resolve-Path .\EmberRGB-0.14.0-rc.1-Setup.exe)
       - name: Exercise protected registrations on the disposable runner
