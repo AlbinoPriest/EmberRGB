@@ -23,6 +23,7 @@ namespace AmbientLite.Control {
  [DataContract] public sealed class Request {
   [DataMember] public int Version=1;
   [DataMember] public string Command,ExpectedKey;
+  [DataMember(EmitDefaultValue=false)] public int ExpectedProcessId;
   [DataMember] public Options Settings;
  }
  [DataContract] public sealed class Reply {
@@ -34,6 +35,7 @@ namespace AmbientLite.Control {
   [DataMember] public Display[] Displays;
   [DataMember(EmitDefaultValue=false)] public CapturePreview Preview;
   [DataMember(EmitDefaultValue=false)] public bool CaptureCalibration;
+  [DataMember(EmitDefaultValue=false)] public bool CanRefreshDisplays;
  }
  [DataContract] public sealed class CapturePreview {
   public const int Width=96, Height=48, SourceWidth=256, SourceHeight=128;

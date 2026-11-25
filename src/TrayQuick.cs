@@ -109,14 +109,14 @@ namespace EmberRGB {
    return options;
   }
   async Task QuickAmbientChange(string mode,string colour){
-   if(ambient==null||!await operation.WaitAsync(0))return;CancelAmbientLive();
-   try{busy=true;SelectionChanged();AmbientDraft();var current=await AmbientCall("status");var reply=await Wire.Call(new Request{Command="apply",Settings=QuickAmbientOptions(current.Settings,mode,colour),ExpectedKey=current.SettingsKey});if(!reply.Ok)throw new IOException(reply.Error);if(!reply.Running)reply=await AmbientReady(await AmbientCall("start"));RenderAmbient(reply);}
+   if(ambient==null||ambientMissingMonitor!=null||!await operation.WaitAsync(0))return;CancelAmbientLive();
+   try{busy=true;SelectionChanged();AmbientDraft();var current=await AmbientCall("status");var reply=await AmbientMonitorCall("apply",current,QuickAmbientOptions(current.Settings,mode,colour));if(!reply.Running)reply=await AmbientReady(await AmbientCall("start"));RenderAmbient(reply);AmbientUserIntent("start");}
    catch(Exception e){ambient=null;Find<TextBlock>("AmbientDetail").Text=e.GetBaseException().Message+" Refresh before repeating a change.";}
    finally{busy=false;operation.Release();SelectionChanged();AmbientDraft();UpdateTrayQuick();}
   }
   async Task QuickAmbientPlayback(){
-   if(ambient==null||!await operation.WaitAsync(0))return;CancelAmbientLive();
-   try{busy=true;SelectionChanged();AmbientDraft();var current=await AmbientCall("status");RenderAmbient(await AmbientReady(await AmbientCall(current.Running?"pause":"start")));}
+   if(ambient==null||ambientMissingMonitor!=null||!await operation.WaitAsync(0))return;CancelAmbientLive();
+   try{busy=true;SelectionChanged();AmbientDraft();var current=await AmbientCall("status");string action=current.Running?"pause":"start";AmbientUserIntent(action);RenderAmbient(await AmbientReady(await AmbientCall(action)));}
    catch(Exception e){ambient=null;Find<TextBlock>("AmbientDetail").Text=e.GetBaseException().Message;}
    finally{busy=false;operation.Release();SelectionChanged();AmbientDraft();}
   }
@@ -141,7 +141,12 @@ namespace EmberRGB {
    finally{busy=false;operation.Release();SelectionChanged();AmbientDraft();MouseDraft();UpdateTrayQuick();}
   }
   async Task ReadQuickAmbient(){
-   try{bool preserve=false;if(ambientBaseline!=null)try{preserve=AmbientChanged(AmbientOptions());}catch{preserve=true;}var reply=await AmbientCall("status");RenderAmbient(reply,!preserve);}
+   if(ambientMissingMonitor!=null)return;
+   try{bool preserve=false;if(ambientBaseline!=null)try{preserve=AmbientChanged(AmbientOptions());}catch{preserve=true;}var reply=await AmbientCall("status");
+    if(reply.Companion&&(ambient==null||reply.ProcessId!=ambient.ProcessId))reply=await RestoreAmbientMonitor(reply);
+    RenderAmbient(reply,!preserve);}
+   catch(AmbientMonitorUnavailableException error){ShowMissingAmbientMonitor(error);AmbientDraft();}
+   catch(AmbientMonitorSnapshotException error){ambient=error.Current;QueueAmbientDisplayRecovery();}
    catch(Exception){ambient=null;AmbientDraft();}
   }
   async void OpenTrayQuick(){try{await ShowTrayQuick();}catch(Exception e){HideTrayQuick();if(!quickBuilt){if(quickWindow!=null)quickWindow.Close();quickWindow=null;}State("Quick access couldn't open",e.GetBaseException().Message);}}

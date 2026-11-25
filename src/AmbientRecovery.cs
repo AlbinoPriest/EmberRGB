@@ -33,20 +33,25 @@ namespace EmberRGB {
   }
   void AmbientUserIntent(string command){
    if(command!="start"&&command!="pause"&&command!="off")return;
+   if(command!="start")ambientResumeAfterMonitor=false;
    ambientMonitorIntentVersion++;ambientNeedsStartupChoice=false;ambientAllowPausedStart=command=="start";ambientRecovery.SetWanted(command=="start");if(ambientRecoveryTimer!=null)ambientRecoveryTimer.Stop();
    if(ambientRecovery.Wanted)ScheduleAmbientRecovery(2);
   }
   void AmbientRecoveryEvent(bool suspended=false){
-   ambientSuspended=suspended;if(ambientRecoveryTimer!=null)ambientRecoveryTimer.Stop();
+   bool resuming=ambientSuspended&&!suspended;
+   ambientSuspended=suspended;
+   if(suspended)StopAmbientDisplayRecovery();else if(resuming)QueueAmbientDisplayRecovery();
+   if(ambientRecoveryTimer!=null)ambientRecoveryTimer.Stop();
    if(!suspended&&ambientRecovery.Wanted){ambientRecovery.Healthy();ScheduleAmbientRecovery(2);}
   }
   async Task CheckAmbientRecovery(){
-   if(quitting||exitDraining||ambientSuspended||!ambientRecovery.Wanted||ambientRecoveryBusy)return;
+   if(quitting||exitDraining||ambientSuspended||ambientMissingMonitor!=null||!ambientRecovery.Wanted||ambientRecoveryBusy)return;
    if(ambientRecoveryTimer!=null)ambientRecoveryTimer.Stop();
    if(busy||ambientLiveSending||ambientPending!=null||ambientDisplayRecovering||displayBusy||displayReading||displayTransaction!=null&&displayTransaction.Pending){ScheduleAmbientRecovery(2);return;}
    ambientRecoveryBusy=true;int attemptedDelay=-1;
    try{
     if(ambient==null)await RefreshAmbient(true);
+    if(ambientMissingMonitor!=null)return;
     if(!await operation.WaitAsync(0)){ScheduleAmbientRecovery(2);return;}
     try{
      if(quitting||exitDraining||!ambientRecovery.Wanted)return;
@@ -64,7 +69,8 @@ namespace EmberRGB {
       // Verify that the worker stays alive before clearing the retry budget.
       ambientAllowPausedStart=false;RenderAmbient(current,false);ScheduleAmbientRecovery(attemptedDelay);return;
      }
-     ambientAllowPausedStart=false;RenderAmbient(current,false);ambientRecovery.Healthy();ScheduleAmbientRecovery(30);
+     ambientAllowPausedStart=false;RenderAmbient(current,false);ambientRecovery.Healthy();
+     if(current.Transitioning||current.Settings==null||current.Settings.Mode!="static")ScheduleAmbientRecovery(30);
     }finally{operation.Release();}
    }catch(Exception error){
     int delay=attemptedDelay>=0?attemptedDelay:ambientRecovery.Failed();ambientRecoveryLog("Ambient recovery attempt="+ambientRecovery.Failures+"; retry="+delay+"s; "+error.GetBaseException().Message);
@@ -72,7 +78,7 @@ namespace EmberRGB {
     else {Find<System.Windows.Controls.TextBlock>("AmbientDetail").Text="Automatic recovery paused after repeated failures. Reconnect AmbientLite to retry. "+error.GetBaseException().Message;}
    }finally{ambientRecoveryBusy=false;}
   }
-  async Task ReconnectAmbient(){await RefreshAmbient(true);if(ambientRecovery.Wanted){ambientRecovery.Healthy();ScheduleAmbientRecovery(2);}}
+  async Task ReconnectAmbient(){if(ambientMissingMonitor!=null){await RecoverAmbientDisplay();return;}await RefreshAmbient(true);if(ambientRecovery.Wanted){ambientRecovery.Healthy();ScheduleAmbientRecovery(2);}}
   void StopAmbientRecovery(){ambientRecovery.SetWanted(false);if(ambientRecoveryTimer!=null)ambientRecoveryTimer.Stop();}
  }
 }

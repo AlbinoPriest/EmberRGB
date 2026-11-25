@@ -26,12 +26,38 @@ namespace EmberRGB {
    await app.RememberAmbientMonitor("DISPLAY1",true);RecoveryCheck(wanted.Identity=="physical-side"&&saves==1,"An explicit new selection must persist its physical identity");
    wanted=null;await app.RememberAmbientMonitor("DISPLAY3");RecoveryCheck(wanted.Identity=="physical-main"&&saves==2,"Legacy selection must migrate once");await app.RememberAmbientMonitor("DISPLAY1");RecoveryCheck(wanted.Identity=="physical-main"&&saves==2,"A later fallback snapshot must not overwrite a migrated preference");
    inventory.Add(new DisplayScreen{Id="physical-main",DeviceName="DISPLAY4"});RecoveryCheck(wanted.Resolve(inventory)==null,"Ambiguous identities must not guess");
+   inventory.RemoveAt(inventory.Count-1);
+   calls.Clear();current.Running=true;current.CanRefreshDisplays=true;current.Settings.Monitor="DISPLAY1";
+   restored=await app.RefreshAmbientDisplays(current);
+   RecoveryCheck(String.Join(",",calls.ConvertAll(r=>r.Command))=="pause,refresh-displays,apply,start"&&restored.Running&&restored.Settings.Monitor=="DISPLAY3"&&saves==2,
+    "A display update must refresh the same paused worker and resume only on the verified screen");
+   calls.Clear();inventory.RemoveAt(1);
+   try{await app.RefreshAmbientDisplays(current);}catch(AmbientMonitorUnavailableException error){
+    RecoveryCheck(error.Current==current&&!current.Running&&app.ambientResumeAfterMonitor,"A missing screen must retain paused engine and playback intent");
+   }
+   RecoveryCheck(!calls.Exists(r=>r.Command=="apply"||r.Command=="start"),"A missing screen must never adopt the worker fallback");
+   calls.Clear();inventory.Add(new DisplayScreen{Id="physical-main",DeviceName="DISPLAY3"});
+   await app.RefreshAmbientDisplays(current);
+   RecoveryCheck(current.Running&&calls.Count==2&&calls[1].Command=="start","Reconnecting the same screen must resume previously active playback");
+   calls.Clear();bool duringRefresh=false;var normal=app.ambientTransport;
+   app.ambientTransport=async request=>{
+    var answer=await normal(request);
+    if(request.Command=="refresh-displays"){app.AmbientUserIntent("off");duringRefresh=true;}
+    return answer;
+   };
+   await app.RefreshAmbientDisplays(current);
+   RecoveryCheck(duringRefresh&&!current.Running&&!calls.Exists(r=>r.Command=="start"),"Off during topology recovery must win");
+   app.ambientTransport=normal;calls.Clear();current.Companion=false;
+   await app.RefreshAmbientDisplays(current);
+   RecoveryCheck(calls.Count==0,"Display changes must never interrupt a separately started standalone engine");
   }
   public static async Task VerifyAmbientRecovery(){
    var plan=new AmbientRecoveryPlan();RecoveryCheck(plan.Failed()==0,"Recovery must be opt-in");plan.SetWanted(true);foreach(int delay in new[]{2,5,10,20,40,60})RecoveryCheck(plan.Failed()==delay,"Backoff changed");RecoveryCheck(plan.Failed()==0,"Failures must stop after a finite budget");plan.Healthy();RecoveryCheck(plan.Failed()==2,"A healthy episode must reset the budget");plan.SetWanted(false);RecoveryCheck(plan.Failed()==0,"Pause must prevent retries");
    var app=new App{settings=new Settings(),ambientRecoveryLog=message=>{},ambientMonitorLoad=()=>null,ambientMonitorSave=value=>{},ambientMonitorRead=()=>Task.FromResult(new List<DisplayScreen>{new DisplayScreen{Id="fixture-id",DeviceName="fixture",Name="Fixture"}})};using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI"))app.window=(Window)XamlReader.Load(xaml);app.ConfigureUx();app.ConfigureMouse();app.ConfigureAmbient();
    var calls=new List<string>();Reply current=RecoveryReply(false);app.RenderAmbient(current);app.ambientTransport=request=>{calls.Add(request.Command);if(request.Command=="start")current=RecoveryReply(true);return Task.FromResult(current);};
    app.ambientRecovery.SetWanted(true);app.ambientAllowPausedStart=true;await app.CheckAmbientRecovery();RecoveryCheck(String.Join(",",calls)=="status,start"&&app.ambient.Running,"A stopped attached engine must be started rather than treated as connected success");RecoveryCheck(app.ambientRecovery.Failures==1,"A Start acknowledgement alone must not clear the retry budget");calls.Clear();await app.CheckAmbientRecovery();RecoveryCheck(calls.Count==1&&calls[0]=="status"&&app.ambientRecovery.Failures==0,"Healthy engine must only receive a status query");
+   current.Settings.Mode="static";calls.Clear();await app.CheckAmbientRecovery();
+   RecoveryCheck(calls.Count==1&&!app.ambientRecoveryTimer.IsEnabled&&app.ambientRecovery.Wanted,"A confirmed static colour must park the status timer until an event");
    app.AmbientUserIntent("pause");calls.Clear();await app.CheckAmbientRecovery();RecoveryCheck(calls.Count==0&&!app.ambientRecoveryTimer.IsEnabled,"Explicit pause must cancel all automatic work");app.AmbientRecoveryEvent();RecoveryCheck(!app.ambientRecoveryTimer.IsEnabled,"Device notifications must not undo pause");
    app.ambientRecovery.SetWanted(true);current=RecoveryReply(false,true,"Taking a little pause.");await app.CheckAmbientRecovery();RecoveryCheck(!app.ambientRecovery.Wanted&&calls.Count==1,"Standalone pause must be respected");
    calls.Clear();app.ambientRecovery.SetWanted(true);app.ambientNeedsStartupChoice=true;current=RecoveryReply(false,false);await app.CheckAmbientRecovery();RecoveryCheck(!app.ambientRecovery.Wanted&&calls.Count==1,"Delayed startup attachment must honor StartLighting=false");

@@ -8,9 +8,14 @@ using System.Threading.Tasks;
 using AmbientLite.Control;
 
 namespace EmberRGB {
+ internal sealed class AmbientMonitorUnavailableException:IOException {
+  internal readonly Reply Current;
+  internal AmbientMonitorUnavailableException(Reply current,string name)
+   :base("Reconnect "+name+" or choose another capture monitor. Your saved selection is preserved."){Current=current;}
+ }
  internal sealed class AmbientMonitorSnapshotException:IOException {
   internal readonly Reply Current;
-  internal AmbientMonitorSnapshotException(Reply current):base("The ambient engine's display list is out of date. Refreshing its hidden capture worker."){Current=current;}
+  internal AmbientMonitorSnapshotException(Reply current):base("The ambient engine's display list is out of date. Refresh the companion display list."){Current=current;}
  }
  [DataContract] internal sealed class AmbientMonitorPreference {
   [DataMember] public int Version=1;
@@ -24,30 +29,70 @@ namespace EmberRGB {
    Directory.CreateDirectory(Settings.Folder);string temporary=FileName+"."+Guid.NewGuid().ToString("N")+".tmp";
    try{using(var stream=File.Create(temporary))new DataContractJsonSerializer(typeof(AmbientMonitorPreference)).WriteObject(stream,value);if(File.Exists(FileName))File.Replace(temporary,FileName,null);else File.Move(temporary,FileName);}finally{if(File.Exists(temporary))File.Delete(temporary);}
   }
-  internal DisplayScreen Resolve(IEnumerable<DisplayScreen> screens){var matches=screens.Where(s=>String.Equals(s.Id,Identity,StringComparison.OrdinalIgnoreCase)).ToList();if(matches.Count!=1)return null;var match=matches[0];return screens.Count(s=>s.DeviceName==match.DeviceName)==1?match:null;}
+  internal DisplayScreen Resolve(IEnumerable<DisplayScreen> screens){var matches=screens.Where(s=>String.Equals(s.Id,Identity,StringComparison.OrdinalIgnoreCase)).ToList();if(String.IsNullOrWhiteSpace(Identity)||matches.Count!=1)return null;var match=matches[0];return !String.IsNullOrWhiteSpace(match.DeviceName)&& screens.Count(s=>String.Equals(s.DeviceName,match.DeviceName,StringComparison.OrdinalIgnoreCase))==1?match:null;}
  }
  public sealed partial class App {
   internal Func<AmbientMonitorPreference> ambientMonitorLoad=AmbientMonitorPreference.Load;
   internal Action<AmbientMonitorPreference> ambientMonitorSave=AmbientMonitorPreference.Save;
   internal Func<Task<List<DisplayScreen>>> ambientMonitorRead=()=>Task.Run(()=>new DisplayNative().Read());
   int ambientMonitorIntentVersion;
+  async Task<AmbientMonitorPreference> IdentifyAmbientMonitor(string device){
+   var screens=await ambientMonitorRead();
+   var matches=screens.Where(s=>String.Equals(s.DeviceName,device,StringComparison.OrdinalIgnoreCase)).ToList();
+   if(matches.Count!=1||String.IsNullOrWhiteSpace(matches[0].Id))throw new IOException("Could not identify the selected physical monitor. Refresh your displays and select it again.");
+   var choice=new AmbientMonitorPreference{Identity=matches[0].Id,Name=matches[0].Name};
+   if(choice.Resolve(screens)==null)throw new IOException("The selected physical monitor is ambiguous. Refresh your displays.");
+   return choice;
+  }
   async Task RememberAmbientMonitor(string device,bool explicitChoice=false){
    if(!explicitChoice&&ambientMonitorLoad()!=null)return;
-   var matches=(await ambientMonitorRead()).Where(s=>String.Equals(s.DeviceName,device,StringComparison.OrdinalIgnoreCase)).ToList();
-   if(matches.Count!=1||String.IsNullOrWhiteSpace(matches[0].Id))throw new IOException("Could not identify the selected physical monitor. Refresh your displays and select it again.");
-   ambientMonitorSave(new AmbientMonitorPreference{Identity=matches[0].Id,Name=matches[0].Name});
+   ambientMonitorSave(await IdentifyAmbientMonitor(device));
+  }
+  async Task<Reply> ApplyAmbientDraft(Options requested){
+   bool changed=ambientBaseline==null||!String.Equals(requested.Monitor,ambientBaseline.Monitor,StringComparison.OrdinalIgnoreCase);
+   var choice=changed?await IdentifyAmbientMonitor(requested.Monitor):null;
+   var reply=await AmbientCall("apply",requested);
+   if(choice!=null){
+    var confirmed=choice.Resolve(await ambientMonitorRead());
+    if(confirmed==null||!String.Equals(confirmed.DeviceName,reply.Settings.Monitor,StringComparison.OrdinalIgnoreCase))
+     throw new IOException("Windows could not confirm the selected capture monitor. Refresh your displays.");
+    ambientMonitorSave(choice);
+   }
+   return reply;
   }
   async Task<Reply> AmbientMonitorCall(string command,Reply current,Options options=null){
-   var request=new Request{Command=command,ExpectedKey=current.SettingsKey,Settings=options};var reply=ambientTransport==null?await Wire.Call(request):await ambientTransport(request);if(reply==null||!reply.Ok)throw new IOException(reply==null?"AmbientLite disconnected.":reply.Error);return reply;
+   var request=new Request{Command=command,ExpectedKey=current.SettingsKey,ExpectedProcessId=current.ProcessId,Settings=options};var reply=ambientTransport==null?await Wire.Call(request):await ambientTransport(request);if(reply==null||!reply.Ok)throw new IOException(reply==null?"AmbientLite disconnected.":reply.Error);return reply;
   }
+  async Task<Reply> PauseForDisplayRefresh(Reply current){
+   if(!current.Running)return current;
+   int intent=ambientMonitorIntentVersion;
+   current=await AmbientMonitorCall("pause",current);
+   if(intent==ambientMonitorIntentVersion)ambientResumeAfterMonitor=true;
+   return current;
+  }
+  async Task<Reply> RefreshAmbientDisplays(Reply current){
+   if(!current.Companion)return current;
+   int intent=ambientMonitorIntentVersion;
+   current=await PauseForDisplayRefresh(current);
+   if(!current.CanRefreshDisplays)
+    throw new IOException("Reconnect the bundled AmbientLite companion to refresh its capture screens.");
+   current=await AmbientMonitorCall("refresh-displays",current);
+   current=await RestoreAmbientMonitor(current);
+   if(ambientResumeAfterMonitor&&intent==ambientMonitorIntentVersion&&!quitting&&!exitDraining&&!ambientSuspended){
+    current=await AmbientReady(await AmbientMonitorCall("start",current));
+    if(current.Running)ambientResumeAfterMonitor=false;
+   }
+   return current;
+  }
+
   async Task<Reply> RestoreAmbientMonitor(Reply current){
    var preference=ambientMonitorLoad();if(preference==null){await RememberAmbientMonitor(current.Settings.Monitor);return current;}
    var target=preference.Resolve(await ambientMonitorRead());
    if(target==null){
-    if(current.Running)await AmbientMonitorCall("pause",current);
-    throw new IOException("Your saved ambient monitor ("+preference.Name+") is unavailable. Its selection is preserved; reconnect it or choose another monitor.");
+    current=await PauseForDisplayRefresh(current);
+    throw new AmbientMonitorUnavailableException(current,preference.Name);
    }
-   if(current.Displays==null||!current.Displays.Any(d=>String.Equals(d.Id,target.DeviceName,StringComparison.OrdinalIgnoreCase))){if(current.Running)current=await AmbientMonitorCall("pause",current);throw new AmbientMonitorSnapshotException(current);}
+   if(current.Displays==null||!current.Displays.Any(d=>String.Equals(d.Id,target.DeviceName,StringComparison.OrdinalIgnoreCase))){throw new AmbientMonitorSnapshotException(await PauseForDisplayRefresh(current));}
    if(String.Equals(target.DeviceName,current.Settings.Monitor,StringComparison.OrdinalIgnoreCase))return current;
    bool running=current.Running;int intent=ambientMonitorIntentVersion;
    if(running)current=await AmbientMonitorCall("pause",current);

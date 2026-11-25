@@ -52,6 +52,7 @@ namespace EmberRGB {
     capturePreviewButton.Content=open?"Hide preview":"Show preview";
    };
    capturePreviewCard.IsVisibleChanged+=(s,e)=>UpdateCapturePreview();
+   window.StateChanged+=(s,e)=>UpdateCapturePreview();
    capturePreviewTimer.Tick+=async(s,e)=>await ReadCapturePreview();
   }
 
@@ -112,6 +113,7 @@ namespace EmberRGB {
   public bool ShowRegions=true;
 
   public void SetFrame(CapturePreview value) {
+   if(value==null&&frame==null)return;
    frame=null;image=null;strip=null;
    if(value!=null) {
     int length=value.SideLeds*2+value.TopLeds;

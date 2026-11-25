@@ -1,5 +1,5 @@
 diff --git a/AmbientControlProtocol.cs b/AmbientControlProtocol.cs
-index 06c2268..d98aaf0 100644
+index 06c2268..09d5c2f 100644
 --- a/AmbientControlProtocol.cs
 +++ b/AmbientControlProtocol.cs
 @@ -14,6 +14,7 @@ namespace AmbientLite.Control {
@@ -10,12 +10,21 @@ index 06c2268..d98aaf0 100644
    [DataMember] public bool Reverse,Compatibility,OffOnExit,StartInTray,StartLighting,StartWithWindows;
   }
   [DataContract] public sealed class Display {
-@@ -31,6 +32,15 @@ namespace AmbientLite.Control {
+@@ -22,6 +23,7 @@ namespace AmbientLite.Control {
+  [DataContract] public sealed class Request {
+   [DataMember] public int Version=1;
+   [DataMember] public string Command,ExpectedKey;
++  [DataMember(EmitDefaultValue=false)] public int ExpectedProcessId;
+   [DataMember] public Options Settings;
+  }
+  [DataContract] public sealed class Reply {
+@@ -31,6 +33,16 @@ namespace AmbientLite.Control {
    [DataMember] public string Error,AppVersion,Title,Detail,SettingsKey;
    [DataMember] public Options Settings;
    [DataMember] public Display[] Displays;
 +  [DataMember(EmitDefaultValue=false)] public CapturePreview Preview;
 +  [DataMember(EmitDefaultValue=false)] public bool CaptureCalibration;
++  [DataMember(EmitDefaultValue=false)] public bool CanRefreshDisplays;
 + }
 + [DataContract] public sealed class CapturePreview {
 +  public const int Width=96, Height=48, SourceWidth=256, SourceHeight=128;
@@ -84,10 +93,10 @@ index 2da29db..e92194b 100644
  
 diff --git a/CaptureCalibration.cs b/CaptureCalibration.cs
 new file mode 100644
-index 0000000..6db7187
+index 0000000..8e5c20e
 --- /dev/null
 +++ b/CaptureCalibration.cs
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,62 @@
 +using System;
 +using System.Diagnostics;
 +using System.Drawing;
@@ -96,24 +105,25 @@ index 0000000..6db7187
 +
 +sealed class CaptureCalibration {
 + readonly Stopwatch clock=Stopwatch.StartNew();
-+ long until,frameTime;
++ int requested;
++ long frameTime;
 + CapturePreview latest;
 +
 + public CapturePreview Read() {
 +  long now=clock.ElapsedMilliseconds;
-+  Interlocked.Exchange(ref until,now+2200);
++  Interlocked.Exchange(ref requested,1);
 +  lock(clock) return now-frameTime<1500?latest:null;
 + }
 +
 + public void Publish(Capture capture,Color[] colours,string monitor,Rectangle bounds,int side,int top,bool reverse) {
 +  long now=clock.ElapsedMilliseconds;
-+  if(capture==null||now>=Interlocked.Read(ref until)||now-frameTime<300)return;
++  if(capture==null||Interlocked.CompareExchange(ref requested,0,1)!=1)return;
 +  var frame=capture.Preview(colours,monitor,side,top,reverse);
 +  frame.DisplayWidth=bounds.Width;frame.DisplayHeight=bounds.Height;
 +  lock(clock) { latest=frame;frameTime=now; }
 + }
 +
-+ public void Clear() { lock(clock) { latest=null;frameTime=0; } }
++ public void Clear() { Interlocked.Exchange(ref requested,0); lock(clock) { latest=null;frameTime=0; } }
 +}
 +
 +sealed class BlackBarDetector {
@@ -263,9 +273,18 @@ index 53c5a3b..040890d 100644
    }
    Console.WriteLine("Graphics ABI, GPU resize, channel order, row layout, and readback checks passed (WARP).");
 diff --git a/LightWindow.cs b/LightWindow.cs
-index ccd25a5..1c47fe0 100644
+index ccd25a5..7b8b833 100644
 --- a/LightWindow.cs
 +++ b/LightWindow.cs
+@@ -42,7 +42,7 @@ sealed partial class LightWindow {
+   window.StateChanged+=(s,e)=>{if(window.WindowState==WindowState.Minimized)window.Hide();};
+   window.Closing+=(s,e)=>{if(!exiting){e.Cancel=true;SaveIfValid();window.Hide();}else if(!endingSession&&exitLighting!=null&&!exitLighting.IsCompleted){e.Cancel=true;}else{SaveIfValid();statsTimer.Stop();tray.Visible=false;var icon=tray.Icon;tray.Dispose();if(icon!=null)icon.Dispose();}};
+   window.IsVisibleChanged+=(s,e)=>{Interlocked.Exchange(ref frameCount,0);if(window.IsVisible)statsTimer.Start();else statsTimer.Stop();};
+-  statsTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};statsTimer.Tick+=(s,e)=>{int count=Interlocked.Exchange(ref frameCount,0);Text("RunStats",IsRunning&&!testing?(liveMode==1?"Static colour  ·  USB connected":count+" fps  ·  "+(compatibilityCapture.IsChecked==true?"Compatibility capture":"GPU capture")):"Local. Quiet. Yours.");};statsTimer.Start();
++  statsTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};statsTimer.Tick+=(s,e)=>{int count=Interlocked.Exchange(ref frameCount,0);Text("RunStats",IsRunning&&!testing?(liveMode==1?"Static colour  ·  USB connected":count+" fps  ·  "+(compatibilityCapture.IsChecked==true?"Compatibility capture":"GPU capture")):"Local. Quiet. Yours.");};if(window.IsVisible)statsTimer.Start();
+   UpdateLayout();if(liveMode==1)Navigate("Colour");
+  }
+  bool IsRunning{get{return worker!=null&&!worker.IsCompleted;}}
 @@ -55,17 +55,19 @@ sealed partial class LightWindow {
   void UpdateValues(){liveWarmth=(int)Math.Round(warmth.Value);Text("WarmthValue",liveWarmth==0?"Neutral":liveWarmth+"%");liveBrightness=(int)Math.Round(brightness.Value);liveSmoothing=(int)Math.Round(smoothing.Value);liveRate=(int)Math.Round(rate.Value);Text("BrightnessValue",liveBrightness+"%");Text("SmoothingValue",liveSmoothing+"%");Text("RateValue",liveRate+" fps");Wake();SaveIfValid();UpdateQuick();}
   bool Layout(out int top,out int side){top=side=0;return int.TryParse(topCount.Text,out top)&&int.TryParse(sideCount.Text,out side)&&top>0&&side>0&&top<=254&&side<=126&&top+2*side<=254;}
@@ -306,12 +325,15 @@ index ccd25a5..1c47fe0 100644
   async Task Stop(){var source=cancellation;var running=worker;if(source==null)return;sync.IsEnabled=false;UpdateQuick();source.Cancel();try{await running;}catch{}// Start owns disposal and restores the interface.
   }
 diff --git a/LocalControl.cs b/LocalControl.cs
-index c700c84..6bfc7eb 100644
+index c700c84..33f280a 100644
 --- a/LocalControl.cs
 +++ b/LocalControl.cs
-@@ -37,12 +37,14 @@ sealed class LocalControl : IDisposable {
+@@ -36,28 +36,55 @@ sealed class LocalControl : IDisposable {
+ }
  
  sealed partial class LightWindow {
++ static readonly int ControlProcessId=ReadProcessId();
++ static int ReadProcessId(){using(var process=System.Diagnostics.Process.GetCurrentProcess())return process.Id;}
   Task remoteStart;
 + readonly CaptureCalibration captureCalibration=new CaptureCalibration();
 + volatile bool liveIgnoreBars,liveToneMapping;
@@ -322,14 +344,33 @@ index c700c84..6bfc7eb 100644
   static bool StartupEnabled(){using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(StartupRegistration.Key))return key!=null&&key.GetValue("AmbientLite")!=null;}
   static string Key(Options options){using(var hash=SHA256.Create())return BitConverter.ToString(hash.ComputeHash(Wire.Encode(options))).Replace("-","");}
 - Reply Snapshot(){var options=ControlOptions();refreshingStartup=true;try{startWithWindows.IsChecked=options.StartWithWindows;}finally{refreshingStartup=false;}return new Reply{Ok=true,AppVersion=AppEnvironment.Version,ProcessId=System.Diagnostics.Process.GetCurrentProcess().Id,ScreenFrames=Interlocked.CompareExchange(ref frameCount,0,0),Running=IsRunning,Transitioning=IsRunning&&!sync.IsEnabled,Companion=Companion,Title=Get<TextBlock>("StateTitle").Text,Detail=Get<TextBlock>("StateDetail").Text,Settings=options,SettingsKey=Key(options),Displays=screens.Select((s,i)=>new Display{Id=s.DeviceName,Name="Screen "+(i+1)+" · "+s.Bounds.Width+" × "+s.Bounds.Height+(s.Primary?" · Main display":"")}).ToArray()};}
-+ Reply Snapshot(){var options=ControlOptions();refreshingStartup=true;try{startWithWindows.IsChecked=options.StartWithWindows;}finally{refreshingStartup=false;}return new Reply{Ok=true,CaptureCalibration=true,AppVersion=AppEnvironment.Version,ProcessId=System.Diagnostics.Process.GetCurrentProcess().Id,ScreenFrames=Interlocked.CompareExchange(ref frameCount,0,0),Running=IsRunning,Transitioning=IsRunning&&!sync.IsEnabled,Companion=Companion,Title=Get<TextBlock>("StateTitle").Text,Detail=Get<TextBlock>("StateDetail").Text,Settings=options,SettingsKey=Key(options),Displays=screens.Select((s,i)=>new Display{Id=s.DeviceName,Name="Screen "+(i+1)+" · "+s.Bounds.Width+" × "+s.Bounds.Height+(s.Primary?" · Main display":"")}).ToArray()};}
++ Reply Snapshot(){var options=ControlOptions();refreshingStartup=true;try{startWithWindows.IsChecked=options.StartWithWindows;}finally{refreshingStartup=false;}return new Reply{Ok=true,CaptureCalibration=true,CanRefreshDisplays=true,AppVersion=AppEnvironment.Version,ProcessId=ControlProcessId,ScreenFrames=Interlocked.CompareExchange(ref frameCount,0,0),Running=IsRunning,Transitioning=IsRunning&&!sync.IsEnabled,Companion=Companion,Title=Get<TextBlock>("StateTitle").Text,Detail=Get<TextBlock>("StateDetail").Text,Settings=options,SettingsKey=Key(options),Displays=screens.Select((s,i)=>new Display{Id=s.DeviceName,Name="Screen "+(i+1)+" · "+s.Bounds.Width+" × "+s.Bounds.Height+(s.Primary?" · Main display":"")}).ToArray()};}
   internal static int ResolveWarmth(Options o,int current){return o.Warmth??current;}
   internal static void ValidateControlOptions(Options o){
    if(o==null||(o.Mode!="screen"&&o.Mode!="static")||o.Colour==null||!System.Text.RegularExpressions.Regex.IsMatch(o.Colour,"^#[0-9A-Fa-f]{6}$")||o.Monitor==null||o.Monitor.Length>128||o.Brightness<0||o.Brightness>100||(o.Warmth.HasValue&&(o.Warmth.Value<0||o.Warmth.Value>100))||o.Smoothing<0||o.Smoothing>95||o.Rate<5||o.Rate>60||o.Top<1||o.Side<1||o.Top+2L*o.Side>254)throw new ArgumentException("Check colour, screen, brightness, smoothing, refresh rate and strip layout.");
-@@ -50,14 +52,18 @@ sealed partial class LightWindow {
+  }
   async Task<Reply> Control(Request r){
    if(exiting)throw new IOException("AmbientLite is closing.");
++  if(r.ExpectedProcessId!=0&&r.ExpectedProcessId!=ControlProcessId)throw new IOException("The AmbientLite process changed. Refresh the connection.");
    if(r.Command=="status")return Snapshot();
++  if(r.Command=="refresh-displays"){
++   if(!Companion||IsRunning)throw new IOException("Pause the integrated companion before refreshing displays.");
++   var old=ControlOptions();
++   if(r.ExpectedKey!=Key(old))throw new IOException("AmbientLite settings changed. Refresh before continuing.");
++   var detected=System.Windows.Forms.Screen.AllScreens;
++   if(detected.Length==0)throw new IOException("Windows currently reports no active screens.");
++   int selected=Array.FindIndex(detected,s=>String.Equals(s.DeviceName,old.Monitor,StringComparison.OrdinalIgnoreCase));
++   loading=true;
++   try{
++    screens=detected;monitor.Items.Clear();
++    for(int i=0;i<screens.Length;i++){
++     var screen=screens[i];
++     monitor.Items.Add("Screen "+(i+1)+"  ·  "+screen.Bounds.Width+" × "+screen.Bounds.Height+(screen.Primary?"  ·  Main display":""));
++    }
++    monitor.SelectedIndex=Math.Max(0,selected);
++   }finally{loading=false;}
++   return Snapshot();
++  }
 +  if(r.Command=="preview")return new Reply{Ok=true,CaptureCalibration=true,Preview=IsRunning&&!testing&&liveMode==0?captureCalibration.Read():null};
    if(r.Command=="apply"){
     ValidateControlOptions(r.Settings);var o=r.Settings;int index=Array.FindIndex(screens,s=>s.DeviceName==o.Monitor);

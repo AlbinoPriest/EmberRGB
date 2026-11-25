@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -9,37 +8,107 @@ using AmbientLite.Control;
 
 namespace EmberRGB {
  public sealed partial class App {
-  DispatcherTimer ambientDisplayRecoveryTimer;bool ambientDisplayRecovering;
+  DispatcherTimer ambientDisplayRecoveryTimer;
+  bool ambientDisplayRecovering, ambientResumeAfterMonitor;
+  AmbientMonitorUnavailableException ambientMissingMonitor;
+  Button ambientChooseMonitor;
+
   void QueueAmbientDisplayRecovery(){
-   if(quitting||exitDraining||ambient==null)return;
-   if(ambientDisplayRecoveryTimer==null){ambientDisplayRecoveryTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(900)};ambientDisplayRecoveryTimer.Tick+=async(s,e)=>{if(displayBusy||displayReading||displayTransaction!=null&&displayTransaction.Pending)return;ambientDisplayRecoveryTimer.Stop();await RecoverAmbientDisplay();};}
-   ambientDisplayRecoveryTimer.Stop();ambientDisplayRecoveryTimer.Start();
+   if(quitting||exitDraining||ambientSuspended||(ambientMissingMonitor==null&&(ambient==null||!ambient.Companion)))return;
+   if(ambientDisplayRecoveryTimer==null){
+    ambientDisplayRecoveryTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(900)};
+    ambientDisplayRecoveryTimer.Tick+=async(s,e)=>{
+     if(displayBusy||displayReading||displayTransaction!=null&&displayTransaction.Pending)return;
+     ambientDisplayRecoveryTimer.Stop();
+     await RecoverAmbientDisplay();
+    };
+   }
+   ambientDisplayRecoveryTimer.Stop();
+   ambientDisplayRecoveryTimer.Start();
   }
+
   async Task RecoverAmbientDisplay(){
-   if(quitting||exitDraining||ambientDisplayRecovering||ambient==null)return;
+   if(quitting||exitDraining||ambientSuspended||ambientDisplayRecovering||
+      (ambient==null&&ambientMissingMonitor==null))return;
    if(!await operation.WaitAsync(0)){QueueAmbientDisplayRecovery();return;}
    ambientDisplayRecovering=true;busy=true;CancelAmbientLive();
    try{
-    var previous=await Wire.Call(new Request{Command="status"},2000);
-    string executable=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"AmbientLite","AmbientLite.exe"));
-    if(!previous.Companion)throw new IOException("The standalone AmbientLite engine needs to be reopened after this display change.");
-    if(ambientOwned==null||ambientOwned.HasExited){var candidate=Process.GetProcessById(previous.ProcessId);if(!String.Equals(Path.GetFullPath(candidate.MainModule.FileName),executable,StringComparison.OrdinalIgnoreCase)){candidate.Dispose();throw new IOException("The connected AmbientLite engine is outside this installation. Reopen it to refresh its displays.");}if(ambientOwned!=null)ambientOwned.Dispose();ambientOwned=candidate;}
-    if(ambientOwned.Id!=previous.ProcessId)throw new IOException("AmbientLite changed during display recovery. Refresh its connection.");
-    await Wire.Call(new Request{Command="quit"},3000);if(!await Task.Run(()=>ambientOwned.WaitForExit(6000)))throw new IOException("AmbientLite is still closing. Reconnect it after it exits.");ambientOwned.Dispose();ambientOwned=null;
-    if(quitting||exitDraining)return;
-    // Companion without --startup starts paused. Restore the exact runtime state
-    // only after the old worker has exited and the new display list is available.
-    ambientOwned=Process.Start(new ProcessStartInfo(executable,"--companion"){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden});
-    Reply next=null;for(int i=0;i<15&&next==null;i++){await Task.Delay(200);try{var reply=await Wire.Call(new Request{Command="status"},1000);if(reply.ProcessId==ambientOwned.Id&&reply.Ok)next=reply;}catch(IOException){}catch(TimeoutException){}}
-    if(next==null)throw new IOException("AmbientLite did not become ready after the display change.");
-    next=await RestoreAmbientMonitor(next);previous.Settings.Monitor=next.Settings.Monitor;
-    if(next.Displays==null||!next.Displays.Any(d=>d.Id==previous.Settings.Monitor)){RenderAmbient(next);throw new IOException("The screen used by ambient lighting is disconnected. Select a screen before resuming.");}
-    var restored=await Wire.Call(new Request{Command="apply",ExpectedKey=next.SettingsKey,Settings=previous.Settings});if(!restored.Ok)throw new IOException(restored.Error);
-    if(previous.Running)restored=await AmbientReady(await Wire.Call(new Request{Command="start"}));RenderAmbient(restored);
-    StartupLog.Write("Ambient display recovery completed; running="+previous.Running);
-   }catch(Exception error){ambient=null;Find<TextBlock>("AmbientTitle").Text="Ambient lighting needs attention";Find<Button>("AmbientConnect").Content="Reconnect AmbientLite";Find<TextBlock>("AmbientDetail").Text=error.GetBaseException().Message;StartupLog.Write("Ambient display recovery: "+error.GetBaseException().Message);}
-   finally{ambientDisplayRecovering=false;busy=false;operation.Release();SelectionChanged();AmbientDraft();}
+    var known=ambient??ambientMissingMonitor.Current;
+    var current=await AmbientCall("status");
+    if(!current.Companion||current.ProcessId!=known.ProcessId){
+     ambientMissingMonitor=null;ambientResumeAfterMonitor=false;ambient=null;
+     throw new IOException("The ambient engine changed. Reconnect it to read its current settings.");
+    }
+    current=await RefreshAmbientDisplays(current);
+    ambientMissingMonitor=null;
+    RenderAmbient(current);
+   }catch(AmbientMonitorUnavailableException error){
+    ShowMissingAmbientMonitor(error);
+   }catch(Exception error){
+    ambient=null;
+    Find<TextBlock>("AmbientTitle").Text="Ambient lighting needs attention";
+    Find<Button>("AmbientConnect").Content="Reconnect AmbientLite";
+    Find<TextBlock>("AmbientDetail").Text=error.GetBaseException().Message;
+    ambientRecoveryLog("Ambient display recovery: "+error.GetBaseException().Message);
+   }finally{
+    ambientDisplayRecovering=false;busy=false;operation.Release();SelectionChanged();AmbientDraft();
+   }
   }
+
+  void ShowMissingAmbientMonitor(AmbientMonitorUnavailableException error){
+   ambientMissingMonitor=error;
+   ambient=null;
+   Find<TextBlock>("AmbientTitle").Text="Your capture monitor is unavailable";
+   Find<TextBlock>("AmbientDetail").Text=error.Message;
+   Find<Button>("AmbientConnect").Content="Refresh";
+   UpdateCapturePreview();
+  }
+
+  async Task ChooseReplacementMonitor(){
+   if(ambientMissingMonitor==null||!await operation.WaitAsync(0))return;
+   try{
+    var reply=await AmbientCall("status");
+    if(!reply.Companion||reply.Running)throw new IOException("Reconnect the paused companion before choosing a screen.");
+    var screens=await ambientMonitorRead();
+    var menu=new ContextMenu{PlacementTarget=ambientChooseMonitor};
+    foreach(var screen in screens){
+     var choice=new AmbientMonitorPreference{Identity=screen.Id,Name=screen.Name};
+     if(String.IsNullOrWhiteSpace(choice.Identity)||choice.Resolve(screens)==null||
+        !reply.Displays.Any(d=>String.Equals(d.Id,screen.DeviceName,StringComparison.OrdinalIgnoreCase)))continue;
+     var item=new MenuItem{Header=screen.ToString()};
+     item.Click+=async(s,e)=>await SelectReplacementMonitor(choice,reply.ProcessId);
+     menu.Items.Add(item);
+    }
+    if(menu.Items.Count==0)throw new IOException("Windows and AmbientLite have no matching active screens. Reconnect the monitor and refresh.");
+    menu.IsOpen=true;
+   }catch(Exception error){Find<TextBlock>("AmbientDetail").Text=error.GetBaseException().Message;}
+   finally{operation.Release();}
+  }
+
+  async Task SelectReplacementMonitor(AmbientMonitorPreference choice,int processId){
+   if(!await operation.WaitAsync(0))return;
+   try{
+    if(quitting||exitDraining||ambientSuspended||ambientMissingMonitor==null)return;
+    var current=await AmbientCall("status");
+    var target=choice.Resolve(await ambientMonitorRead());
+    if(!current.Companion||current.ProcessId!=processId||current.Running||target==null||
+       !current.Displays.Any(d=>String.Equals(d.Id,target.DeviceName,StringComparison.OrdinalIgnoreCase)))
+     throw new IOException("The available screens changed. Choose the capture monitor again.");
+    var options=Wire.Decode<Options>(Wire.Encode(current.Settings));
+    options.Monitor=target.DeviceName;
+    current=await AmbientMonitorCall("apply",current,options);
+    var confirmed=choice.Resolve(await ambientMonitorRead());
+    if(confirmed==null||!String.Equals(confirmed.DeviceName,current.Settings.Monitor,StringComparison.OrdinalIgnoreCase))
+     throw new IOException("Windows could not confirm the selected capture monitor. Choose it again.");
+    ambientMonitorSave(choice);
+    ambientMissingMonitor=null;
+    ambientResumeAfterMonitor=false;
+    AmbientUserIntent("pause");
+    RenderAmbient(current);
+   }catch(Exception error){Find<TextBlock>("AmbientDetail").Text=error.GetBaseException().Message;}
+   finally{operation.Release();AmbientDraft();}
+  }
+
   void StopAmbientDisplayRecovery(){if(ambientDisplayRecoveryTimer!=null)ambientDisplayRecoveryTimer.Stop();}
  }
 }
