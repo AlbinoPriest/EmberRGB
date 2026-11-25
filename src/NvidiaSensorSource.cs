@@ -47,17 +47,17 @@ namespace EmberRGB {
   void Add(List<SensorReading> rows, SensorMetric metric, string label, string unit, double value) {
    rows.Add(new SensorReading { Metric=metric, Provider=Name, Sensor=model, Label=label, Unit=unit, Value=value });
   }
-  public List<SensorReading> Read() {
+  public List<SensorReading> Read(GpuSensorRequest request) {
    var rows = new List<SensorReading>();
-   if (!Open()) return rows;
+   if (!Open() || !request.AcceptsModel(model)) return rows;
    uint value;
-   if (nvmlDeviceGetTemperature(device, 0, out value) == 0)
+   if ((request.Missing & GpuFields.Temperature) != 0 && nvmlDeviceGetTemperature(device, 0, out value) == 0)
     Add(rows, SensorMetric.GpuTemperature, "GPU die temperature", "°C", value);
-   if (nvmlDeviceGetClockInfo(device, 0, out value) == 0)
+   if ((request.Missing & GpuFields.GraphicsClock) != 0 && nvmlDeviceGetClockInfo(device, 0, out value) == 0)
     Add(rows, SensorMetric.GpuClock, "Graphics domain clock", "MHz", value);
-   if (nvmlDeviceGetClockInfo(device, 2, out value) == 0)
+   if ((request.Missing & GpuFields.MemoryClock) != 0 && nvmlDeviceGetClockInfo(device, 2, out value) == 0)
     Add(rows, SensorMetric.GpuMemoryClock, "Memory domain clock", "MHz", value);
-   if (nvmlDeviceGetPowerUsage(device, out value) == 0)
+   if ((request.Missing & GpuFields.Power) != 0 && nvmlDeviceGetPowerUsage(device, out value) == 0)
     Add(rows, SensorMetric.GpuPower, "Device power", "W", value / 1000.0);
    return rows;
   }

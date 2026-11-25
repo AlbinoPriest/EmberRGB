@@ -71,6 +71,13 @@ namespace EmberRGB {
    else if(monitoringDetailKey=="Process"){var current=DetailProcessSample(sample,detailProcess);summary=(current==null?"The selected processes have exited or are unavailable.":current.ProcessIds.Length+" selected process(es) still present · PID "+String.Join(", ",current.ProcessIds))+"\nCPU is whole-machine busy time. RAM is private resident memory. Traffic requires app network details. This view follows the selected PIDs; exited PIDs are retired and newly launched processes are not added. PID reuse by the same executable between samples remains a sampling limitation.";}
    if(monitoringDetailKey=="Network"&&!Object.ReferenceEquals(detailNetworkInventory,systemSpecsInventory))AddNetworkDetailInventory(detailExtra);
    if(monitoringDetailKey=="Cpu"||monitoringDetailKey=="Gpu")summary+="\n"+sample.SensorStatus;
+   if(monitoringDetailKey=="Gpu" && (sample.GpuTemperature.HasValue || sample.GpuClock.HasValue || sample.GpuPower.HasValue ||
+      sample.GpuMemoryClock.HasValue || sample.GpuHotspot.HasValue)){
+    var sources=sample.Sensors.Where(r=>r.IsGpuMetric && r.HasValidValue &&
+      String.Equals(r.GpuModel??r.Sensor,sample.GpuName,StringComparison.OrdinalIgnoreCase)).GroupBy(r=>r.Provider??"HWiNFO");
+    foreach(var provider in sources)summary+="\n"+provider.Key+" · "+String.Join(", ",provider.Where(r=>r.Metric!=SensorMetric.GpuLoad ||
+     sample.GpuLoadSource!=null && sample.GpuLoadSource.StartsWith(provider.Key,StringComparison.OrdinalIgnoreCase)).Select(r=>r.Label+" ("+r.Unit+")").Distinct());
+   }
    if(systemSpecsInventory!=null) {
     if(monitoringDetailKey=="Cpu"&&systemSpecsInventory.ProcessorCount>1)summary+="\nCPU busy time includes all processor packages. Sensor readings refer to the reporting package.";
     if(monitoringDetailKey=="Cpu"&&!String.IsNullOrEmpty(systemSpecsInventory.BoardModel))summary+="\nMotherboard · "+systemSpecsInventory.BoardModel;

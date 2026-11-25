@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using EmberRGB;
 
 internal static class SensorSourcesTests {
@@ -9,13 +10,14 @@ internal static class SensorSourcesTests {
   public List<SensorReading> Rows=new List<SensorReading>();
   public bool Unavailable;
   public int Requests,Closed;
-  public List<SensorReading> Read(){Requests++;if(Unavailable)throw new IOException("Fixture source disconnected");return Rows;}
+  public GpuSensorRequest LastRequest;
+  public List<SensorReading> Read(GpuSensorRequest request){Requests++;LastRequest=request;if(Unavailable)throw new IOException("Fixture source disconnected");foreach(var row in Rows)HwInfoSource.IdentifyGpu(row);return Rows;}
   public void Dispose(){Closed++;}
  }
 
  static void Check(bool condition,string message){if(!condition)throw new Exception(message);}
- static MonitorSnapshot Read(SensorSources sources,double now,bool dashboard){
-  var sample=new MonitorSnapshot();sources.Read(sample,now,dashboard);MonitoringSampler.FillSensors(sample,null,null);return sample;
+ static MonitorSnapshot Read(SensorSources sources,double now,bool dashboard,string selected=null,bool ambiguous=false){
+  var sample=new MonitorSnapshot();sources.Read(sample,now,dashboard,selected,ambiguous);MonitoringSampler.FillSensors(sample,null,null);return sample;
  }
 
  static void Main(){
@@ -30,14 +32,42 @@ internal static class SensorSourcesTests {
    var settings=Read(sources,2,false);
    Check(!settings.GpuClock.HasValue && driver.Requests==2 && driver.Closed==1,"Sensor selection kept polling the GPU driver");
    shared.Unavailable=false;
-   shared.Rows.Add(new SensorReading{Sensor="GPU [#0]: Previously configured GPU",Label="GPU Clock",Unit="MHz",Value=700});
+   shared.Rows.Add(new SensorReading{Provider=shared.Name,Sensor="GPU [#0]: Previously configured GPU",Metric=SensorMetric.GpuClock,Label="GPU Clock",Unit="MHz",Value=700});
    sample=Read(sources,31,true);
-   Check(sample.GpuClock==700 && sample.GpuName=="Previously configured GPU" && driver.Requests==2,"Recovered shared provider polled both sensor engines");
+   Check(sample.GpuClock==700 && sample.GpuName=="Previously configured GPU" && (driver.LastRequest.Missing & GpuFields.GraphicsClock)==0 && !driver.LastRequest.AcceptsModel("NVIDIA test GPU"),"Existing shared clock was reread or different GPU accepted");
    shared.Unavailable=true;driver.Unavailable=true;
    sample=Read(sources,32,true);
    Check(!sample.GpuClock.HasValue && sample.SensorStatus.Contains("unavailable"),"Failed sources retained previous metrics");
    driver.Unavailable=false;
    Check(!Read(sources,33,true).GpuClock.HasValue && Read(sources,63,true).GpuClock==0,"Source reopen cooldown or recovery failed");
+  }
+  var partial=new Source{Name="HWiNFO"};
+  partial.Rows.Add(new SensorReading{Provider=partial.Name,Sensor="Board",Metric=SensorMetric.WaterIn,Label="Water in",Unit="°C",Value=30});
+  using(var sources=new SensorSources(partial,driver)){
+   var sample=Read(sources,0,true);
+   Check(sample.GpuClock==0 && sample.CoolantTemperature==30 && sample.SensorStatus.Contains("+"),"CPU/board-only feed suppressed the driver");
+   partial.Rows.Add(new SensorReading{Provider=partial.Name,Sensor="GPU [#0]: NVIDIA test GPU",Metric=SensorMetric.GpuClock,Unit="MHz",Value=-1});
+   partial.Rows.Add(new SensorReading{Provider=partial.Name,Sensor="GPU [#0]: NVIDIA test GPU",Metric=SensorMetric.GpuPower,Unit="W",Value=0});
+   sample=Read(sources,1,true);
+   Check(sample.GpuPower==0 && sample.GpuClock==0 && (driver.LastRequest.Missing & GpuFields.Power)==0 &&
+    (driver.LastRequest.Missing & GpuFields.GraphicsClock)!=0 && driver.LastRequest.AcceptsModel("NVIDIA test GPU"),"Invalid reading blocked fallback or valid zero was polled again");
+   partial.Rows.Add(new SensorReading{Provider=partial.Name,Sensor="GPU [#0]: Other GPU",Metric=SensorMetric.GpuTemperature,Unit="°C",Value=33});
+   int count=driver.Requests;
+   sample=Read(sources,2,true);
+   Check(!sample.GpuClock.HasValue && driver.Requests==count,"Mixed GPU identities received supplemental readings");
+  }
+  var hybrid=new Source{Name="HWiNFO"};
+  hybrid.Rows.Add(new SensorReading{Provider=hybrid.Name,Sensor="GPU [#0]: Integrated",Label="GPU Power",Unit="W",Value=9});
+  hybrid.Rows.Add(new SensorReading{Provider=hybrid.Name,Sensor="GPU [#1]: NVIDIA test GPU",Label="GPU Power",Unit="W",Value=45});
+  foreach(var row in hybrid.Rows){HwInfoSource.IdentifyGpu(row);row.Metric=HwInfoSource.Classify(row);}
+  using(var sources=new SensorSources(hybrid,driver)){
+   var sample=Read(sources,0,true,"NVIDIA test GPU");
+   Check(sample.GpuPower==45 && sample.GpuClock==0 && sample.GpuName=="NVIDIA test GPU","Secondary adapter telemetry was lost or paired with integrated power");
+   sample=Read(sources,1,true,"NVIDIA test GPU",true);
+   Check(!sample.GpuClock.HasValue && !sample.GpuPower.HasValue,"Duplicate Windows adapter models allowed ambiguous deep telemetry");
+   hybrid.Rows[0].Sensor="GPU [#0]: NVIDIA test GPU";
+   sample=Read(sources,2,true,"NVIDIA test GPU");
+   Check(!sample.GpuPower.HasValue && !sample.GpuClock.HasValue,"Different shared GPU indices with identical model were merged");
   }
   var mixed=new MonitorSnapshot();
   mixed.Sensors.Add(new SensorReading{Sensor="GPU [#0]: Test",Label="GPU Temperature",Unit="°F",Value=78});

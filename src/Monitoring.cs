@@ -41,13 +41,13 @@ namespace EmberRGB {
    int cursor=0;if(same){for(int i=0;i<sn&&same;i++)for(int j=0;j<264;j++)if(data[(int)(so+i*ss)+j]!=metadata[cursor++]){same=false;break;}for(int i=0;i<rn&&same;i++)for(int j=0;j<284;j++)if(data[(int)(ro+i*rs)+j]!=metadata[cursor++]){same=false;break;}}
    if(!same){
     var names=new string[sn];var keys=new string[sn];for(int i=0;i<sn;i++){int p=(int)(so+i*ss);names[i]=Text(data,p+8,128);keys[i]=BitConverter.ToUInt32(data,p).ToString("X8")+":"+BitConverter.ToUInt32(data,p+4).ToString("X8");}
-    var next=new SensorReading[rn];for(int i=0;i<rn;i++){int p=(int)(ro+i*rs);uint sensor=BitConverter.ToUInt32(data,p+4);if(sensor>=sn)throw new IOException("Invalid sensor index.");next[i]=new SensorReading{Key=keys[sensor]+":"+BitConverter.ToUInt32(data,p+8).ToString("X8"),Provider="HWiNFO",Device=keys[sensor],Sensor=names[sensor],Label=Text(data,p+12,128),Unit=Text(data,p+268,16)};next[i].Metric=HwInfoSource.Classify(next[i]);if(include!=null&&!include(next[i]))next[i]=null;}
+    var next=new SensorReading[rn];for(int i=0;i<rn;i++){int p=(int)(ro+i*rs);uint sensor=BitConverter.ToUInt32(data,p+4);if(sensor>=sn)throw new IOException("Invalid sensor index.");next[i]=new SensorReading{Key=keys[sensor]+":"+BitConverter.ToUInt32(data,p+8).ToString("X8"),Provider="HWiNFO",Device=keys[sensor],Sensor=names[sensor],Label=Text(data,p+12,128),Unit=Text(data,p+268,16)};HwInfoSource.IdentifyGpu(next[i]);next[i].Metric=HwInfoSource.Classify(next[i]);if(include!=null&&!include(next[i]))next[i]=null;}
     var copy=new byte[sn*264+rn*284];cursor=0;for(int i=0;i<sn;i++){System.Buffer.BlockCopy(data,(int)(so+i*ss),copy,cursor,264);cursor+=264;}for(int i=0;i<rn;i++){System.Buffer.BlockCopy(data,(int)(ro+i*rs),copy,cursor,284);cursor+=284;}
     descriptors=next;metadata=copy;sensorOffset=so;sensorStride=ss;sensorCount=sn;readingOffset=ro;readingStride=rs;readingCount=rn;values=new double[rn];published=null;
    }
    bool changed=published==null;for(int i=0;i<rn;i++)if(descriptors[i]!=null&&BitConverter.DoubleToInt64Bits(values[i])!=BitConverter.DoubleToInt64Bits(BitConverter.ToDouble(data,(int)(ro+i*rs)+284))){changed=true;break;}
    if(!changed)return published;
-   var result=new List<SensorReading>((int)rn);for(int i=0;i<rn;i++){if(descriptors[i]==null)continue;double value=BitConverter.ToDouble(data,(int)(ro+i*rs)+284);values[i]=value;if(Double.IsNaN(value)||Double.IsInfinity(value))continue;var description=descriptors[i];result.Add(new SensorReading{Key=description.Key,Device=description.Device,Provider=description.Provider,Metric=description.Metric,Sensor=description.Sensor,Label=description.Label,Unit=description.Unit,Value=value});}published=result;return result;
+   var result=new List<SensorReading>((int)rn);for(int i=0;i<rn;i++){if(descriptors[i]==null)continue;double value=BitConverter.ToDouble(data,(int)(ro+i*rs)+284);values[i]=value;if(Double.IsNaN(value)||Double.IsInfinity(value))continue;var description=descriptors[i];result.Add(new SensorReading{Key=description.Key,Device=description.Device,Provider=description.Provider,Metric=description.Metric,GpuModel=description.GpuModel,GpuIndex=description.GpuIndex,Sensor=description.Sensor,Label=description.Label,Unit=description.Unit,Value=value});}published=result;return result;
   }
  }
  public sealed class ProcessUsage {public string Name;public int Id;public double Cpu;public bool CpuKnown;public long Memory;public double? Gpu,Download,Upload;public Dictionary<string,double> GpuEngines;}
@@ -72,11 +72,11 @@ namespace EmberRGB {
   readonly Dictionary<string,Tuple<long,long>> network=new Dictionary<string,Tuple<long,long>>();
   ProcessCounters counters;public ProcessNetworkClient Network;public string ProcessStatus;
   List<ProcessUsage> processes=new List<ProcessUsage>();List<AppUsage> apps=new List<AppUsage>();List<DiskUsage> disks=new List<DiskUsage>();double lastDisk=-60;
-  public MonitorSnapshot Read(string cpuFanKey=null,string gpuFanKey=null){
+  public MonitorSnapshot Read(string cpuFanKey=null,string gpuFanKey=null,string gpuModel=null,bool ambiguousGpu=false){
    double now=clock.Elapsed.TotalSeconds;var result=new MonitorSnapshot();
    long idle,kernel,user;if(GetSystemTimes(out idle,out kernel,out user)){long total=kernel+user;if(lastTotal>0&&total>lastTotal)result.Cpu=Clamp(100.0*(total-lastTotal-(idle-lastIdle))/(total-lastTotal));lastIdle=idle;lastTotal=total;}
    var memory=new Memory{Length=(uint)Marshal.SizeOf(typeof(Memory))};if(GlobalMemoryStatusEx(ref memory)){result.MemoryTotal=memory.TotalPhysical;result.MemoryAvailable=memory.AvailablePhysical;}
-   ReadSensorFeed(result,cpuFanKey,gpuFanKey,true);
+   ReadSensorFeed(result,cpuFanKey,gpuFanKey,true,gpuModel,ambiguousGpu);
    double received=0,sent=0;bool hasNetwork=false;var active=new HashSet<string>();
    try{foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces().Where(a=>a.OperationalStatus==OperationalStatus.Up&&(a.NetworkInterfaceType==NetworkInterfaceType.Ethernet||a.NetworkInterfaceType==NetworkInterfaceType.Wireless80211)&&a.Description.IndexOf("virtual",StringComparison.OrdinalIgnoreCase)<0)){
     try{var stats=adapter.GetIPStatistics();result.Links.Add(new MonitorLink{Name=adapter.Name,Type=adapter.NetworkInterfaceType==NetworkInterfaceType.Wireless80211?"Wi-Fi":"Ethernet",BitsPerSecond=adapter.Speed});Tuple<long,long> old;active.Add(adapter.Id);if(lastTime>0&&now>lastTime&&network.TryGetValue(adapter.Id,out old)&&stats.BytesReceived>=old.Item1&&stats.BytesSent>=old.Item2){received+=(stats.BytesReceived-old.Item1)/(now-lastTime);sent+=(stats.BytesSent-old.Item2)/(now-lastTime);hasNetwork=true;}network[adapter.Id]=Tuple.Create(stats.BytesReceived,stats.BytesSent);}catch{}
@@ -96,8 +96,8 @@ namespace EmberRGB {
    return result;
   }
   public MonitorSnapshot ReadSensors(string cpuFanKey=null,string gpuFanKey=null){var result=new MonitorSnapshot();ReadSensorFeed(result,cpuFanKey,gpuFanKey,false);return result;}
-  void ReadSensorFeed(MonitorSnapshot result,string cpuFanKey,string gpuFanKey,bool dashboard) {
-   sensorSources.Read(result,clock.Elapsed.TotalSeconds,dashboard);
+  void ReadSensorFeed(MonitorSnapshot result,string cpuFanKey,string gpuFanKey,bool dashboard,string gpuModel=null,bool ambiguousGpu=false) {
+   sensorSources.Read(result,clock.Elapsed.TotalSeconds,dashboard,gpuModel,ambiguousGpu);
    if(result.Sensors.Count!=0)FillSensors(result,cpuFanKey,gpuFanKey);
   }
   List<ProcessUsage> ReadProcesses(double now){
@@ -106,7 +106,9 @@ namespace EmberRGB {
   }
   public void Dispose(){sensorSources.Dispose();if(counters!=null){counters.Dispose();counters=null;}}
   internal static bool UsedSensor(SensorReading reading){
-   return reading.Metric!=SensorMetric.Unknown || HwInfoSource.Classify(reading)!=SensorMetric.Unknown;
+   if(reading.Metric!=SensorMetric.Unknown)return true;
+   if(reading.Provider!=null)return false;
+   HwInfoSource.IdentifyGpu(reading);return HwInfoSource.Classify(reading)!=SensorMetric.Unknown;
   }
   public static double Clamp(double value){return Math.Max(0,Math.Min(100,value));}
   static string Model(SensorReading row,string prefix) {
@@ -120,15 +122,15 @@ namespace EmberRGB {
    // Legacy callers also construct raw HWiNFO rows. Real shared-memory
    // descriptors are classified once when the producer's table changes.
    foreach(var row in s.Sensors) {
-    if(row.Metric==SensorMetric.Unknown && row.Provider==null) row.Metric=HwInfoSource.Classify(row);
+    if(row.Metric==SensorMetric.Unknown && row.Provider==null) { HwInfoSource.IdentifyGpu(row);row.Metric=HwInfoSource.Classify(row); }
    }
    var readings=s.Sensors.Where(r=>r.HasValidValue).ToLookup(r=>r.Metric);
    Func<SensorMetric,SensorReading> first=metric=>readings[metric].FirstOrDefault();
    Func<SensorMetric,double?> value=metric=>Value(first(metric));
    var cpu=s.Sensors.FirstOrDefault(r=>r.Sensor!=null && r.Sensor.StartsWith("CPU [#0]: ",StringComparison.OrdinalIgnoreCase));
-   var gpu=s.Sensors.FirstOrDefault(r=>r.Metric>=SensorMetric.GpuTemperature && r.Metric<=SensorMetric.GpuMemoryAvailable);
+   var gpu=s.Sensors.FirstOrDefault(r=>r.IsGpuMetric && r.HasValidValue);
    s.CpuName=Model(cpu,"CPU [#0]: ")??"Processor";
-   s.GpuName=Model(gpu,"GPU [#0]: ")??"Graphics";
+   s.GpuName=gpu==null?"Graphics":gpu.GpuModel??gpu.Sensor??"Graphics";
    s.CpuTemperature=value(SensorMetric.CpuTemperature);
    s.GpuTemperature=value(SensorMetric.GpuTemperature);
    s.Gpu=value(SensorMetric.GpuLoad);
