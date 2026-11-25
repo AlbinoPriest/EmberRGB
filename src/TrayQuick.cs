@@ -133,11 +133,12 @@ namespace EmberRGB {
   async Task QuickSetPolling(int rate){
    if(quickMouse==null||!await operation.WaitAsync(0))return;
    int generation=mouseGeneration;
-   var pendingMouse=mousePending;CancelPendingMouseChange();try{busy=true;SelectionChanged();AmbientDraft();quickMouse=await Task.Run(()=>{using(var mouse=new RazerMouse()){var current=mouse.ReadQuickState();if(current.Polling!=rate)mouse.SetPolling(rate);var confirmed=mouse.ReadQuickState();if(confirmed.Polling!=rate)throw new IOException("Polling readback did not match.");return confirmed;}});quickMouseError=null;
+   int displayedRate=quickMouse.Polling;
+   var pendingMouse=mousePending;CancelPendingMouseChange();try{busy=true;SelectionChanged();AmbientDraft();quickMouse=await Task.Run(()=>{using(var mouse=new RazerMouse()){var current=mouse.ReadQuickState();if(current.Polling!=displayedRate && current.Polling!=rate)throw new IOException("Mouse polling changed since Quick access opened. Refresh before changing it.");if(current.Polling!=rate)mouse.SetPolling(rate);var confirmed=mouse.ReadQuickState();if(confirmed.Polling!=rate)throw new IOException("Polling readback did not match.");return confirmed;}});quickMouseError=null;
     if(generation!=mouseGeneration)throw new IOException("Devices changed. Refresh the mouse.");
     if(mouseState!=null){mouseState.Polling=quickMouse.Polling;mouseState.BatteryRaw=quickMouse.BatteryRaw;mouseState.Charging=quickMouse.Charging;mouseState.ChargeKnown=quickMouse.ChargeKnown;bool priorMouseSync=mouseSync;mouseSync=true;try{mouseRates[rate].IsChecked=true;}finally{mouseSync=priorMouseSync;}Find<TextBlock>("MouseBattery").Text=quickMouse.BatteryRaw<0?"—":quickMouse.BatteryPercent+"%";MouseDraft();}
     if(pendingMouse!=null&&mouseState!=null){pendingMouse.Polling=rate;if(!pendingMouse.Matches(mouseState)){mousePending=pendingMouse;mouseLiveTimer.Start();}}
-   }catch(Exception){quickMouse=null;quickMouseError="Couldn't confirm polling. Refresh to check the mouse.";}
+   }catch(Exception e){quickMouse=null;quickMouseError=e.GetBaseException().Message;mouseState=null;MarkHeaderBatteryUnavailable();Find<TextBlock>("MouseBattery").Text="—";Find<TextBlock>("MouseStatus").Text="Refresh to check the current polling setting.";}
    finally{busy=false;operation.Release();SelectionChanged();AmbientDraft();MouseDraft();UpdateTrayQuick();}
   }
   async Task ReadQuickAmbient(){

@@ -41,6 +41,8 @@ namespace EmberRGB {
     var data=new Interface(); data.Size=Marshal.SizeOf(data);
     if(!SetupDiEnumDeviceInterfaces(set,IntPtr.Zero,ref guid,i,ref data)) { if(Marshal.GetLastWin32Error()==259) break; throw new Win32Exception(); }
     uint length; SetupDiGetDeviceInterfaceDetail(set,ref data,IntPtr.Zero,0,out length,IntPtr.Zero);
+    // An interface can disappear between enumeration and the buffer-size query.
+    if (length < 8 || length > 65536) continue;
     IntPtr detail=Marshal.AllocHGlobal((int)length);
     try { Marshal.WriteInt32(detail,IntPtr.Size==8?8:6);
      if(!SetupDiGetDeviceInterfaceDetail(set,ref data,detail,length,out length,IntPtr.Zero)) continue;

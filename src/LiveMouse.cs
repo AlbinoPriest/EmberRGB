@@ -56,7 +56,7 @@ namespace EmberRGB {
     var state=await Task.Run(()=>{using(var mouse=new RazerMouse())return target.Apply(before,mouse.ReadState,mouse.SetDpi,mouse.SetPolling,mouse.SetIdle);});
     if(generation!=mouseGeneration)throw new IOException("Devices changed during the update. Refresh to check the current settings.");
     RenderMouse(state,mouseDraftRevision!=revision);Find<TextBlock>("MouseStatus").Text="Settings saved and confirmed by the mouse. You can close EmberRGB.";
-   }catch(Exception e){CancelPendingMouseChange();mouseState=null;Find<TextBlock>("MouseStatus").Text=e.GetBaseException().Message+" Some settings may already have changed; refresh to check.";}
+   }catch(Exception e){CancelPendingMouseChange();mouseState=null;quickMouse=null;quickMouseError="Refresh to check the current settings.";MarkHeaderBatteryUnavailable();Find<TextBlock>("MouseBattery").Text="—";Find<TextBlock>("MouseStatus").Text=e.GetBaseException().Message+" Some settings may already have changed; refresh to check.";}
    finally{mouseInFlight=null;mouseWriteActive=false;busy=false;SelectionChanged();MouseDraft();operation.Release();if(mousePending!=null)mouseLiveTimer.Start();}
   }
  }

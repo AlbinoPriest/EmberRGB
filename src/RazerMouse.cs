@@ -130,7 +130,8 @@ namespace EmberRGB {
   }
   // Windows owns the input collection. Zero desired access permits feature reports
   // without opening an input stream, replacing a driver or intercepting input.
-  public RazerMouse(bool describeOtherModels = false) {
+  public RazerMouse() : this(false) { }
+  public RazerMouse(bool describeOtherModels) {
    foreach(string name in new[]{"RazerSynapse","RazerAppEngine","Razer Synapse","RzEngineMon"}){
     var found = Process.GetProcessesByName(name);
     foreach (var process in found) process.Dispose();

@@ -66,7 +66,10 @@ namespace EmberRGB {
    bool changed=mouseState!=null&&(x!=mouseState.DpiX||y!=mouseState.DpiY||hz!=mouseState.Polling||idle!=mouseState.IdleSeconds);
    Find<Button>("MouseApply").IsEnabled=!busy&&mouseState!=null&&valid&&changed;
    Find<Button>("MouseRefresh").IsEnabled=!busy;
-   Find<StackPanel>("MouseInputs").Visibility=mouseState==null ? Visibility.Collapsed : Visibility.Visible;
+   var availability = mouseState==null ? Visibility.Collapsed : Visibility.Visible;
+   Find<Border>("MouseControls").Visibility=availability;
+   Find<Expander>("MouseOnboard").Visibility=availability;
+   Find<TextBlock>("MouseInstructions").Visibility=availability;
    Find<StackPanel>("MouseInputs").IsEnabled=(!busy||mouseWriteActive)&&mouseState!=null;
    Find<TextBlock>("MouseSummary").Text=mouseState==null?"Refresh to read your mouse settings.":!valid?"Check your settings":mouseWriteActive||mousePending!=null?"Saving your mouse settings…":changed?"Finish editing to save":"Your mouse is up to date";
    Find<TextBlock>("MouseHint").Text=mouseState==null?"Your existing settings stay as they are.":!valid?"DPI: 100–35,000. Sleep: 1–15 minutes.":"Polling saves immediately. Press Enter or leave a DPI/sleep field to save it.";
