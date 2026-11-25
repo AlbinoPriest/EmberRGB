@@ -4,11 +4,33 @@ on:
     branches: [main]
 permissions:
   contents: read
-concurrency:
-  group: windows-candidate-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
 jobs:
+  changes:
+    if: github.head_ref == 'feature/bundled-hardware' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      profile: ${{ steps.paths.outputs.profile }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: paths
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ -z "$BEFORE" ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "profile=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BEFORE" HEAD -- src helpers/NetworkEntry.cs helpers/HomeAssistantEntry.cs build.ps1 Measure-FullStack.ps1 tests/Measure-HelperRunner.ps1 tests/Measure-Runner.ps1 tests/HomeAssistantTests.cs; then
+            echo "profile=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "profile=true" >> "$GITHUB_OUTPUT"
+          fi
   windows:
+    concurrency:
+      group: candidate-build-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     if: github.head_ref == 'feature/bundled-hardware' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: windows-2022
     timeout-minutes: 75
@@ -82,7 +104,11 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
   profile:
-    if: github.head_ref == 'feature/bundled-hardware' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: changes
+    if: needs.changes.outputs.profile == 'true'
+    concurrency:
+      group: candidate-resources-${{ github.event.pull_request.number }}-${{ matrix.workload }}
+      cancel-in-progress: false
     runs-on: windows-2022
     timeout-minutes: 45
     strategy:
