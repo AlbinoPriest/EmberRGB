@@ -123,3 +123,21 @@ Device lighting coalesces the newest edit for each target at intervals of at lea
 ### 0.12.0 manual updates
 
 Release checks and downloads run only after an explicit Preferences action; there is no periodic checker or updater service. GitHub CLI may run briefly for authenticated private release access. The native helper exists only during installation and exits after restarting the app. Update work can temporarily allocate download/decompression buffers and disk backups; it is not included in previous idle/resource measurements. No new capture or sensor polling is added.
+
+### 0.13.1 monitoring and Home Assistant — 2 November 2026
+
+Actual 30.74-second sample on 24 logical processors, with the Monitoring page visible at its saved one-second refresh, automatic app traffic enabled, screen sync running, and existing HASS.Agent/remote-access processes left active. No UI inspection or interaction occurred during the interval after opening Monitoring. This is an observed workload, not a controlled before/after comparison or a CAM benchmark.
+
+| Component | Whole-machine CPU | Working set MiB | Private resident MiB | Private commit MiB |
+|---|---:|---:|---:|---:|
+| EmberRGB desktop | 1.036% | 146.92 | 69.19 | 143.16 |
+| App traffic helper | Below timer resolution | 27.39 | 6.67 | 21.06 |
+| Home Assistant helper | Below timer resolution | 31.73 | 6.68 | 21.43 |
+| AmbientLite | 0.070% | 133.65 | 60.20 | 199.30 |
+| OpenRGB, two existing processes | 0.371% | 72.77 | 6.17 | 44.64 |
+| HWiNFO | 0.250% | 14.33 | 11.55 | 75.95 |
+| Combined core above | 1.726% | 426.79 | 160.46 | 505.54 |
+
+The existing HASS.Agent client/satellite together measured 0.047% CPU, 280.03 MiB working set and 73.53 MiB private resident memory in the same interval. They remain running pending shutdown/wake/cold-boot acceptance, so their resources have not actually been freed. RustDesk/TeamViewer and shared Stream Deck components are recorded separately by the measurement script; remote access remains a real dependency, not functionality absorbed into the EmberRGB process.
+
+Working-set sums include shared pages; private resident and private commit measure different things. Zero sampled CPU time means below this short measurement's counter resolution, not zero overhead. These figures do not establish long-duration idle or minimized usage, the incremental CPU cost of the new monitoring fields, or savings from removing apps. The measurement script now includes the optional bridge and the actual HASS.Agent/RustDesk/TeamViewer service PIDs, excluding stopped services with PID zero.

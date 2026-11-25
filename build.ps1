@@ -1,16 +1,17 @@
-﻿param([string]$OutputDirectory)
+param([string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $OutputDirectory = Join-Path $PSScriptRoot 'bin' }
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
-$refs = @('System.dll','System.Core.dll','System.Xml.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll','Microsoft.CSharp.dll','System.Management.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Xaml.dll','System.Runtime.Serialization.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll') | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
+$refs = @('System.dll','System.Core.dll','System.Xml.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll','Microsoft.CSharp.dll','System.Management.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Xaml.dll','System.Runtime.Serialization.dll','System.Security.dll','System.ServiceProcess.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll') | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 $source = Get-ChildItem (Join-Path $PSScriptRoot 'src') -Filter '*.cs' | ForEach-Object FullName
 $icon = Join-Path $PSScriptRoot 'assets\EmberRGB.ico'
-if (!(Test-Path -LiteralPath $icon)) { & (Join-Path $PSScriptRoot 'Make-Icon.ps1') }
-& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:winexe ('/out:' + (Join-Path $OutputDirectory 'EmberRGB.exe')) ('/win32icon:'+$icon) ('/resource:'+$icon+',Ember.Icon') ('/resource:' + (Join-Path $PSScriptRoot 'src\MainWindow.xaml') + ',Ember.UI') @refs @source
+& (Join-Path $PSScriptRoot 'Make-Icon.ps1')
+$refs += @(('/resource:' + (Join-Path $PSScriptRoot 'assets\Lantern-small.svg') + ',Ember.Mark'), ('/resource:' + (Join-Path $PSScriptRoot 'assets\EmberRGB.Tray.ico') + ',Ember.TrayIcon'))
+& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:winexe ('/out:' + (Join-Path $OutputDirectory 'EmberRGB.exe')) ('/win32icon:'+$icon) ('/win32manifest:'+(Join-Path $PSScriptRoot 'assets\app.manifest')) ('/resource:'+$icon+',Ember.Icon') ('/resource:' + (Join-Path $PSScriptRoot 'src\MainWindow.xaml') + ',Ember.UI') @refs @source
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 foreach ($test in @('Discover','ProbeAura','ProtocolTests','ProbeVia','ProbeMonitor','SdkProbe','SdkTests','ViaProbe','ViaTests','MouseProbe','MouseTests','MouseHardwareTest')) {
- $files = @((Join-Path $PSScriptRoot 'src\RazerMouse.cs'),(Join-Path $PSScriptRoot 'src\ViaKeyboard.cs'),(Join-Path $PSScriptRoot 'src\OpenRgb.cs'),(Join-Path $PSScriptRoot 'src\Hid.cs'),(Join-Path $PSScriptRoot 'src\Lighting.cs'),(Join-Path $PSScriptRoot 'src\Aura.cs'),(Join-Path $PSScriptRoot 'src\AuraMonitor.cs'),(Join-Path $PSScriptRoot ('tests\'+$test+'.cs')))
+ $files = @((Join-Path $PSScriptRoot 'src\RazerMouse.cs'),(Join-Path $PSScriptRoot 'src\ZoneColour.cs'),(Join-Path $PSScriptRoot 'src\ViaKeyboard.cs'),(Join-Path $PSScriptRoot 'src\OpenRgb.cs'),(Join-Path $PSScriptRoot 'src\Hid.cs'),(Join-Path $PSScriptRoot 'src\Lighting.cs'),(Join-Path $PSScriptRoot 'src\Aura.cs'),(Join-Path $PSScriptRoot 'src\AuraMonitor.cs'),(Join-Path $PSScriptRoot ('tests\'+$test+'.cs')))
  & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe ('/out:'+(Join-Path $OutputDirectory ($test+'.exe'))) @files
  if ($LASTEXITCODE -ne 0) { throw "Build failed: $test" }
 }
@@ -52,7 +53,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Theme interaction checks could not build' }
 & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:NetworkRegistrationTests ('/out:'+(Join-Path $OutputDirectory 'NetworkRegistrationTests.exe')) @refs @source (Join-Path $PSScriptRoot 'tests\NetworkRegistrationTests.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Network registration checks could not build' }
 
-foreach ($test in @('LiveLightingTests','AmbientLiveTests','LiveMouseTests','LightingLayoutTests')) {
+foreach ($test in @('LiveLightingTests','AmbientLiveTests','AmbientRecoveryTests','LiveMouseTests','LightingLayoutTests')) {
  & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe ('/main:'+$test) ('/out:'+(Join-Path $OutputDirectory ($test+'.exe'))) ('/resource:'+(Join-Path $PSScriptRoot 'src\MainWindow.xaml')+',Ember.UI') @refs @source (Join-Path $PSScriptRoot ('tests\'+$test+'.cs'))
  if ($LASTEXITCODE -ne 0) { throw "Live control checks could not build: $test" }
 }
@@ -62,3 +63,13 @@ if ($LASTEXITCODE -ne 0) { throw 'Update helper could not build' }
 
 & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:UpdaterTests ('/out:'+(Join-Path $OutputDirectory 'UpdaterTests.exe')) @refs @source (Join-Path $PSScriptRoot 'tests\UpdaterTests.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Updater checks could not build' }
+
+foreach ($test in @('MonitoringRefinementTests','DisplayTests','DisplayLayoutTests','HomeAssistantTests','IntegrationShellTests')) {
+ $testSource = Join-Path $PSScriptRoot ('tests\'+$test+'.cs')
+ if (!(Test-Path -LiteralPath $testSource)) { continue }
+ & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe ('/main:'+$test) ('/out:'+(Join-Path $OutputDirectory ($test+'.exe'))) ('/resource:'+(Join-Path $PSScriptRoot 'src\MainWindow.xaml')+',Ember.UI') @refs @source $testSource
+ if ($LASTEXITCODE -ne 0) { throw "Integration checks could not build: $test" }
+}
+$homeAssistantSources = @('HomeAssistantProtocol.cs','HomeAssistantMqtt.cs','HomeAssistantBridge.cs','HomeAssistantSetup.cs','RemoteAccessControl.cs') | ForEach-Object { Join-Path $PSScriptRoot ('src\'+$_) }
+& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:EmberRGB.HomeAssistantService ('/out:'+(Join-Path $OutputDirectory 'EmberRGB.HomeAssistant.exe')) @refs @homeAssistantSources (Join-Path $PSScriptRoot 'src\AssemblyInfo.cs') (Join-Path $PSScriptRoot 'helpers\HomeAssistantEntry.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Home Assistant service helper could not build' }

@@ -6,6 +6,13 @@ using System.Runtime.Serialization.Json;
 using System.Text.RegularExpressions;
 
 namespace EmberRGB {
+ [DataContract] public sealed class SceneProfile {
+  [DataMember] public string Name, Executable, AmbientMode, AmbientColour;
+  [DataMember] public List<LightingPreset> Lighting;
+  [DataMember] public int AmbientBrightness, DpiX, DpiY, Polling;
+  [DataMember] public bool AmbientRunning;
+  [DataMember(EmitDefaultValue=false)] public bool AnySteamGame;
+ }
  [DataContract] public sealed class LightingPreset {
   [DataMember] public string Name;
   [DataMember] public string Colour;
@@ -27,6 +34,12 @@ namespace EmberRGB {
   [DataMember] public bool WindowMaximized;
   [DataMember] public bool AppNetworkEnabled;
   [DataMember] public bool? SidebarExpanded;
+  [DataMember] public string Appearance;
+  [DataMember(EmitDefaultValue=false)] public string MonitoringLayout;
+  [DataMember] public string[] AppearanceColors;
+  [DataMember(EmitDefaultValue=false)] public List<SceneProfile> Scenes;
+  [DataMember] public bool AutoScenes;
+  [DataMember(EmitDefaultValue=false)] public SceneProfile PendingSceneRestore;
   [OnDeserializing] void MonitoringDefaults(StreamingContext context){DeviceStates=new List<LightingPreset>();ShowDashboardOnStartup=true;MonitorSeconds=1;WindowLeft=0.5;WindowTop=0.5;WindowWidth=1240;WindowHeight=800;}
   [OnDeserialized] void UpgradeAmbientLaunch(StreamingContext context){
    // Older previews did not record an explicit choice. The unified app now

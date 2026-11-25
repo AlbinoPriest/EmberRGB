@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 
 namespace EmberRGB {
  public sealed class AuraZone {
+  public ZoneColour Colour;
   public string Name,Key,DeviceName; public int Channel,Start,Count;
   public override string ToString() { return Name; }
  }

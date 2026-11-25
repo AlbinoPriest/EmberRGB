@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Implements the public OpenRGB SDK v2 wire format (compatible with server v6).
 // Format reference: OpenRGB NetworkProtocol and RGBController serializers.
 // Copyright OpenRGB contributors; see THIRD-PARTY-NOTICES.md.
@@ -21,7 +21,19 @@ namespace EmberRGB {
  }
  public sealed class OpenRgb : IDisposable {
   TcpClient client;NetworkStream stream;public uint ServerVersion {get;private set;}
-  public void Connect(){client=new TcpClient();var connect=client.ConnectAsync("127.0.0.1",6742);if(!connect.Wait(3000)){Dispose();throw new IOException("OpenRGB's local SDK is unavailable. Start its service or enable the SDK server on 127.0.0.1:6742.");}connect.GetAwaiter().GetResult();client.NoDelay=true;client.ReceiveTimeout=3000;client.SendTimeout=3000;stream=client.GetStream();Send(0,40,BitConverter.GetBytes((uint)2));ServerVersion=BitConverter.ToUInt32(Receive(0,40),0);if(ServerVersion<2)throw new IOException("OpenRGB SDK version 2 or later is required.");Send(0,50,Encoding.UTF8.GetBytes("EmberRGB\0"));}
+  readonly int port;
+  public OpenRgb() : this(6742) { }
+  internal OpenRgb(int port) { this.port = port; }
+  internal bool IsConnected {
+   get {
+    try {
+     var socket = client == null ? null : client.Client;
+     return socket != null && (!socket.Poll(0, SelectMode.SelectRead) || socket.Available > 0);
+    } catch (SocketException) { return false; }
+    catch (ObjectDisposedException) { return false; }
+   }
+  }
+  public void Connect(){client=new TcpClient();var connect=client.ConnectAsync("127.0.0.1",port);if(!connect.Wait(3000)){Dispose();throw new IOException("OpenRGB's local SDK is unavailable. Start its service or enable the SDK server on 127.0.0.1:6742.");}connect.GetAwaiter().GetResult();client.NoDelay=true;client.ReceiveTimeout=3000;client.SendTimeout=3000;stream=client.GetStream();Send(0,40,BitConverter.GetBytes((uint)2));ServerVersion=BitConverter.ToUInt32(Receive(0,40),0);if(ServerVersion<2)throw new IOException("OpenRGB SDK version 2 or later is required.");Send(0,50,Encoding.UTF8.GetBytes("EmberRGB\0"));}
   void Send(uint device,uint command,byte[] body){using(var m=new MemoryStream())using(var w=new BinaryWriter(m)){w.Write(Encoding.ASCII.GetBytes("ORGB"));w.Write(device);w.Write(command);w.Write((uint)body.Length);w.Write(body);var p=m.ToArray();stream.Write(p,0,p.Length);}}
   byte[] Exact(int length){byte[] b=new byte[length];int p=0;while(p<length){int n=stream.Read(b,p,length-p);if(n==0)throw new IOException("OpenRGB disconnected.");p+=n;}return b;}
   byte[] Receive(uint device,uint command){for(int i=0;i<128;i++){var h=Exact(16);if(Encoding.ASCII.GetString(h,0,4)!="ORGB")throw new IOException("Invalid OpenRGB header.");uint length=BitConverter.ToUInt32(h,12);if(length>4*1024*1024)throw new IOException("OpenRGB packet exceeds the size limit.");var b=Exact((int)length);if(BitConverter.ToUInt32(h,8)==command && BitConverter.ToUInt32(h,4)==device)return b;}throw new IOException("OpenRGB did not return the requested data.");}
@@ -47,14 +59,15 @@ namespace EmberRGB {
    var colours=(uint[])current.Colours.Clone();foreach(var item in selected)for(int i=current.Zones[item.Key].Start;i<current.Zones[item.Key].Start+current.Zones[item.Key].Count;i++)colours[i]=item.Value;
    return new ZoneUpdate{Current=current,ModeIndex=modeIndex,Mode=mode,Colours=colours,Selected=selected};
   }
-  public void Apply(RgbDevice device,IEnumerable<int> zoneIds,uint colour,string effect){ApplyZones(device,zoneIds.Distinct().ToDictionary(z=>z,z=>colour),effect);}
-  public void ApplyZones(RgbDevice device,IDictionary<int,uint> zoneColours,string effect){
+  public RgbDevice Apply(RgbDevice device,IEnumerable<int> zoneIds,uint colour,string effect){return ApplyZones(device,zoneIds.Distinct().ToDictionary(z=>z,z=>colour),effect);}
+  public RgbDevice ApplyZones(RgbDevice device,IDictionary<int,uint> zoneColours,string effect){
    // Refresh by stable identity before every write: SDK v2 IDs can change on hotplug.
    var matches=Discover().Where(d=>d.Key==device.Key).ToArray();if(matches.Length!=1)throw new IOException("The selected device changed or disconnected. Reconnect the backend.");var plan=PrepareZones(device,matches[0],zoneColours,effect);var current=plan.Current;uint colour=plan.Selected.Values.First();
    // Stage the complete desired per-LED frame, then switch mode once. No SaveMode/flash write.
    if(plan.Mode.Fields[8]==1){using(var m=new MemoryStream())using(var w=new BinaryWriter(m)){w.Write((uint)(6+plan.Colours.Length*4));w.Write((ushort)plan.Colours.Length);foreach(uint c in plan.Colours)w.Write(c);Send(current.Id,1050,m.ToArray());}}
    Send(current.Id,1101,ModePacket(plan.ModeIndex,plan.Mode,colour));
    var check=ReadDevice(current.Id);if(check.Key!=current.Key||check.Active!=(uint)plan.ModeIndex)throw new IOException("OpenRGB did not retain the requested mode.");if(plan.Mode.Fields[8]==1){foreach(var item in plan.Selected)for(int i=check.Zones[item.Key].Start;i<check.Zones[item.Key].Start+check.Zones[item.Key].Count;i++)if(check.Colours[i]!=item.Value)throw new IOException("OpenRGB colour readback did not match.");}else if(plan.Mode.Fields[8]==2&&check.Modes[plan.ModeIndex].Colours.Any(c=>c!=colour))throw new IOException("OpenRGB mode colour readback did not match.");
+   return check;
   }
 
   public void Dispose(){if(client!=null)client.Close();stream=null;}

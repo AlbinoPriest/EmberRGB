@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -56,6 +56,7 @@ namespace EmberRGB {
  public sealed class MonitorSnapshot {
   public double? Cpu,Gpu,CpuTemperature,GpuTemperature,CpuClock,GpuClock,CpuFan,GpuFan;
   public double? CpuEClock,GpuHotspot,GpuMemoryClock,CpuAverageClock,CpuEffectiveClock,CpuUtility,CpuPower,GpuPower,PsuPowerOut,PsuPowerIn,CoolantTemperature;
+  public double? MemoryDataRate,GpuMemoryAllocated,GpuMemoryTotal;public string MemoryDataRateSource;public List<MonitorLink> Links=new List<MonitorLink>();
   public string CpuClockLabel="Fastest core",PsuName,CoolantSource;public bool PsuPowerInEstimated;
   public List<SensorReading> CpuCoreClocks=new List<SensorReading>();
   public ulong MemoryTotal,MemoryAvailable;public double? Download,Upload;
@@ -76,9 +77,10 @@ namespace EmberRGB {
    long idle,kernel,user;if(GetSystemTimes(out idle,out kernel,out user)){long total=kernel+user;if(lastTotal>0&&total>lastTotal)result.Cpu=Clamp(100.0*(total-lastTotal-(idle-lastIdle))/(total-lastTotal));lastIdle=idle;lastTotal=total;}
    var memory=new Memory{Length=(uint)Marshal.SizeOf(typeof(Memory))};if(GlobalMemoryStatusEx(ref memory)){result.MemoryTotal=memory.TotalPhysical;result.MemoryAvailable=memory.AvailablePhysical;}
    ReadSensorFeed(result,cpuFanKey,gpuFanKey);
+   var configuration=MonitorMemoryConfiguration.Current;if(configuration.Ddr){var clockReading=result.Sensors.FirstOrDefault(r=>r.Sensor.Equals("Memory Timings",StringComparison.OrdinalIgnoreCase)&&r.Label=="Memory Clock"&&r.Unit=="MHz"&&r.Value>0);result.MemoryDataRate=clockReading!=null?(double?)(clockReading.Value*2):configuration.DataRate;result.MemoryDataRateSource=clockReading!=null?"Live DDR memory clock × 2, from HWiNFO":"Configured DDR transfer rate, reported by firmware";}
    double received=0,sent=0;bool hasNetwork=false;var active=new HashSet<string>();
    try{foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces().Where(a=>a.OperationalStatus==OperationalStatus.Up&&(a.NetworkInterfaceType==NetworkInterfaceType.Ethernet||a.NetworkInterfaceType==NetworkInterfaceType.Wireless80211)&&a.Description.IndexOf("virtual",StringComparison.OrdinalIgnoreCase)<0)){
-    try{var stats=adapter.GetIPStatistics();Tuple<long,long> old;active.Add(adapter.Id);if(lastTime>0&&now>lastTime&&network.TryGetValue(adapter.Id,out old)&&stats.BytesReceived>=old.Item1&&stats.BytesSent>=old.Item2){received+=(stats.BytesReceived-old.Item1)/(now-lastTime);sent+=(stats.BytesSent-old.Item2)/(now-lastTime);hasNetwork=true;}network[adapter.Id]=Tuple.Create(stats.BytesReceived,stats.BytesSent);}catch{}
+    try{var stats=adapter.GetIPStatistics();result.Links.Add(new MonitorLink{Name=adapter.Name,Type=adapter.NetworkInterfaceType==NetworkInterfaceType.Wireless80211?"Wi-Fi":"Ethernet",BitsPerSecond=adapter.Speed});Tuple<long,long> old;active.Add(adapter.Id);if(lastTime>0&&now>lastTime&&network.TryGetValue(adapter.Id,out old)&&stats.BytesReceived>=old.Item1&&stats.BytesSent>=old.Item2){received+=(stats.BytesReceived-old.Item1)/(now-lastTime);sent+=(stats.BytesSent-old.Item2)/(now-lastTime);hasNetwork=true;}network[adapter.Id]=Tuple.Create(stats.BytesReceived,stats.BytesSent);}catch{}
    }}catch{}foreach(var key in network.Keys.Where(k=>!active.Contains(k)).ToArray())network.Remove(key);lastTime=now;if(hasNetwork){result.Download=received;result.Upload=sent;}
    if(now-lastProcessTime>=3||processes.Count==0){processes=ReadProcesses(now);apps=AppUsageGroups.Group(processes);lastProcessTime=now;}result.Processes=processes;result.Apps=apps;result.ProcessStatus=ProcessStatus;
    if(now-lastDisk>=30){var found=new List<DiskUsage>();foreach(var drive in DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed)){try{if(drive.IsReady)found.Add(new DiskUsage{Name=drive.Name,Total=drive.TotalSize,Free=drive.TotalFreeSpace});}catch{}}disks=found;lastDisk=now;}result.Disks=disks;
@@ -91,7 +93,7 @@ namespace EmberRGB {
    catch(Exception e){if(counters!=null){counters.Dispose();counters=null;}ProcessStatus=e.Message;return new List<ProcessUsage>();}
   }
   public void Dispose(){if(counters!=null){counters.Dispose();counters=null;}}
-  internal static bool UsedSensor(SensorReading r){return r.Unit=="RPM"||(r.Sensor.StartsWith("CPU [#0]",StringComparison.OrdinalIgnoreCase)&&(r.Label=="CPU Package"||r.Label=="CPU Package Power"||r.Label=="Total CPU Utility"||(r.Unit=="MHz"&&(RegularCoreClock(r)||r.Label=="Average Effective Clock"))))||(r.Sensor.StartsWith("GPU [#0]",StringComparison.OrdinalIgnoreCase)&&(r.Label=="GPU Temperature"||r.Label=="GPU Core Load"||r.Label=="GPU Clock"||r.Label=="GPU Hot Spot Temperature"||r.Label=="GPU Memory Clock"||r.Label=="GPU Power"))||(r.Unit=="W"&&(r.Label=="PSU Power Out"||r.Label=="PSU Power In"||r.Label=="PSU Power In (est)"))||(r.Sensor.StartsWith("ASUS EC:",StringComparison.OrdinalIgnoreCase)&&r.Label.Equals("Water In T Sensor",StringComparison.OrdinalIgnoreCase)&&r.Unit.Contains("C"));}
+  internal static bool UsedSensor(SensorReading r){return (r.Sensor.Equals("Memory Timings",StringComparison.OrdinalIgnoreCase)&&r.Label=="Memory Clock"&&r.Unit=="MHz")||r.Unit=="RPM"||(r.Sensor.StartsWith("CPU [#0]",StringComparison.OrdinalIgnoreCase)&&(r.Label=="CPU Package"||r.Label=="CPU Package Power"||r.Label=="Total CPU Utility"||(r.Unit=="MHz"&&(RegularCoreClock(r)||r.Label=="Average Effective Clock"))))||(r.Sensor.StartsWith("GPU [#0]",StringComparison.OrdinalIgnoreCase)&&(r.Label=="GPU Temperature"||r.Label=="GPU Core Load"||r.Label=="GPU Clock"||r.Label=="GPU Hot Spot Temperature"||r.Label=="GPU Memory Clock"||r.Label=="GPU Power"||r.Label=="GPU Memory Allocated"||r.Label=="GPU Memory Available"))||(r.Unit=="W"&&(r.Label=="PSU Power Out"||r.Label=="PSU Power In"||r.Label=="PSU Power In (est)"))||(r.Sensor.StartsWith("ASUS EC:",StringComparison.OrdinalIgnoreCase)&&r.Label.Equals("Water In T Sensor",StringComparison.OrdinalIgnoreCase)&&r.Unit.Contains("C"));}
   static bool RegularCoreClock(SensorReading r){return r.Unit=="MHz"&&r.Label.EndsWith(" Clock",StringComparison.Ordinal)&&r.Label.IndexOf("Effective",StringComparison.OrdinalIgnoreCase)<0&&(r.Label.StartsWith("P-core ",StringComparison.Ordinal)||r.Label.StartsWith("E-core ",StringComparison.Ordinal)||r.Label.StartsWith("Core ",StringComparison.Ordinal));}
   public static double Clamp(double value){return Math.Max(0,Math.Min(100,value));}
   static double? Find(MonitorSnapshot s,Func<SensorReading,bool> predicate){var reading=s.Sensors.FirstOrDefault(predicate);return reading==null?(double?)null:reading.Value;}
@@ -109,6 +111,7 @@ namespace EmberRGB {
    var psuOut=s.Sensors.FirstOrDefault(r=>r.Label=="PSU Power Out"&&r.Unit=="W"&&r.Value>=0);var psuIn=s.Sensors.FirstOrDefault(r=>(psuOut==null||r.Sensor==psuOut.Sensor)&&r.Label=="PSU Power In"&&r.Unit=="W"&&r.Value>=0)??s.Sensors.FirstOrDefault(r=>(psuOut==null||r.Sensor==psuOut.Sensor)&&r.Label=="PSU Power In (est)"&&r.Unit=="W"&&r.Value>=0);s.PsuPowerOut=psuOut==null?(double?)null:psuOut.Value;s.PsuPowerIn=psuIn==null?(double?)null:psuIn.Value;s.PsuPowerInEstimated=psuIn!=null&&psuIn.Label=="PSU Power In (est)";s.PsuName=psuOut!=null?psuOut.Sensor:psuIn!=null?psuIn.Sensor:null;
    var coolant=s.Sensors.FirstOrDefault(r=>r.Sensor.StartsWith("ASUS EC:",StringComparison.OrdinalIgnoreCase)&&r.Label.Equals("Water In T Sensor",StringComparison.OrdinalIgnoreCase)&&r.Unit.Contains("C"));s.CoolantTemperature=coolant==null?(double?)null:coolant.Value;s.CoolantSource=coolant==null?null:coolant.Sensor+" · "+coolant.Label;
    s.GpuClock=Find(s,r=>gpu(r)&&r.Label=="GPU Clock"&&r.Unit=="MHz");
+   var allocated=Find(s,r=>gpu(r)&&r.Label=="GPU Memory Allocated"&&r.Unit=="MB"&&r.Value>=0);var available=Find(s,r=>gpu(r)&&r.Label=="GPU Memory Available"&&r.Unit=="MB"&&r.Value>=0);s.GpuMemoryAllocated=allocated.HasValue?allocated.Value*1048576:(double?)null;s.GpuMemoryTotal=allocated.HasValue&&available.HasValue?(allocated.Value+available.Value)*1048576:(double?)null;
    s.CpuFan=String.IsNullOrEmpty(cpuFanKey)?Find(s,r=>r.Label=="CPU"&&r.Unit=="RPM"&&r.Sensor.IndexOf("Nuvoton",StringComparison.OrdinalIgnoreCase)>=0):Find(s,r=>r.Key==cpuFanKey&&r.Unit=="RPM");
    s.GpuFan=String.IsNullOrEmpty(gpuFanKey)?null:Find(s,r=>r.Key==gpuFanKey&&r.Unit=="RPM");
   }

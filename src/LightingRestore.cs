@@ -41,25 +41,29 @@ namespace EmberRGB {
   void CancelRestore(){restoreGeneration++;}
   async Task RestoreSavedLighting(){
    if(!settings.Restore||settings.Last==null||quitting)return;
-   int generation=++restoreGeneration;var restore=new LightingRestore(LightingStateMemory.Saved(settings));
-   Func<bool> cancelled=()=>generation!=restoreGeneration||quitting||!settings.Restore;
-   int[] delays={0,2000,4000,8000,15000,30000,30000};
-   StartupLog.Write("RGB restore requested; targets="+restore.Remaining);
-   for(int attempt=0;attempt<delays.Length;attempt++){
-    if(delays[attempt]>0)await Task.Delay(delays[attempt]);if(cancelled())return;
-    await Connect(false,true);if(cancelled())return;
-    await operation.WaitAsync();
-    try{
-     if(cancelled())return;
-     busy=true;SelectionChanged();
-     if(aura!=null)await restore.ApplyAvailable(aura,cancelled);
-     StartupLog.Write("RGB restore attempt="+(attempt+1)+"; applied="+restore.Applied+"; remaining="+restore.Remaining+"; error="+(restore.Error??(aura==null?"lighting backend unavailable":"none")));
-     if(cancelled())return;
-     if(restore.Remaining==0){dirty=false;State("Lighting restored","Your saved colours are applied.");return;}
-     State("Waiting for saved lighting devices",restore.Remaining+" saved zone(s) still unavailable. "+(restore.Error??"Retrying shortly."));
-    }finally{busy=false;SelectionChanged();operation.Release();}
-   }
-   if(!cancelled())State("Some saved lighting could not be restored","Refresh devices when they are ready. Your saved selection is preserved.");
+   if (restoringLighting) return;
+   restoringLighting = true;
+   try {
+    int generation=++restoreGeneration;var restore=new LightingRestore(LightingStateMemory.Saved(settings));
+    Func<bool> cancelled=()=>generation!=restoreGeneration||quitting||!settings.Restore;
+    int[] delays={0,2000,4000,8000,15000,30000,30000};
+    StartupLog.Write("RGB restore requested; targets="+restore.Remaining);
+    for(int attempt=0;attempt<delays.Length;attempt++){
+     if(delays[attempt]>0)await Task.Delay(delays[attempt]);if(cancelled())return;
+     await Connect(false,true);if(cancelled())return;
+     await operation.WaitAsync();
+     try{
+      if(cancelled())return;
+      busy=true;SelectionChanged();
+      if(aura!=null)await restore.ApplyAvailable(aura,cancelled);
+      StartupLog.Write("RGB restore attempt="+(attempt+1)+"; applied="+restore.Applied+"; remaining="+restore.Remaining+"; error="+(restore.Error??(aura==null?"lighting backend unavailable":"none")));
+      if(cancelled())return;
+      if(restore.Remaining==0){dirty=false;State("Lighting restored","Your saved colours are applied.");return;}
+      State("Waiting for saved lighting devices",restore.Remaining+" saved zone(s) still unavailable. "+(restore.Error??"Retrying shortly."));
+     }finally{busy=false;SelectionChanged();operation.Release();}
+    }
+    if(!cancelled())State("Some saved lighting could not be restored","EmberRGB will reconnect if OpenRGB becomes available.");
+   } finally { restoringLighting = false; }
   }
  }
 }

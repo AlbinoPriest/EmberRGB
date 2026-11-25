@@ -1,0 +1,385 @@
+diff --git a/AmbientControlProtocol.cs b/AmbientControlProtocol.cs
+index 06c2268..d98aaf0 100644
+--- a/AmbientControlProtocol.cs
++++ b/AmbientControlProtocol.cs
+@@ -14,6 +14,7 @@ namespace AmbientLite.Control {
+   [DataMember] public string Mode,Colour,Monitor;
+   [DataMember] public int Brightness,Smoothing,Rate,Top,Side;
+   [DataMember(EmitDefaultValue=false)] public int? Warmth;
++  [DataMember(EmitDefaultValue=false)] public bool? IgnoreBlackBars, HdrToneMapping;
+   [DataMember] public bool Reverse,Compatibility,OffOnExit,StartInTray,StartLighting,StartWithWindows;
+  }
+  [DataContract] public sealed class Display {
+@@ -31,6 +32,15 @@ namespace AmbientLite.Control {
+   [DataMember] public string Error,AppVersion,Title,Detail,SettingsKey;
+   [DataMember] public Options Settings;
+   [DataMember] public Display[] Displays;
++  [DataMember(EmitDefaultValue=false)] public CapturePreview Preview;
++  [DataMember(EmitDefaultValue=false)] public bool CaptureCalibration;
++ }
++ [DataContract] public sealed class CapturePreview {
++  public const int Width=96, Height=48, SourceWidth=256, SourceHeight=128;
++  [DataMember] public string Pixels, Strip, Monitor;
++  [DataMember] public int Left,Top,Right,Bottom,SideLeds,TopLeds;
++  [DataMember(EmitDefaultValue=false)] public int DisplayWidth,DisplayHeight;
++  [DataMember] public bool Reverse, Hdr;
+  }
+  public static class Wire {
+   public const int Limit=16384;
+diff --git a/AmbientLite.cs b/AmbientLite.cs
+index 2da29db..e92194b 100644
+--- a/AmbientLite.cs
++++ b/AmbientLite.cs
+@@ -58,20 +58,47 @@ sealed class Hid : IDisposable {
+ }
+ 
+ sealed class Capture : ILightingCapture {
+- public const int W=256,H=128;readonly byte[] pixels=new byte[W*H*4];readonly bool compatibility;DesktopCapture gpu;LegacyCapture gdi;readonly Stopwatch clock=Stopwatch.StartNew();long retryAt;bool initialized;
++ public const int W=256,H=128;readonly byte[] pixels=new byte[W*H*4];readonly bool compatibility,toneMapping;readonly BlackBarDetector blackBars=new BlackBarDetector();Rectangle sampleRegion=new Rectangle(0,0,W,H);public bool IgnoreBlackBars;DesktopCapture gpu;LegacyCapture gdi;readonly Stopwatch clock=Stopwatch.StartNew();long retryAt;bool initialized;
+  public string Backend{get{return compatibility?"Compatibility capture":"Smooth capture";}}
+  public int Readbacks{get{return gpu==null?0:gpu.Readbacks;}}
+  public int BusySkips{get{return gpu==null?0:gpu.BusySkips;}}
+  public void Pause(){if(gpu!=null)gpu.Pause();}
+- public Capture(bool compatibility=false){this.compatibility=compatibility;}
++ public Capture(bool compatibility=false,bool toneMapping=false){this.compatibility=compatibility;this.toneMapping=toneMapping;}
+  public bool Grab(Rectangle r){
+   if(compatibility){if(gdi==null)gdi=new LegacyCapture();return gdi.Grab(r,pixels);}
+   if(clock.ElapsedMilliseconds<retryAt)return false;
+-  try{if(gpu==null){var screen=Screen.AllScreens.FirstOrDefault(s=>s.Bounds==r);if(screen==null)throw new IOException("Select your screen again after changing the monitor configuration.");gpu=new DesktopCapture(screen.DeviceName);initialized=true;}return gpu.Grab(pixels);}
++  try{if(gpu==null){var screen=Screen.AllScreens.FirstOrDefault(s=>s.Bounds==r);if(screen==null)throw new IOException("Select your screen again after changing the monitor configuration.");gpu=new DesktopCapture(screen.DeviceName,toneMapping);initialized=true;}return gpu.Grab(pixels);}
+   catch(COMException ex){if(!initialized||!Dx.Recoverable(ex.ErrorCode))throw;if(gpu!=null)gpu.Dispose();gpu=null;retryAt=clock.ElapsedMilliseconds+1000;return false;}
+  }
+  public Color Average(int x,int y,int w,int h){int rr=0,g=0,b=0,n=0;for(int yy=y;yy<Math.Min(H,y+h);yy++)for(int xx=x;xx<Math.Min(W,x+w);xx++){int p=(yy*W+xx)*4;b+=pixels[p];g+=pixels[p+1];rr+=pixels[p+2];n++;}return Color.FromArgb(rr/Math.Max(1,n),g/Math.Max(1,n),b/Math.Max(1,n));}
+- public Color[] Edge(int side,int top,bool reverse){var a=new Color[side*2+top];for(int i=0;i<side;i++){int y=H-(i+1)*H/side;int hh=Math.Max(1,H/side);a[i]=Average(reverse?W-20:0,y,20,hh);a[side+top+i]=Average(reverse?0:W-20,i*H/side,20,hh);}for(int i=0;i<top;i++){int x=(reverse?top-1-i:i)*W/top;a[side+i]=Average(x,0,Math.Max(1,W/top),12);}return a;}
++ public Color[] Edge(int side,int top,bool reverse){
++  var bounds=sampleRegion=blackBars.Detect(pixels,IgnoreBlackBars);
++  var colors=new Color[side*2+top];
++  for(int i=0;i<side;i++){
++   int y=bounds.Bottom-(i+1)*bounds.Height/side,h=Math.Max(1,bounds.Height/side);
++   colors[i]=Average(reverse?bounds.Right-20:bounds.Left,y,20,h);
++   colors[side+top+i]=Average(reverse?bounds.Left:bounds.Right-20,bounds.Top+i*bounds.Height/side,20,h);
++  }
++  for(int i=0;i<top;i++){
++   int x=bounds.Left+(reverse?top-1-i:i)*bounds.Width/top;
++   colors[side+i]=Average(x,bounds.Top,Math.Max(1,bounds.Width/top),12);
++  }
++  return colors;
++ }
++ public AmbientLite.Control.CapturePreview Preview(Color[] colours,string monitor,int side,int top,bool reverse) {
++  const int width=AmbientLite.Control.CapturePreview.Width, height=AmbientLite.Control.CapturePreview.Height;
++  var thumbnail=new byte[width*height*2];
++  for(int y=0;y<height;y++)for(int x=0;x<width;x++){
++   int source=(y*H/height*W+x*W/width)*4,dest=(y*width+x)*2;
++   int rgb=(pixels[source+2]>>3)<<11|(pixels[source+1]>>2)<<5|(pixels[source]>>3);
++   thumbnail[dest]=(byte)rgb;thumbnail[dest+1]=(byte)(rgb>>8);
++  }
++  var strip=new byte[colours.Length*3];
++  for(int i=0;i<colours.Length;i++){strip[3*i]=colours[i].R;strip[3*i+1]=colours[i].G;strip[3*i+2]=colours[i].B;}
++  return new AmbientLite.Control.CapturePreview { Pixels=Convert.ToBase64String(thumbnail),Strip=Convert.ToBase64String(strip),
++   Monitor=monitor,Left=sampleRegion.Left,Top=sampleRegion.Top,Right=sampleRegion.Right,Bottom=sampleRegion.Bottom,
++   SideLeds=side,TopLeds=top,Reverse=reverse,Hdr=gpu!=null&&gpu.ToneMapped };
++ }
+  public void Dispose(){if(gpu!=null){gpu.Dispose();gpu=null;}if(gdi!=null){gdi.Dispose();gdi=null;}}
+ }
+ 
+diff --git a/CaptureCalibration.cs b/CaptureCalibration.cs
+new file mode 100644
+index 0000000..6db7187
+--- /dev/null
++++ b/CaptureCalibration.cs
+@@ -0,0 +1,61 @@
++using System;
++using System.Diagnostics;
++using System.Drawing;
++using System.Threading;
++using AmbientLite.Control;
++
++sealed class CaptureCalibration {
++ readonly Stopwatch clock=Stopwatch.StartNew();
++ long until,frameTime;
++ CapturePreview latest;
++
++ public CapturePreview Read() {
++  long now=clock.ElapsedMilliseconds;
++  Interlocked.Exchange(ref until,now+2200);
++  lock(clock) return now-frameTime<1500?latest:null;
++ }
++
++ public void Publish(Capture capture,Color[] colours,string monitor,Rectangle bounds,int side,int top,bool reverse) {
++  long now=clock.ElapsedMilliseconds;
++  if(capture==null||now>=Interlocked.Read(ref until)||now-frameTime<300)return;
++  var frame=capture.Preview(colours,monitor,side,top,reverse);
++  frame.DisplayWidth=bounds.Width;frame.DisplayHeight=bounds.Height;
++  lock(clock) { latest=frame;frameTime=now; }
++ }
++
++ public void Clear() { lock(clock) { latest=null;frameTime=0; } }
++}
++
++sealed class BlackBarDetector {
++ readonly Rectangle full=new Rectangle(0,0,Capture.W,Capture.H);
++ Rectangle active,pending;
++ int repeats,frames;
++ public BlackBarDetector(){ active=pending=full; }
++
++ public Rectangle Detect(byte[] pixels,bool enabled) {
++  if(!enabled){active=pending=full;repeats=frames=0;return full;}
++  if(frames++%6!=0)return active;
++  int top=Inset(pixels,true,false,Capture.H/4),bottom=Inset(pixels,true,true,Capture.H/4);
++  int left=Inset(pixels,false,false,Capture.W/4),right=Inset(pixels,false,true,Capture.W/4);
++  var region=full;
++  if(top>=2&&bottom>=2&&Math.Abs(top-bottom)<=3)region=Rectangle.FromLTRB(0,top,Capture.W,Capture.H-bottom);
++  if(left>=2&&right>=2&&Math.Abs(left-right)<=3)region=Rectangle.FromLTRB(left,region.Top,Capture.W-right,region.Bottom);
++  if(region==pending)repeats++;else { pending=region;repeats=1; }
++  if(repeats>=3)active=pending;
++  return active;
++ }
++
++ static int Inset(byte[] pixels,bool row,bool reversed,int limit) {
++  int across=row?Capture.W:Capture.H, depth=row?Capture.H:Capture.W;
++  for(int i=0;i<=limit;i++) {
++   int lit=0,edge=reversed?depth-i-1:i;
++   // Ignore the corners so pillar bars do not distort letterbox detection.
++   for(int offset=across/4;offset<across*3/4;offset+=4) {
++    int p=(row?edge*Capture.W+offset:offset*Capture.W+edge)*4;
++    if(Math.Max(pixels[p],Math.Max(pixels[p+1],pixels[p+2]))>20)lit++;
++   }
++   if(lit>=3)return i;
++  }
++  return 0;
++ }
++}
+diff --git a/DesktopCapture.cs b/DesktopCapture.cs
+index 53c5a3b..040890d 100644
+--- a/DesktopCapture.cs
++++ b/DesktopCapture.cs
+@@ -12,6 +12,7 @@ static class Dx {
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate int EnumObject(IntPtr self,uint index,out IntPtr value);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate int OutputDescription(IntPtr self,out OutputDesc desc);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate int Duplicate(IntPtr self,IntPtr device,out IntPtr value);
++ [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate int Duplicate1(IntPtr self,IntPtr device,uint flags,uint count,[In] uint[] formats,out IntPtr value);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate int Acquire(IntPtr self,uint timeout,out FrameInfo info,out IntPtr resource);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate int Result(IntPtr self);
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void TextureDescription(IntPtr self,out TextureDesc desc);
+@@ -50,14 +51,15 @@ sealed class DesktopCapture : IDisposable {
+  const int Busy=unchecked((int)0x887A000A),NoFrame=unchecked((int)0x887A0027);
+  IntPtr device,context,duplication,input,inputView,small,smallView,shader,sampler;
+  readonly IntPtr[] staging=new IntPtr[3];readonly IntPtr[] inputBinding=new IntPtr[1],outputBinding=new IntPtr[1],samplerBinding=new IntPtr[1],empty=new IntPtr[1];
+- int head,count;bool held,hasImage;
++ int head,count;bool held,hasImage;uint inputFormat,inputWidth,inputHeight;
++ public bool ToneMapped {get;private set;}
+  readonly ReadbackWatchdog readbackWatchdog=new ReadbackWatchdog();
+  Dx.Acquire acquire;Dx.Result release;Dx.Copy copy;Dx.Map map;Dx.Unmap unmap;Dx.SetResources resources,samplers;Dx.SetUav uavs;Dx.SetShader setShader;Dx.Dispatch dispatch;Dx.Void flush;
+  public int Readbacks{get;private set;}public int BusySkips{get;private set;}
+  public void Pause(){readbackWatchdog.Pause();}
+- public DesktopCapture(string monitor){try{Initialize(monitor);}catch{Dispose();throw;}}
++ public DesktopCapture(string monitor,bool toneMapping=false){try{Initialize(monitor,toneMapping);}catch{Dispose();throw;}}
+  DesktopCapture(){try{uint level;Dx.Check(Dx.D3D11CreateDevice(IntPtr.Zero,5,IntPtr.Zero,0x20,IntPtr.Zero,0,7,out device,out level,out context),"create the test device");BindMethods();InitializeBuffers();}catch{Dispose();throw;}}
+- void Initialize(string monitor){
++ void Initialize(string monitor,bool toneMapping){
+   IntPtr factory=IntPtr.Zero,adapter=IntPtr.Zero,output=IntPtr.Zero,output1=IntPtr.Zero;
+   try{
+    var iid=new Guid("770aae78-f26f-4dba-a829-253c83d1b387");Dx.Check(Dx.CreateDXGIFactory1(ref iid,out factory),"find the display adapter");
+@@ -78,12 +80,23 @@ sealed class DesktopCapture : IDisposable {
+    if(!found)throw new IOException("The selected display is no longer connected. Select your screen again.");
+    uint level;Dx.Check(Dx.D3D11CreateDevice(adapter,0,IntPtr.Zero,0x20,IntPtr.Zero,0,7,out device,out level,out context),"create the capture device");
+    if(level<0xB000)throw new NotSupportedException("This graphics adapter needs Compatibility capture. Enable it in Strip setup.");
+-   output1=Dx.Query(output,"00cddea8-939b-4b83-a340-a685226666cc");Dx.Check(Dx.Method<Dx.Duplicate>(output1,22)(output1,device,out duplication),"start desktop capture");
++   if(toneMapping)TryHdrDuplication(output);
++   if(duplication==IntPtr.Zero){output1=Dx.Query(output,"00cddea8-939b-4b83-a340-a685226666cc");Dx.Check(Dx.Method<Dx.Duplicate>(output1,22)(output1,device,out duplication),"start desktop capture");}
+    // Lower only this device's GPU scheduling priority; do not compete with presentation.
+    IntPtr dxgi=IntPtr.Zero;try{dxgi=Dx.Query(device,"54ec77fa-1377-44e6-8c32-88fd5f44c84c");Dx.Method<Dx.Priority>(dxgi,10)(dxgi,-3);}finally{Dx.Free(ref dxgi);}
+    acquire=Dx.Method<Dx.Acquire>(duplication,8);release=Dx.Method<Dx.Result>(duplication,14);BindMethods();InitializeBuffers();
+   }finally{Dx.Free(ref output1);Dx.Free(ref output);Dx.Free(ref adapter);Dx.Free(ref factory);}
+  }
++ void TryHdrDuplication(IntPtr output){
++  IntPtr advanced=IntPtr.Zero;
++  try {
++   var iid=new Guid("80a07424-ab52-42eb-833c-0c42fd282d98");
++   if(Marshal.QueryInterface(output,ref iid,out advanced)<0)return;
++   uint[] formats={10,87,28};
++   if(Dx.Method<Dx.Duplicate1>(advanced,26)(advanced,device,0,(uint)formats.Length,formats,out duplication)<0)
++    Dx.Free(ref duplication);
++  } finally { Dx.Free(ref advanced); }
++ }
+  void BindMethods(){
+    copy=Dx.Method<Dx.Copy>(context,47);map=Dx.Method<Dx.Map>(context,14);unmap=Dx.Method<Dx.Unmap>(context,15);
+    resources=Dx.Method<Dx.SetResources>(context,67);uavs=Dx.Method<Dx.SetUav>(context,68);setShader=Dx.Method<Dx.SetShader>(context,69);samplers=Dx.Method<Dx.SetResources>(context,70);dispatch=Dx.Method<Dx.Dispatch>(context,41);flush=Dx.Method<Dx.Void>(context,111);
+@@ -96,10 +109,10 @@ sealed class DesktopCapture : IDisposable {
+    for(int i=0;i<staging.Length;i++)Dx.Check(Dx.Method<Dx.CreateTexture>(device,5)(device,ref smallDesc,IntPtr.Zero,out staging[i]),"create a readback buffer");
+    var samplerDesc=new Dx.SamplerDesc{Filter=0x15,U=3,V=3,W=3,Anisotropy=1,Comparison=1,MaxLod=float.MaxValue};
+    Dx.Check(Dx.Method<Dx.CreateSampler>(device,23)(device,ref samplerDesc,out sampler),"create the colour sampler");
+-   BuildShader();outputBinding[0]=smallView;samplerBinding[0]=sampler;
++   BuildShader(false);outputBinding[0]=smallView;samplerBinding[0]=sampler;
+  }
+- void BuildShader(){
+-  const string source=@"Texture2D<float4> image : register(t0);
++ void BuildShader(bool hdr){
++  string source=@"Texture2D<float4> image : register(t0);
+ RWTexture2D<float4> result : register(u0);
+ SamplerState linearClamp : register(s0);
+ [numthreads(8,8,1)] void main(uint3 id : SV_DispatchThreadID) {
+@@ -109,7 +122,11 @@ SamplerState linearClamp : register(s0);
+            image.SampleLevel(linearClamp,uv+float2(d.x,-d.y),0).rgb+
+            image.SampleLevel(linearClamp,uv+float2(-d.x,d.y),0).rgb+
+            image.SampleLevel(linearClamp,uv+d,0).rgb)*0.25;
+- result[id.xy]=float4(c.b,c.g,c.r,1);
++ " + (hdr ? @"c=max(0,c);
++ float peak=max(c.r,max(c.g,c.b));
++ if(peak>0.75)c*=(0.75+0.25*(1-exp(-4*(peak-0.75))))/peak;
++ c=lerp(12.92*c,1.055*pow(c,1.0/2.4)-0.055,step(0.0031308,c));
++ " : "") + @"result[id.xy]=float4(c.b,c.g,c.r,1);
+ }";
+   IntPtr code=IntPtr.Zero,errors=IntPtr.Zero;
+   try{var bytes=Encoding.ASCII.GetBytes(source);int hr=Dx.D3DCompile(bytes,(UIntPtr)bytes.Length,"AmbientLite capture",IntPtr.Zero,IntPtr.Zero,"main","cs_5_0",0x8000,0,out code,out errors);
+@@ -119,6 +136,11 @@ SamplerState linearClamp : register(s0);
+  }
+  void PrepareInput(IntPtr texture){
+   Dx.TextureDesc desc;Dx.Method<Dx.TextureDescription>(texture,10)(texture,out desc);
++  if(input!=IntPtr.Zero&&inputFormat==desc.Format&&inputWidth==desc.Width&&inputHeight==desc.Height)return;
++  if(input!=IntPtr.Zero){Dx.Free(ref inputView);Dx.Free(ref input);hasImage=false;head=count=0;}
++  inputFormat=desc.Format;inputWidth=desc.Width;inputHeight=desc.Height;
++  bool hdr=desc.Format==10;
++  if(hdr!=ToneMapped){Dx.Free(ref shader);BuildShader(hdr);ToneMapped=hdr;}
+   desc.Mips=1;desc.Array=1;desc.Usage=0;desc.Bind=8;desc.Cpu=0;desc.Misc=0;
+   Dx.Check(Dx.Method<Dx.CreateTexture>(device,5)(device,ref desc,IntPtr.Zero,out input),"create the GPU input surface");
+   Dx.Check(Dx.Method<Dx.CreateView>(device,7)(device,input,IntPtr.Zero,out inputView),"create the GPU input view");inputBinding[0]=inputView;
+@@ -131,7 +153,7 @@ SamplerState linearClamp : register(s0);
+   }
+  }
+  void Submit(IntPtr texture){
+-   if(input==IntPtr.Zero)PrepareInput(texture);
++   PrepareInput(texture);
+    copy(context,input,texture);setShader(context,shader,IntPtr.Zero,0);resources(context,0,1,inputBinding);uavs(context,0,1,outputBinding,IntPtr.Zero);samplers(context,0,1,samplerBinding);
+    dispatch(context,Capture.W/8,Capture.H/8,1);resources(context,0,1,empty);uavs(context,0,1,empty,IntPtr.Zero);
+    copy(context,staging[(head+count)%staging.Length],small);count++;flush(context);
+@@ -165,6 +187,8 @@ SamplerState linearClamp : register(s0);
+     if(!capture.hasImage)throw new Exception("Capture readback timed out.");
+     int[] xs={64,192,64,192},ys={32,32,96,96};int[,] expected={{0,0,255},{0,255,0},{255,0,0},{255,255,255}};
+     for(int i=0;i<4;i++)for(int c=0;c<3;c++)if(Math.Abs(pixels[(ys[i]*Capture.W+xs[i])*4+c]-expected[i,c])>1)throw new Exception("GPU downsampling, channel order, or row layout failed.");
++    Dx.Free(ref capture.shader);
++    capture.BuildShader(true);
+    }finally{Dx.Free(ref texture);Marshal.FreeHGlobal(data);pinned.Free();}
+   }
+   Console.WriteLine("Graphics ABI, GPU resize, channel order, row layout, and readback checks passed (WARP).");
+diff --git a/LightWindow.cs b/LightWindow.cs
+index ccd25a5..1c47fe0 100644
+--- a/LightWindow.cs
++++ b/LightWindow.cs
+@@ -55,17 +55,19 @@ sealed partial class LightWindow {
+  void UpdateValues(){liveWarmth=(int)Math.Round(warmth.Value);Text("WarmthValue",liveWarmth==0?"Neutral":liveWarmth+"%");liveBrightness=(int)Math.Round(brightness.Value);liveSmoothing=(int)Math.Round(smoothing.Value);liveRate=(int)Math.Round(rate.Value);Text("BrightnessValue",liveBrightness+"%");Text("SmoothingValue",liveSmoothing+"%");Text("RateValue",liveRate+" fps");Wake();SaveIfValid();UpdateQuick();}
+  bool Layout(out int top,out int side){top=side=0;return int.TryParse(topCount.Text,out top)&&int.TryParse(sideCount.Text,out side)&&top>0&&side>0&&top<=254&&side<=126&&top+2*side<=254;}
+  void UpdateLayout(){int t,s;bool valid=Layout(out t,out s);if(valid)configuredLights=t+2*s;Text("LayoutSummary",valid?(t+2*s)+" lights · three sides":"Check strip setup");Text("SetupHelp",valid?"Pause lighting before changing the strip layout.":"Use positive whole numbers, with at most 254 lights in total.");if(!IsRunning)sync.IsEnabled=test.IsEnabled=valid;SaveIfValid();}
+- void SaveIfValid(){if(renderingDocumentation||loading||monitor.SelectedIndex<0)return;int t,s;if(!Layout(out t,out s))return;try{AppEnvironment.Save(new[]{screens[monitor.SelectedIndex].DeviceName,liveRate.ToString(),liveBrightness.ToString(),liveSmoothing.ToString(),t.ToString(),s.ToString(),(reverse.IsChecked==true).ToString(),liveMode.ToString(),"#"+liveColour.ToString("X6"),startInTray.ToString(),startLighting.ToString(),(compatibilityCapture.IsChecked==true).ToString(),turnOffOnExit.ToString(),liveWarmth.ToString()});}catch(Exception ex){Text("RunStats","Settings could not be saved");Debug.WriteLine(ex.Message);}}
+- void Load(){try{var a=File.ReadAllLines(settings);int index=Array.FindIndex(screens,s=>s.DeviceName==a[0]);if(index>=0)monitor.SelectedIndex=index;int v;if(int.TryParse(a[1],out v))rate.Value=Math.Max(5,Math.Min(60,v));if(int.TryParse(a[2],out v))brightness.Value=Math.Max(0,Math.Min(100,v));if(int.TryParse(a[3],out v))smoothing.Value=Math.Max(0,Math.Min(95,v));topCount.Text=a[4];sideCount.Text=a[5];reverse.IsChecked=bool.Parse(a[6]);if(a.Length>7)liveMode=a[7]=="1"?1:0;if(a.Length>8){var selected=(Color)ColorConverter.ConvertFromString(a[8]);liveColour=(selected.R<<16)|(selected.G<<8)|selected.B;}bool flag;if(a.Length>9&&bool.TryParse(a[9],out flag))startInTray=flag;if(a.Length>10&&bool.TryParse(a[10],out flag))startLighting=flag;if(a.Length>11&&bool.TryParse(a[11],out flag))compatibilityCapture.IsChecked=flag;if(a.Length>12&&bool.TryParse(a[12],out flag))turnOffOnExit=flag;if(a.Length>13&&int.TryParse(a[13],out v))warmth.Value=Math.Max(0,Math.Min(100,v));}catch{}}
++ void SaveIfValid(){if(renderingDocumentation||loading||monitor.SelectedIndex<0)return;int t,s;if(!Layout(out t,out s))return;try{AppEnvironment.Save(new[]{screens[monitor.SelectedIndex].DeviceName,liveRate.ToString(),liveBrightness.ToString(),liveSmoothing.ToString(),t.ToString(),s.ToString(),(reverse.IsChecked==true).ToString(),liveMode.ToString(),"#"+liveColour.ToString("X6"),startInTray.ToString(),startLighting.ToString(),(compatibilityCapture.IsChecked==true).ToString(),turnOffOnExit.ToString(),liveWarmth.ToString(),liveIgnoreBars.ToString(),liveToneMapping.ToString()});}catch(Exception ex){Text("RunStats","Settings could not be saved");Debug.WriteLine(ex.Message);}}
++ void Load(){try{var a=File.ReadAllLines(settings);int index=Array.FindIndex(screens,s=>s.DeviceName==a[0]);if(index>=0)monitor.SelectedIndex=index;int v;if(int.TryParse(a[1],out v))rate.Value=Math.Max(5,Math.Min(60,v));if(int.TryParse(a[2],out v))brightness.Value=Math.Max(0,Math.Min(100,v));if(int.TryParse(a[3],out v))smoothing.Value=Math.Max(0,Math.Min(95,v));topCount.Text=a[4];sideCount.Text=a[5];reverse.IsChecked=bool.Parse(a[6]);if(a.Length>7)liveMode=a[7]=="1"?1:0;if(a.Length>8){var selected=(Color)ColorConverter.ConvertFromString(a[8]);liveColour=(selected.R<<16)|(selected.G<<8)|selected.B;}bool flag;if(a.Length>9&&bool.TryParse(a[9],out flag))startInTray=flag;if(a.Length>10&&bool.TryParse(a[10],out flag))startLighting=flag;if(a.Length>11&&bool.TryParse(a[11],out flag))compatibilityCapture.IsChecked=flag;if(a.Length>12&&bool.TryParse(a[12],out flag))turnOffOnExit=flag;if(a.Length>13&&int.TryParse(a[13],out v))warmth.Value=Math.Max(0,Math.Min(100,v));if(a.Length>14&&bool.TryParse(a[14],out flag))liveIgnoreBars=flag;if(a.Length>15&&bool.TryParse(a[15],out flag))liveToneMapping=flag;}catch{}}
+  void State(bool running,bool connected,string title,string detail){sync.Content=running?"Pause lighting":"Start lighting";Get<System.Windows.Shapes.Ellipse>("StateDot").Fill=Brush(connected?"#F39485":"#737780");Text("StateTitle",title);Text("StateDetail",detail);monitor.IsEnabled=topCount.IsEnabled=sideCount.IsEnabled=reverse.IsEnabled=compatibilityCapture.IsEnabled=!running;test.IsEnabled=!running;tray.Text=connected?"AmbientLite · Lighting active":"AmbientLite · Paused";SetIcon(connected);UpdateQuick();}
+  void SetIcon(bool active){using(var bmp=new Drawing.Bitmap(32,32))using(var g=Drawing.Graphics.FromImage(bmp)){g.SmoothingMode=Drawing.Drawing2D.SmoothingMode.AntiAlias;g.Clear(Drawing.Color.Transparent);using(var p=new Drawing.Pen(active?Drawing.Color.FromArgb(243,148,133):Drawing.Color.FromArgb(178,176,176),3)){g.DrawLines(p,new[]{new Drawing.Point(3,24),new Drawing.Point(3,6),new Drawing.Point(29,6),new Drawing.Point(29,24)});g.DrawRectangle(p,8,11,16,12);g.DrawLine(p,12,28,20,28);}IntPtr h=bmp.GetHicon();try{var old=tray.Icon;using(var temp=Drawing.Icon.FromHandle(h))tray.Icon=(Drawing.Icon)temp.Clone();if(old!=null)old.Dispose();}finally{DestroyIcon(h);}}}
+  [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool DestroyIcon(IntPtr icon);
+  async Task Start(bool solid){if(exiting||cancellation!=null)return;if(Process.GetProcessesByName("SyncLight").Length>0){State(false,false,"SyncLight is still open","Exit SyncLight from its tray icon, then start lighting here.");return;}int top,side;if(!Layout(out top,out side)){Navigate("Setup");return;}var bounds=screens[monitor.SelectedIndex].Bounds;string capturedMonitor=screens[monitor.SelectedIndex].DeviceName;bool rev=reverse.IsChecked==true;testing=solid;var tokenSource=new CancellationTokenSource();cancellation=tokenSource;var token=tokenSource.Token;State(true,false,"Connecting to your lights…","Getting everything ready.");sync.IsEnabled=false;UpdateQuick();
+   bool useCompatibility=compatibilityCapture.IsChecked==true;
+-   worker=Task.Run(async()=>{Capture source=null;var devices=Hid.Find();if(devices.Length!=1)throw new IOException(devices.Length==0?"Plug in your light strip and try again.":"More than one light controller is connected.");using(var hid=new Hid(devices[0]))using(var frames=new LightingFrames(()=>source=new Capture(useCompatibility),bounds,top,side,rev)){
++  bool toneMapping=liveToneMapping;captureCalibration.Clear();
++   worker=Task.Run(async()=>{Capture source=null;var devices=Hid.Find();if(devices.Length!=1)throw new IOException(devices.Length==0?"Plug in your light strip and try again.":"More than one light controller is connected.");using(var hid=new Hid(devices[0]))using(var frames=new LightingFrames(()=>source=new Capture(useCompatibility,toneMapping){IgnoreBlackBars=liveIgnoreBars},bounds,top,side,rev)){
+    await window.Dispatcher.InvokeAsync(()=>{if(solid)State(true,true,"A little blue for you.","Checking every light on the strip.");else ActiveState();sync.IsEnabled=true;UpdateQuick();},DispatcherPriority.Normal,token);
+     byte[] previous=null;int seq=1;var sent=Stopwatch.StartNew();var trace=Stopwatch.StartNew();
+    while(!token.IsCancellationRequested){var tick=Stopwatch.StartNew();int mode=liveMode;
++    if(source!=null)source.IgnoreBlackBars=liveIgnoreBars;
+     var colors=solid?Enumerable.Repeat(Drawing.Color.FromArgb(0,0,40),top+side*2).ToArray():frames.Read(mode,liveBrightness,liveSmoothing,liveColour,liveWarmth);
+     if(colors==null){await Task.Delay(Math.Max(1,1000/liveRate),token);continue;}
+     if(!solid&&mode!=liveMode)continue; // Never send a frame computed for a mode that was replaced.
+@@ -73,13 +75,14 @@ sealed partial class LightWindow {
+      bool transmitted=changed||sent.ElapsedMilliseconds>=1000;
+      if(transmitted){await hid.Send(packet,token);previous=packet;sent.Restart();seq=seq%254+1;}
+      if(ColourTrace.Enabled&&trace.ElapsedMilliseconds>=1000){ColourTrace.Write(capturedMonitor,mode,liveBrightness,liveSmoothing,source==null?0:source.Readbacks,source==null?0:source.BusySkips,frames.LastSampleColours,packet,transmitted);trace.Restart();}
++    if(!solid&&mode==0)captureCalibration.Publish(source,colors,capturedMonitor,bounds,side,top,rev);
+     frames.Commit(colors);if(mode==0)Interlocked.Increment(ref frameCount);if(solid)break;
+     if(mode!=liveMode)continue;
+     if(mode==1)await changes.WaitAsync(token);else await Task.Delay(Math.Max(1,1000/liveRate-(int)tick.ElapsedMilliseconds),token);
+    }
+   }});
+   string error=null;try{await worker;}catch(OperationCanceledException){}catch(Exception ex){error=ex.Message;}
+-  finally{if(cancellation==tokenSource)cancellation=null;tokenSource.Dispose();testing=false;Interlocked.Exchange(ref frameCount,0);sync.IsEnabled=true;if(error==null)State(false,false,solid?"Your lights are connected.":"Taking a little pause.",solid?"Blue sent to the whole strip. Ready to follow your screen.":"Your lights keep their last colour. Start again whenever you like.");else State(false,false,"Your lights need a moment.",error);UpdateLayout();UpdateQuick();}
++  finally{if(cancellation==tokenSource)cancellation=null;tokenSource.Dispose();testing=false;captureCalibration.Clear();Interlocked.Exchange(ref frameCount,0);sync.IsEnabled=true;if(error==null)State(false,false,solid?"Your lights are connected.":"Taking a little pause.",solid?"Blue sent to the whole strip. Ready to follow your screen.":"Your lights keep their last colour. Start again whenever you like.");else State(false,false,"Your lights need a moment.",error);UpdateLayout();UpdateQuick();}
+  }
+  async Task Stop(){var source=cancellation;var running=worker;if(source==null)return;sync.IsEnabled=false;UpdateQuick();source.Cancel();try{await running;}catch{}// Start owns disposal and restores the interface.
+  }
+diff --git a/LocalControl.cs b/LocalControl.cs
+index c700c84..6bfc7eb 100644
+--- a/LocalControl.cs
++++ b/LocalControl.cs
+@@ -37,12 +37,14 @@ sealed class LocalControl : IDisposable {
+ 
+ sealed partial class LightWindow {
+  Task remoteStart;
++ readonly CaptureCalibration captureCalibration=new CaptureCalibration();
++ volatile bool liveIgnoreBars,liveToneMapping;
+  internal bool Companion {get{return Environment.GetCommandLineArgs().Contains("--companion");}}
+  internal LocalControl StartLocalControl(){return new LocalControl(r=>window.Dispatcher.InvokeAsync(()=>Control(r)).Task.Unwrap());}
+- Options ControlOptions(){return new Options{Mode=liveMode==1?"static":"screen",Colour="#"+liveColour.ToString("X6"),Monitor=screens[monitor.SelectedIndex].DeviceName,Brightness=liveBrightness,Warmth=liveWarmth,Smoothing=liveSmoothing,Rate=liveRate,Top=Int32.Parse(topCount.Text),Side=Int32.Parse(sideCount.Text),Reverse=reverse.IsChecked==true,Compatibility=compatibilityCapture.IsChecked==true,OffOnExit=turnOffOnExit,StartInTray=startInTray,StartLighting=startLighting,StartWithWindows=StartupEnabled()};}
++ Options ControlOptions(){return new Options{Mode=liveMode==1?"static":"screen",Colour="#"+liveColour.ToString("X6"),Monitor=screens[monitor.SelectedIndex].DeviceName,Brightness=liveBrightness,Warmth=liveWarmth,IgnoreBlackBars=liveIgnoreBars,HdrToneMapping=liveToneMapping,Smoothing=liveSmoothing,Rate=liveRate,Top=Int32.Parse(topCount.Text),Side=Int32.Parse(sideCount.Text),Reverse=reverse.IsChecked==true,Compatibility=compatibilityCapture.IsChecked==true,OffOnExit=turnOffOnExit,StartInTray=startInTray,StartLighting=startLighting,StartWithWindows=StartupEnabled()};}
+  static bool StartupEnabled(){using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(StartupRegistration.Key))return key!=null&&key.GetValue("AmbientLite")!=null;}
+  static string Key(Options options){using(var hash=SHA256.Create())return BitConverter.ToString(hash.ComputeHash(Wire.Encode(options))).Replace("-","");}
+- Reply Snapshot(){var options=ControlOptions();refreshingStartup=true;try{startWithWindows.IsChecked=options.StartWithWindows;}finally{refreshingStartup=false;}return new Reply{Ok=true,AppVersion=AppEnvironment.Version,ProcessId=System.Diagnostics.Process.GetCurrentProcess().Id,ScreenFrames=Interlocked.CompareExchange(ref frameCount,0,0),Running=IsRunning,Transitioning=IsRunning&&!sync.IsEnabled,Companion=Companion,Title=Get<TextBlock>("StateTitle").Text,Detail=Get<TextBlock>("StateDetail").Text,Settings=options,SettingsKey=Key(options),Displays=screens.Select((s,i)=>new Display{Id=s.DeviceName,Name="Screen "+(i+1)+" · "+s.Bounds.Width+" × "+s.Bounds.Height+(s.Primary?" · Main display":"")}).ToArray()};}
++ Reply Snapshot(){var options=ControlOptions();refreshingStartup=true;try{startWithWindows.IsChecked=options.StartWithWindows;}finally{refreshingStartup=false;}return new Reply{Ok=true,CaptureCalibration=true,AppVersion=AppEnvironment.Version,ProcessId=System.Diagnostics.Process.GetCurrentProcess().Id,ScreenFrames=Interlocked.CompareExchange(ref frameCount,0,0),Running=IsRunning,Transitioning=IsRunning&&!sync.IsEnabled,Companion=Companion,Title=Get<TextBlock>("StateTitle").Text,Detail=Get<TextBlock>("StateDetail").Text,Settings=options,SettingsKey=Key(options),Displays=screens.Select((s,i)=>new Display{Id=s.DeviceName,Name="Screen "+(i+1)+" · "+s.Bounds.Width+" × "+s.Bounds.Height+(s.Primary?" · Main display":"")}).ToArray()};}
+  internal static int ResolveWarmth(Options o,int current){return o.Warmth??current;}
+  internal static void ValidateControlOptions(Options o){
+   if(o==null||(o.Mode!="screen"&&o.Mode!="static")||o.Colour==null||!System.Text.RegularExpressions.Regex.IsMatch(o.Colour,"^#[0-9A-Fa-f]{6}$")||o.Monitor==null||o.Monitor.Length>128||o.Brightness<0||o.Brightness>100||(o.Warmth.HasValue&&(o.Warmth.Value<0||o.Warmth.Value>100))||o.Smoothing<0||o.Smoothing>95||o.Rate<5||o.Rate>60||o.Top<1||o.Side<1||o.Top+2L*o.Side>254)throw new ArgumentException("Check colour, screen, brightness, smoothing, refresh rate and strip layout.");
+@@ -50,14 +52,18 @@ sealed partial class LightWindow {
+  async Task<Reply> Control(Request r){
+   if(exiting)throw new IOException("AmbientLite is closing.");
+   if(r.Command=="status")return Snapshot();
++  if(r.Command=="preview")return new Reply{Ok=true,CaptureCalibration=true,Preview=IsRunning&&!testing&&liveMode==0?captureCalibration.Read():null};
+   if(r.Command=="apply"){
+    ValidateControlOptions(r.Settings);var o=r.Settings;int index=Array.FindIndex(screens,s=>s.DeviceName==o.Monitor);
+    if(index<0)throw new IOException("That display is no longer available. Refresh the display list.");
+    var current=ControlOptions();if(r.ExpectedKey!=Key(current))throw new IOException("AmbientLite settings changed elsewhere. Refresh before applying.");
+    if(IsRunning&&(o.Monitor!=current.Monitor||o.Top!=current.Top||o.Side!=current.Side||o.Reverse!=current.Reverse||o.Compatibility!=current.Compatibility))throw new IOException("Pause ambient lighting before changing the screen or strip setup.");
+    if(o.StartWithWindows!=current.StartWithWindows)StartupRegistration.SetEnabled(o.StartWithWindows);
++   bool restart=IsRunning&&o.HdrToneMapping.HasValue&&o.HdrToneMapping.Value!=liveToneMapping;
++   if(restart)await Stop();
++   liveIgnoreBars=o.IgnoreBlackBars??liveIgnoreBars;liveToneMapping=o.HdrToneMapping??liveToneMapping;
+    loading=true;try{monitor.SelectedIndex=index;topCount.Text=o.Top.ToString();sideCount.Text=o.Side.ToString();reverse.IsChecked=o.Reverse;compatibilityCapture.IsChecked=o.Compatibility;brightness.Value=o.Brightness;warmth.Value=ResolveWarmth(o,current.Warmth??0);smoothing.Value=o.Smoothing;rate.Value=o.Rate;turnOffOnExit=o.OffOnExit;startInTray=o.StartInTray;startLighting=o.StartLighting;offAtExit.IsChecked=o.OffOnExit;trayAtStartup.IsChecked=o.StartInTray;lightingAtStartup.IsChecked=o.StartLighting;ChooseColour((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(o.Colour),null);Navigate(o.Mode=="static"?"Colour":"Lighting");}finally{loading=false;}
+-   SaveIfValid();return Snapshot();
++   SaveIfValid();if(restart){remoteStart=Start(false);await Task.WhenAny(remoteStart,Task.Delay(250));if(remoteStart.IsCompleted)await remoteStart;}return Snapshot();
+   }
+   if(r.Command=="start") {if(!IsRunning){remoteStart=Start(false);await Task.WhenAny(remoteStart,Task.Delay(250));if(remoteStart.IsCompleted)await remoteStart;}return Snapshot();}
+   if(r.Command=="pause"){await Stop();return Snapshot();}
+diff --git a/build.ps1 b/build.ps1
+index 2bee85f..fd80de8 100644
+--- a/build.ps1
++++ b/build.ps1
+@@ -16,7 +16,7 @@ foreach ($kind in @('winexe','exe')) {
+  $arguments += (Join-Path $PSScriptRoot 'CaptureDiagnostics.cs')
+  $arguments += (Join-Path $PSScriptRoot 'ShutdownLighting.cs'),(Join-Path $PSScriptRoot 'ShutdownControls.cs')
+  $arguments += (Join-Path $PSScriptRoot 'LightingFrames.cs'),(Join-Path $PSScriptRoot 'AmbientControlProtocol.cs'),(Join-Path $PSScriptRoot 'LocalControl.cs')
+- $arguments += (Join-Path $PSScriptRoot 'ColourTrace.cs')
++ $arguments += (Join-Path $PSScriptRoot 'ColourTrace.cs'),(Join-Path $PSScriptRoot 'CaptureCalibration.cs')
+  & $compiler @arguments
+  if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+ }
+diff --git a/tests/ControlTests.cs b/tests/ControlTests.cs
+index 9642662..136290b 100644
+--- a/tests/ControlTests.cs
++++ b/tests/ControlTests.cs
+@@ -11,6 +11,19 @@ static class AmbientControlChecks {
+  static Reply Call(string name,int version){using(var pipe=new NamedPipeClientStream(".",name,PipeDirection.InOut,PipeOptions.Asynchronous)){pipe.Connect(2000);Wire.Send(pipe,new Request{Version=version,Command="status"},CancellationToken.None).GetAwaiter().GetResult();return Wire.Receive<Reply>(pipe,CancellationToken.None).GetAwaiter().GetResult();}}
+  static int Main(){try{
+   var legacy=Wire.Decode<Options>(System.Text.Encoding.UTF8.GetBytes("{\"Mode\":\"screen\"}"));Assert(!legacy.Warmth.HasValue&&LightWindow.ResolveWarmth(legacy,63)==63,"Older clients must preserve saved warmth.");
++  Assert(!legacy.IgnoreBlackBars.HasValue&&!legacy.HdrToneMapping.HasValue,"Older clients must preserve calibration choices.");
++  var frameBytes=new byte[Capture.W*Capture.H*4];
++  for(int y=12;y<Capture.H-12;y++)for(int x=20;x<Capture.W-20;x++)frameBytes[(y*Capture.W+x)*4]=150;
++  var detector=new BlackBarDetector();
++  var area=detector.Detect(frameBytes,true);
++  Assert(area.Top==0,"A single frame must not activate black-bar cropping.");
++  for(int i=0;i<12;i++)area=detector.Detect(frameBytes,true);
++  Assert(area.Top==12&&area.Left==20&&area.Bottom==Capture.H-12&&area.Right==Capture.W-20,"Stable paired bars should be ignored.");
++  Assert(detector.Detect(frameBytes,false).Width==Capture.W,"Turning cropping off must restore the full width.");
++  var preview=new CapturePreview { Pixels=Convert.ToBase64String(new byte[CapturePreview.Width*CapturePreview.Height*2]),
++    Strip=Convert.ToBase64String(new byte[254*3]),Monitor="display" };
++  var previewReply=Wire.Decode<Reply>(Wire.Encode(new Reply{Ok=true,Preview=preview}));
++  Assert(previewReply.Preview.Pixels==preview.Pixels&&previewReply.Preview.Strip==preview.Strip,"Maximum-size preview must fit the existing wire limit.");
+   var neutral=Valid();neutral.Warmth=0;Assert(LightWindow.ResolveWarmth(neutral,63)==0,"Explicit neutral must reset warmth.");
+   neutral.Warmth=101;Reject(()=>LightWindow.ValidateControlOptions(neutral));neutral.Warmth=-1;Reject(()=>LightWindow.ValidateControlOptions(neutral));
+   var o=Valid();LightWindow.ValidateControlOptions(o);o.Top=Int32.MaxValue;Reject(()=>LightWindow.ValidateControlOptions(o));o=Valid();o.Side=0;Reject(()=>LightWindow.ValidateControlOptions(o));o=Valid();o.Colour="red";Reject(()=>LightWindow.ValidateControlOptions(o));o=Valid();o.Rate=61;Reject(()=>LightWindow.ValidateControlOptions(o));

@@ -231,3 +231,31 @@ The live GitHub feed was queried using the existing CLI sign-in; no tokens were 
 
 
 The published package was downloaded, staged and checksum-verified, then installed over 0.11.2 using the new helper readiness handshake and a normal Quit. This bootstrap exercised the helper directly because 0.11.2 did not yet contain the update UI. The helper restarted installed EmberRGB 0.12.0 without elevation; every installed payload hash matched its release manifest. Startup logs confirmed all eight saved lighting targets restored with no error and AmbientLite reconnected. The bundled AmbientLite 0.4.0 executable remained identical to the pinned companion. In installed Preferences, clicking Check for updates completed and reported both installed versions with no newer compatible published updates. No full Windows reboot was performed for this verification.
+
+
+## Everyday tray quick access — 0.12.2
+
+Implemented the selected Everyday concept as a native 374-DIP popup: compact branded header, five circular curated colours per lighting section, saved device presets always visible in a bounded area, equal-width Screen sync/Static controls, ambient playback, mouse battery and one six-rate polling dropdown. No brightness slider or Apply button was introduced. Device colours retain the existing selection; saved presets retain their documented saved-device behaviour. The device power action is explicitly labelled Turn off selected devices; choosing a colour turns them on again.
+
+All twenty packaged test suites pass. Tray checks cover hidden construction/name registration, visible integrated presets, compact width/height, no sliders, brightness preservation, ambient option isolation, mouse battery, rate selection synchronization and busy/disconnect disabling. An offscreen rendering and the installed popup were visually inspected. Installed 0.12.2 restored all eight lighting targets and reconnected AmbientLite; live quick controls showed the actual battery and polling rate. No extra polling loop, service or companion capture change was added. Desktop automation could not reliably target the popup's dropdown for an interactive selection check, so physical selection/navigation through that dropdown remains to be verified. Existing mouse write/readback tests pass; no physical mouse or lighting settings were changed during this UI check.
+
+
+## Lantern identity — 0.12.3
+
+Replaced the letter badge with the selected Lantern symbol in the executable/window icon, dedicated transparent tray icon, main header and quick-access header. Editable SVG masters and light/coral/monochrome variants are included in the repository, with deterministic PNG/ICO exports and a serif wordmark. A compact optical variant widens gaps at 16–24 pixels. WPF reuses one frozen vector DrawingImage; tray artwork is embedded and selected at the Windows small-icon size. No polling or external graphics dependency was added.
+
+All twenty package test suites pass. Inspected large artwork, the 16-pixel transparent export, Windows icon and rendered quick access. Installed 0.12.3 opened with the new header; startup restored all eight lighting targets and reconnected AmbientLite. No hardware settings or capture processing changed. Windows Search may retain a previously cached shortcut icon until its normal icon refresh.
+
+
+## Editorial sidebar and line icons — 0.12.4
+
+Applied the approved sidebar only, preserving the existing charcoal/coral palette and all main-page controls. Expanded navigation groups Your computer (Monitoring, System specs) and Make it yours (Device lighting, Ambient lighting, Mouse). Preferences stays anchored below. The expanded active page has a small coral dot; the compact rail uses a subtle selected background. Existing expansion preference, keyboard focus indication and tooltips are retained. The expanded rail is 196 DIPs; the compact rail remains 60. The main navigation can scroll at short window heights while Preferences remains accessible.
+
+Six original vector icons share line weight and alignment. Device lighting uses the approved bulb; Ambient lighting uses a monitor with a distinct U-shaped strip and no glow. Rendering is native WPF with frozen geometry/pen resources and no additional timer, runtime or hardware polling. No ambient illustration, page heading typography or settings panel was added from the mockup.
+
+All twenty packaged suites pass. Existing layout coverage now checks the active-dot/compact contracts, icon identity, hit targets and Preferences bounds at 720 x 480 with both rail states. Populated device-lighting layout checks pass at all existing sizes. Offscreen expanded ambient rendering and installed compact/expanded navigation were inspected. Installed 0.12.4 restored all eight saved lighting targets and reconnected AmbientLite. Main-page functions, warmth preference, mouse settings and hardware protocols were not changed.
+
+
+## Smaller sidebar icons and selected accent — 0.12.5
+
+Reduced the icon boxes from 24 to 20 DIPs while retaining 40-DIP button hit targets. The current tab's vector strokes use the existing coral accent, including the ambient strip; inactive icons and strip are neutral. Selection still follows the shared Navigation method for main pages and inline monitoring details. No blur, animation, additional timer or hardware change is introduced. Existing minimum-window, expanded/compact and indicator checks remain in the package suite, with a check that only the current tab's icon is active.

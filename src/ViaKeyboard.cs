@@ -63,8 +63,8 @@ namespace EmberRGB {
     if(protocol[2]!=0 || protocol[3]!=11)throw new IOException("Only the tested VIA protocol 11 is enabled for this keyboard.");
     request=new byte[33];request[1]=2;request[2]=4;var firmware=await Exchange(request);
     if(firmware[2]!=4)throw new IOException("Unexpected firmware-version response.");
-    await ReadState();verified=true;
-    Zones.Clear();Zones.Add(new AuraZone{Name="Keyboard lighting",DeviceName="GMMK Pro ISO",Key="via:320F:5044:0001:rgb-matrix",Count=0});
+    var state=await ReadState();verified=true;
+    Zones.Clear();Zones.Add(new AuraZone{Name="Keyboard lighting",DeviceName="GMMK Pro ISO",Key="via:320F:5044:0001:rgb-matrix",Count=0,Colour=ZoneColour.FromVia(state)});
    }finally{gate.Release();}
   }
   public async Task<ViaLightingState> GetStateAsync(){await gate.WaitAsync();try{return await ReadState();}finally{gate.Release();}}
@@ -79,13 +79,14 @@ namespace EmberRGB {
    if(!verified || chosen.Count!=1 || !Zones.Contains(chosen[0]))throw new InvalidOperationException("Select the verified keyboard lighting zone.");
    if(mode!=0 && mode!=1)throw new InvalidOperationException("Only static colour and Off are enabled for this VIA firmware.");
    var desired=ToHsv(r,g,b);await gate.WaitAsync();try {
-    if(mode==0 || desired.Brightness==0){await Exchange(LightingPacket(true,2,0));if((await ReadState()).Effect!=0)throw new IOException("Keyboard Off readback did not match.");return;}
+    if(mode==0 || desired.Brightness==0){await Exchange(LightingPacket(true,2,0));var off=await ReadState();if(off.Effect!=0)throw new IOException("Keyboard Off readback did not match.");chosen[0].Colour=ZoneColour.FromVia(off);return;}
     await Exchange(LightingPacket(true,4,desired.Hue,desired.Saturation));
     await Exchange(LightingPacket(true,1,desired.Brightness));
     await Exchange(LightingPacket(true,2,1));
     var actual=await ReadState();
     if(actual.Effect!=1 || actual.Hue!=desired.Hue || actual.Saturation!=desired.Saturation || Math.Abs(actual.Brightness-desired.Brightness)>1)
      throw new IOException("Keyboard lighting readback did not match; lighting may be partially changed.");
+    chosen[0].Colour=ZoneColour.FromVia(actual);
    }finally{gate.Release();}
   }
   public void Dispose(){stream.Dispose();}

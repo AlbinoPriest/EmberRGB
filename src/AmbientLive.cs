@@ -28,7 +28,7 @@ namespace EmberRGB {
    try{
     AmbientDraft();
     if(AmbientChanged(requested)){
-     var reply=await AmbientCall("apply",requested);
+     bool monitorChanged=ambientBaseline==null||requested.Monitor!=ambientBaseline.Monitor;var reply=await AmbientCall("apply",requested);if(monitorChanged)await RememberAmbientMonitor(reply.Settings.Monitor,true);
      // A reply acknowledges the sent snapshot, not edits the user made while it was in flight.
      ambientBaseline=reply.Settings;ambientKey=reply.SettingsKey;RenderAmbient(reply,false);
     }

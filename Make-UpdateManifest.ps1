@@ -10,7 +10,8 @@ Get-ChildItem -LiteralPath $root -Recurse -File | Sort-Object FullName | ForEach
  $relative=$_.FullName.Substring($root.Length+1).Replace('\','/')
  $files[$relative]=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 }
-$manifest=[ordered]@{Schema=1;Product=$Product;Version=$version;MinimumHost='0.12.0';ControlProtocol=1;Archive=[IO.Path]::GetFileName($archivePath);Sha256=(Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant();Files=$files}
+$minimumHost = if ($Product -eq 'EmberRGB') { '0.13.0' } else { '0.12.0' }
+$manifest=[ordered]@{Schema=1;Product=$Product;Version=$version;MinimumHost=$minimumHost;ControlProtocol=1;Archive=[IO.Path]::GetFileName($archivePath);Sha256=(Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant();Files=$files}
 if ([string]::IsNullOrWhiteSpace($OutputFile)) { $OutputFile=Join-Path (Split-Path $archivePath) ($Product+'-update.json') }
 [IO.File]::WriteAllText([IO.Path]::GetFullPath($OutputFile),($manifest|ConvertTo-Json -Depth 5),(New-Object Text.UTF8Encoding($false)))
 Get-Item -LiteralPath $OutputFile

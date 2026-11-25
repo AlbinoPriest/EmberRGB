@@ -14,6 +14,7 @@ namespace AmbientLite.Control {
   [DataMember] public string Mode,Colour,Monitor;
   [DataMember] public int Brightness,Smoothing,Rate,Top,Side;
   [DataMember(EmitDefaultValue=false)] public int? Warmth;
+  [DataMember(EmitDefaultValue=false)] public bool? IgnoreBlackBars, HdrToneMapping;
   [DataMember] public bool Reverse,Compatibility,OffOnExit,StartInTray,StartLighting,StartWithWindows;
  }
  [DataContract] public sealed class Display {
@@ -31,6 +32,15 @@ namespace AmbientLite.Control {
   [DataMember] public string Error,AppVersion,Title,Detail,SettingsKey;
   [DataMember] public Options Settings;
   [DataMember] public Display[] Displays;
+  [DataMember(EmitDefaultValue=false)] public CapturePreview Preview;
+  [DataMember(EmitDefaultValue=false)] public bool CaptureCalibration;
+ }
+ [DataContract] public sealed class CapturePreview {
+  public const int Width=96, Height=48, SourceWidth=256, SourceHeight=128;
+  [DataMember] public string Pixels, Strip, Monitor;
+  [DataMember] public int Left,Top,Right,Bottom,SideLeds,TopLeds;
+  [DataMember(EmitDefaultValue=false)] public int DisplayWidth,DisplayHeight;
+  [DataMember] public bool Reverse, Hdr;
  }
  public static class Wire {
   public const int Limit=16384;
