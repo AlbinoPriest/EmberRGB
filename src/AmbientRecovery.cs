@@ -40,7 +40,8 @@ namespace EmberRGB {
   void AmbientRecoveryEvent(bool suspended=false){
    bool resuming=ambientSuspended&&!suspended;
    ambientSuspended=suspended;
-   if(suspended)StopAmbientDisplayRecovery();else if(resuming)QueueAmbientDisplayRecovery();
+   if(suspended)StopAmbientDisplayRecovery();
+   else if(resuming||ambientMissingMonitor!=null)QueueAmbientDisplayRecovery();
    if(ambientRecoveryTimer!=null)ambientRecoveryTimer.Stop();
    if(!suspended&&ambientRecovery.Wanted){ambientRecovery.Healthy();ScheduleAmbientRecovery(2);}
   }
