@@ -168,7 +168,9 @@ namespace EmberRGB {
     if(remove){RemoveOwnedTask(root,sid);return 0;}
     object existing=null;
     try{existing=root.GetTask(TaskName(sid));}
-    catch(COMException missing){if((uint)missing.ErrorCode!=0x80070002u)throw;}
+    // Automation may surface WIN32_FILE_NOT_FOUND as FileNotFoundException
+    // instead of COMException. Only this exact status permits first creation.
+    catch(Exception missing){if(missing.GetBaseException().HResult!=unchecked((int)0x80070002))throw;}
     if(existing!=null){
      Release(existing);
      if(RegistrationMode(sid,false)==0)throw new IOException("The existing task is not an owned EmberRGB registration.");
