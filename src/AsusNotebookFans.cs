@@ -1,7 +1,6 @@
 using Microsoft.Win32.SafeHandles;
 using System;
 using System.Diagnostics;
-using System.Linq;
 using System.Runtime.InteropServices;
 
 namespace EmberRGB {
@@ -21,14 +20,10 @@ namespace EmberRGB {
   double? cpu,gpu,temperature;
   int lastDemand;
   internal static bool Supported(string model) {
-   return !String.IsNullOrEmpty(model) && model.Split(' ','_','-','.',',','/').Contains("GA402RK",StringComparer.OrdinalIgnoreCase);
+   return AsusNotebookTelemetry.Supports(model);
   }
   internal static double? Decode(Endpoint field,uint value) {
-   if((value & 0x10000)==0)return null;
-   uint raw=value & 0xffff;
-   if(field==Endpoint.CpuTemperature)return raw>0 && raw<125?(double?)raw:null;
-   if(field==Endpoint.CpuFan || field==Endpoint.GpuFan)return raw<=120?(double?)(raw*100):null;
-   return null;
+   return AsusNotebookTelemetry.Decode((AsusNotebookTelemetry.Endpoint)field,value);
   }
   internal static byte[] StatusRequest(Endpoint endpoint) {
    if(endpoint!=Endpoint.CpuFan && endpoint!=Endpoint.GpuFan && endpoint!=Endpoint.CpuTemperature)

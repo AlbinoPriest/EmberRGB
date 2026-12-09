@@ -49,7 +49,12 @@ namespace EmberRGB {
    Find<Button>("ConnectButton").Click+=async(s,e)=>await Connect(false);
    Find<Button>("ApplyButton").Click+=async(s,e)=>await Apply(false);
    Find<Button>("SavePreset").Click+=(s,e)=>SavePreset();
-   Find<Button>("LightingNav").Click+=(s,e)=>Page(false);Find<Button>("SettingsNav").Click+=(s,e)=>Page(true);
+   Find<Button>("LightingNav").Click+=async(s,e)=>{
+    Page(false);
+    var current=aura as LightingHub;
+    if((current==null || current.NeedsOpenRgbRefresh) && OpenRgbService.ManagedRegistered())await Connect(false);
+   };
+   Find<Button>("SettingsNav").Click+=(s,e)=>Page(true);
    Find<CheckBox>("Restore").IsChecked=settings.Restore;
    Find<CheckBox>("Restore").Click+=(s,e)=> {settings.Restore=Find<CheckBox>("Restore").IsChecked==true;SaveSettings();};
    Find<CheckBox>("Startup").IsChecked=StartupRegistration.Enabled;

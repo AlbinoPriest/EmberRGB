@@ -1,4 +1,4 @@
-param([string]$AmbientLiteDirectory, [string]$SignCertificateSha1)
+param([string]$AmbientLiteDirectory, [string]$SignCertificateSha1, [switch]$IncludeVisualCpp)
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($AmbientLiteDirectory)) {
  & (Join-Path $PSScriptRoot 'Build-Companion.ps1') | Out-Host
@@ -10,19 +10,21 @@ if (!(Test-Path -LiteralPath $canonical) -or (Get-FileHash -LiteralPath $canonic
 if ($LASTEXITCODE -ne 0) { throw 'AmbientLite local control validation failed.' }
 $buildOutput = Join-Path $PSScriptRoot 'bin\package'
 & (Join-Path $PSScriptRoot 'build.ps1') -OutputDirectory $buildOutput
-foreach ($test in @('SdkTests','ProtocolTests','ViaTests','MouseTests','TrayQuickTests','ActivationTests','StartupSettingsTests','StartupRegistrationTests','LightingRestoreTests','MonitoringTests','ProcessDetailsTests','SensorMappingTests','MonitoringDetailsTests','ThemeTests','NetworkRegistrationTests','LiveLightingTests','AmbientLiveTests','AmbientRecoveryTests','LiveMouseTests','LightingLayoutTests','UpdaterTests','MonitoringRefinementTests','DisplayTests','DisplayLayoutTests','HomeAssistantTests','IntegrationShellTests','HardwareInventoryTests','SensorSourcesTests','HardwareCompatibilityTests')) {
+foreach ($test in @('SdkTests','ProtocolTests','ViaTests','MouseTests','TrayQuickTests','ActivationTests','StartupSettingsTests','StartupRegistrationTests','LightingRestoreTests','MonitoringTests','ProcessDetailsTests','SensorMappingTests','MonitoringDetailsTests','ThemeTests','NetworkRegistrationTests','LiveLightingTests','AmbientLiveTests','AmbientRecoveryTests','LiveMouseTests','LightingLayoutTests','UpdaterTests','MonitoringRefinementTests','DisplayTests','DisplayLayoutTests','HomeAssistantTests','IntegrationShellTests','HardwareInventoryTests','SensorSourcesTests','HardwareCompatibilityTests','FanCurveTests','IndependentSensorSelectionTests','CorsairPsuSourceTests')) {
  & (Join-Path $buildOutput ($test+'.exe'))
  if ($LASTEXITCODE -ne 0) { throw "Validation failed: $test" }
 }
 $hostVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $buildOutput 'EmberRGB.exe')).Version
-foreach ($helper in @('EmberRGB.Network.exe','EmberRGB.Update.exe','EmberRGB.HomeAssistant.exe')) {
+foreach ($helper in @('EmberRGB.Network.exe','EmberRGB.Update.exe','EmberRGB.HomeAssistant.exe','EmberRGB.CpuSensors.exe')) {
  if ([Reflection.AssemblyName]::GetAssemblyName((Join-Path $buildOutput $helper)).Version -ne $hostVersion) { throw "Mismatched package version in $helper" }
 }
 $packageName = 'EmberRGB-'+$hostVersion.ToString(3)+'-rc.1'
 # A clean stage prevents retired or locally added files entering the installer.
 $destination = Join-Path (Join-Path $PSScriptRoot 'release') ('stage-'+[guid]::NewGuid().ToString('N')+'\'+$packageName)
 New-Item -ItemType Directory -Force $destination | Out-Null
-Copy-Item -LiteralPath (Join-Path $buildOutput 'EmberRGB.exe'),(Join-Path $buildOutput 'EmberRGB.Network.exe'),(Join-Path $buildOutput 'EmberRGB.Update.exe'),(Join-Path $buildOutput 'EmberRGB.HomeAssistant.exe') -Destination $destination
+Copy-Item -LiteralPath (Join-Path $buildOutput 'EmberRGB.exe'),(Join-Path $buildOutput 'EmberRGB.Network.exe'),(Join-Path $buildOutput 'EmberRGB.Update.exe'),(Join-Path $buildOutput 'EmberRGB.HomeAssistant.exe'),(Join-Path $buildOutput 'EmberRGB.CpuSensors.exe') -Destination $destination
+& (Join-Path $PSScriptRoot 'helpers\Stage-LibreHardwareMonitor.ps1') -OutputDirectory $destination
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'helpers\Install-CpuSensors.ps1') -Destination $destination
 foreach ($file in @('README.md','LICENSE','THIRD-PARTY-NOTICES.md','Measure-Resources.ps1','Measure-FullStack.ps1','Install.ps1')) {
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $destination
 }
@@ -43,5 +45,13 @@ Get-FileHash -LiteralPath $archive -Algorithm SHA256
 
 & (Join-Path $PSScriptRoot 'Make-UpdateManifest.ps1') -PackageDirectory $destination -Archive $archive -Product EmberRGB
 
+$hardwareMedia = Join-Path (Join-Path $PSScriptRoot 'bin') ('hardware-stage-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $hardwareMedia | Out-Null
+& (Join-Path $PSScriptRoot 'helpers\Stage-PawnIO.ps1') -OutputDirectory $hardwareMedia
+& (Join-Path $PSScriptRoot 'helpers\Stage-LightingBackend.ps1') -OutputDirectory $hardwareMedia -IncludeVisualCpp:$IncludeVisualCpp
 $setup = Join-Path (Split-Path $PSScriptRoot) ($packageName+'-Setup.exe')
-& (Join-Path $PSScriptRoot 'installer\Build-Setup.ps1') -PackageDirectory $destination -OutputFile $setup -SignCertificateSha1 $SignCertificateSha1
+& (Join-Path $PSScriptRoot 'installer\Build-Setup.ps1') -PackageDirectory $destination -HardwareDirectory $hardwareMedia -OutputFile $setup -SignCertificateSha1 $SignCertificateSha1
+# Read from a separate PowerShell process so the loaded setup assembly does not lock the output.
+$testHost = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+& $testHost -NoProfile -ExecutionPolicy RemoteSigned -File (Join-Path $PSScriptRoot 'tests\Test-BundledHardwareMedia.ps1') -SetupExe $setup
+if ($LASTEXITCODE -ne 0) { throw 'Bundled hardware media validation failed.' }

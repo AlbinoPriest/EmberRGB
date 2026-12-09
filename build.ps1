@@ -64,7 +64,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Update helper could not build' }
 & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:UpdaterTests ('/out:'+(Join-Path $OutputDirectory 'UpdaterTests.exe')) @refs @source (Join-Path $PSScriptRoot 'tests\UpdaterTests.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Updater checks could not build' }
 
-foreach ($test in @('HardwareInventoryTests','HardwareCompatibilityTests','SensorSourcesTests','MonitoringRefinementTests','DisplayTests','DisplayLayoutTests','HomeAssistantTests','IntegrationShellTests')) {
+foreach ($test in @('HardwareInventoryTests','HardwareCompatibilityTests','SensorSourcesTests','MonitoringRefinementTests','DisplayTests','DisplayLayoutTests','HomeAssistantTests','IntegrationShellTests','FanCurveTests','IndependentSensorSelectionTests','CorsairPsuSourceTests')) {
  $testSource = Join-Path $PSScriptRoot ('tests\'+$test+'.cs')
  if (!(Test-Path -LiteralPath $testSource)) { continue }
  & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe ('/main:'+$test) ('/out:'+(Join-Path $OutputDirectory ($test+'.exe'))) ('/resource:'+(Join-Path $PSScriptRoot 'src\MainWindow.xaml')+',Ember.UI') @refs @source $testSource
@@ -73,3 +73,7 @@ foreach ($test in @('HardwareInventoryTests','HardwareCompatibilityTests','Senso
 $homeAssistantSources = @('HomeAssistantProtocol.cs','HomeAssistantMqtt.cs','HomeAssistantBridge.cs','HomeAssistantSetup.cs','RemoteAccessControl.cs') | ForEach-Object { Join-Path $PSScriptRoot ('src\'+$_) }
 & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:EmberRGB.HomeAssistantService ('/out:'+(Join-Path $OutputDirectory 'EmberRGB.HomeAssistant.exe')) @refs @homeAssistantSources (Join-Path $PSScriptRoot 'src\AssemblyInfo.cs') (Join-Path $PSScriptRoot 'helpers\HomeAssistantEntry.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Home Assistant service helper could not build' }
+$cpuServiceSources = @('SensorReading.cs','LibreHardwareSensorMapper.cs','LibreCpuSource.cs','CpuSensorBroker.cs','AsusBoardTelemetry.cs','AsusNotebookTelemetry.cs','LibreBoardTelemetry.cs','AssemblyInfo.cs') | ForEach-Object { Join-Path $PSScriptRoot ('src\'+$_) }
+& (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /optimize+ /platform:x64 /target:winexe ('/out:'+(Join-Path $OutputDirectory 'EmberRGB.CpuSensors.exe')) @refs @cpuServiceSources (Join-Path $PSScriptRoot 'helpers\CpuSensorService.cs') (Join-Path $PSScriptRoot 'helpers\AsusBoardSource.cs') (Join-Path $PSScriptRoot 'helpers\AsusNotebookFirmwareSource.cs') (Join-Path $PSScriptRoot 'helpers\LibreBoardSource.cs')
+if ($LASTEXITCODE -ne 0) { throw 'CPU sensor service could not build' }
+& (Join-Path $PSScriptRoot 'helpers\Stage-LibreHardwareMonitor.ps1') -OutputDirectory $OutputDirectory

@@ -76,9 +76,9 @@ namespace EmberRGB {
    if(id.StartsWith("Used:",StringComparison.Ordinal))return DriveMetric(id,id.Substring(5),false);
    if(!id.StartsWith("Sensor:",StringComparison.Ordinal) || String.IsNullOrWhiteSpace(setting.Label))return null;
    string key=id.Substring(7);
-   return SlotMetric.Create(id,setting.Label,setting.Unit,"Specs","Sensor readings",s=>{
+   return SlotMetric.Create(id,setting.Label,setting.Unit,"Specs",key.StartsWith("LibreHardwareMonitor:",StringComparison.Ordinal)?"LibreHardwareMonitor":"Sensor readings",s=>{
     SensorReading matched=null;
-    foreach(var row in s.Sensors)if(row.Key==key&&row.Unit==setting.Unit&&row.HasValidValue){
+    foreach(var row in s.Sensors)if(row.Unit==setting.Unit&&row.HasValidValue&&LibreBoardTelemetry.MatchesSavedKey(row,key)){
      if(matched!=null)return null;
      matched=row;
     }
@@ -172,6 +172,8 @@ namespace EmberRGB {
    MonitorText(slotValues[slot],metric.Display(metric.Read(sample)));
    var card=slot==0?monitorPowerCard:monitorWaterCard;
    string detail=title+" · "+slotValues[slot].Text;
+   if(metric.Id=="PsuOutput" && !String.IsNullOrEmpty(sample.PsuOutputSource))
+    detail+=" · "+sample.PsuOutputSource;
    if(!Equals(card.ToolTip,detail))card.ToolTip=detail;
    string accessibility=title+" details";
    if(AutomationProperties.GetName(card)!=accessibility)AutomationProperties.SetName(card,accessibility);

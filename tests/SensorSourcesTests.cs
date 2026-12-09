@@ -6,6 +6,11 @@ using System.Runtime.InteropServices;
 using EmberRGB;
 
 internal static class SensorSourcesTests {
+ sealed class CpuSource : ICpuTemperatureSource {
+  public int Requests,Closed; public bool Fail;
+  public SensorReading Read(string model,int packages) {Requests++;if(Fail)throw new IOException("Unavailable");return new SensorReading{Sensor=model,Provider="LibreHardwareMonitor",Metric=SensorMetric.CpuTemperature,Unit="°C",Value=41};}
+  public void Dispose(){Closed++;}
+ }
  sealed class Source : ISensorSource {
   public string Name {get;set;}
   public List<SensorReading> Rows=new List<SensorReading>();
@@ -49,6 +54,26 @@ internal static class SensorSourcesTests {
   }
  }
 
+ static void CheckSingleNativeNvidiaFixture(string path) {
+  const string model="NVIDIA GeForce RTX 4080", luid="0x00000000_0x00000041";
+  Func<string,IntPtr> load=name=>LoadLibraryEx(Path.GetFullPath(path),IntPtr.Zero,0x00000100 | 0x00000800);
+  using(var driver=new NvidiaSensorSource(load))
+  using(var sources=new SensorSources(new Source{Name="HWiNFO",Unavailable=true},driver)) {
+   var sample=new MonitorSnapshot();
+   sources.Read(sample,0,true,model,true,luid,0x10de);
+   MonitoringSampler.FillSensors(sample,null,null);
+   Check(sample.GpuHotspot==77 && sample.GpuTemperature==44 && sample.GpuClock==2100 && sample.GpuMemoryClock==1200 &&
+    sample.GpuPower==94.25 && sample.GpuMemoryAllocated==4*1073741824L && sample.GpuMemoryTotal==16*1073741824L &&
+    sample.Sensors.All(r=>r.IsLuidBound && r.Device==luid),
+    "A uniquely verified physical GPU must retain all NVML fields and the fallback memory pair despite duplicate Windows adapters");
+  }
+  using(var driver=new NvidiaSensorSource(load)) {
+   var rows=driver.Read(new GpuSensorRequest{Model=model,Luid=luid,ModelAmbiguous=true,Missing=GpuFields.GraphicsClock});
+   Check(rows.Count==1 && rows[0].IsLuidBound && rows[0].Value==2100,
+    "Clock-only requests must verify the selected physical GPU before using NVML");
+  }
+ }
+
  static void CheckWddmTelemetry() {
   const string luid="0xfedcba98_0x76543210";
   uint high,low;
@@ -77,6 +102,11 @@ internal static class SensorSourcesTests {
  }
 
  static void CheckNvidiaTelemetry(){
+  Check(NvidiaSensorSource.VerifiedSinglePhysical(true,1,1) &&
+   !NvidiaSensorSource.VerifiedSinglePhysical(false,1,1) &&
+   !NvidiaSensorSource.VerifiedSinglePhysical(true,2,1) &&
+   !NvidiaSensorSource.VerifiedSinglePhysical(true,1,2),
+   "Model-ambiguous NVML telemetry requires one LUID-verified physical device in both APIs.");
   const string model="NVIDIA GeForce RTX 4080", luid="0x00000000_0x00000041";
   Check(NvidiaSensorSource.DecodeHotspot(model,19776)==77.25 &&
    !NvidiaSensorSource.DecodeHotspot(model,0).HasValue &&
@@ -157,8 +187,134 @@ internal static class SensorSourcesTests {
   Check(HwInfoSource.Classify(ryzen)==SensorMetric.CpuTemperature,"Ryzen Tctl/Tdie mapping");
  }
 
+ static void CheckLibreBoard() {
+  const string board=AsusBoardTelemetry.Board;
+  Check(LibreBoardTelemetry.FanRpm(0xff,0xff)==0 && !LibreBoardTelemetry.FanRpm(0,0).HasValue &&
+   Math.Abs(LibreBoardTelemetry.FanRpm(42,6).Value-1000)<0.001,"Tachometer scale, valid stopped fan and invalid counter");
+  var fan=LibreBoardTelemetry.Map(board,"nct6798d/fan/1","CPU Fan",0,false);
+  var pump=LibreBoardTelemetry.Map(board,"nct6798d/fan/5","Waterpump",283,false);
+  var water=LibreBoardTelemetry.Map(board,"ec/water-in","Water In",25,true);
+  Check(fan!=null && pump!=null && water!=null && water.Unit=="°C" && fan.Unit=="RPM" &&
+   LibreBoardTelemetry.Map(board,"ec/water-in","Water In",-40,true)==null,"Cooling units and absent coolant probe");
+  var now=DateTime.UtcNow;
+  var frame=CpuSensorBroker.Encode(new[]{fan,pump,water},now);
+  var parsed=CpuSensorBroker.Decode(frame,null,0,now,board);
+  Check(parsed.Count==3 && parsed[0].Device==board && parsed[0].Metric==SensorMetric.CpuHeaderFan &&
+   parsed.All(row=>row.Provider==LibreHardwareSensorMapper.Provider),"Physical board identity and provider provenance");
+  Check(CpuSensorBroker.Decode(frame,null,0,now,"Another board").Count==0 &&
+   CpuSensorBroker.Decode(frame,null,0,now.AddSeconds(4),board).Count==0 &&
+   CpuSensorBroker.Decode(CpuSensorBroker.Encode(new[]{fan,fan},now),null,0,now,board).Count==0 &&
+   CpuSensorBroker.Decode(frame,null,0,now.AddSeconds(-1),board).Count==0,"Foreign, stale, duplicate and future sensor frames");
+  var oldPump=AsusBoardTelemetry.Map(board,100925603,"W_PUMP+",285);
+  var oldWater=AsusBoardTelemetry.Map(board,100859962,"Water In T Sensor",251);
+  var oldFan=AsusBoardTelemetry.Map(board,100925459,"CPU Fan",975);
+  var merged=LibreBoardTelemetry.PreferDirect(new[]{fan,pump,water},new[]{oldFan,oldPump,oldWater});
+  Check(merged.Count==3 && merged.All(row=>row.Provider==LibreHardwareSensorMapper.Provider) &&
+   LibreBoardTelemetry.MatchesSavedKey(pump,oldPump.Key) &&
+   LibreBoardTelemetry.MatchesSavedKey(water,oldWater.Key) &&
+   !LibreBoardTelemetry.MatchesSavedKey(pump,oldFan.Key),"Provider precedence and saved choices");
+  var recovered=LibreBoardTelemetry.PreferDirect(new[]{fan,fan},new[]{oldFan});
+  Check(recovered.Single()==oldFan && LibreBoardTelemetry.PreferDirect(new[]{fan},new[]{oldFan}).Single()==fan,
+   "Ambiguous sample falls back and the next valid sample recovers");
+ }
+
  static void Main(string[] args){
+  CheckLibreBoard();
+  if(args.Length==2 && args[0]=="--live-board-baseline"){
+   var rows=CpuSensorBroker.TryReadBoard(AsusBoardTelemetry.Board);
+   System.IO.File.WriteAllLines(args[1],rows.Select(row=>row.Label+"\t"+row.Value+"\t"+row.Unit+"\t"+row.Provider));
+   if(rows.Count==0)throw new Exception("No baseline board readings.");
+   return;
+  }
+  const string notebook="GA402RK";
+  var notebookCpu=AsusNotebookTelemetry.Map(notebook,AsusNotebookTelemetry.Endpoint.CpuFan,0x1001a);
+  var notebookGpu=AsusNotebookTelemetry.Map(notebook,AsusNotebookTelemetry.Endpoint.GpuFan,0x10019);
+  var notebookTime=DateTime.UtcNow;
+  var notebookFrame=CpuSensorBroker.Encode(new[]{notebookCpu,notebookGpu},notebookTime);
+  var notebookReadings=CpuSensorBroker.Decode(notebookFrame,null,0,notebookTime,notebook);
+  var notebookSample=new MonitorSnapshot{Sensors=notebookReadings};
+  MonitoringSampler.FillSensors(notebookSample,null,null);
+  Check(notebookSample.CpuFan==2600 && notebookSample.GpuFan==2500 && notebookSample.GpuFanIsChassis &&
+   notebookReadings.All(row=>row.Provider==AsusNotebookTelemetry.Source && !row.IsGpuMetric),
+   "Notebook firmware RPM must reach cooling without masquerading as GPU telemetry");
+  Check(CpuSensorBroker.Decode(notebookFrame,null,0,notebookTime,AsusBoardTelemetry.Board).Count==0 &&
+   AsusNotebookTelemetry.Map(notebook,AsusNotebookTelemetry.Endpoint.CpuFan,0xFFFFFFFE)==null,
+   "Unrelated boards and unsupported firmware results must be rejected");
+  notebookSample.Sensors.Single(row=>row.Metric==SensorMetric.ChassisCpuFan).Value=2050;
+  Check(!AsusNotebookTelemetry.Validate(notebookSample.Sensors[0],notebook),
+   "Tachometer precision must agree with the firmware endpoint");
+  var inlet=AsusBoardTelemetry.Map(AsusBoardTelemetry.Board,100859962,"Water In T Sensor",251);
+  var fan=AsusBoardTelemetry.Map(AsusBoardTelemetry.Board,100925459,"CPU Fan",0);
+  Check(inlet!=null && inlet.Value==25.1 && inlet.Metric==SensorMetric.WaterIn &&
+   fan!=null && fan.Value==0 && fan.Metric==SensorMetric.CpuHeaderFan,"ASUS temperature and fan units");
+  Check(AsusBoardTelemetry.Map(AsusBoardTelemetry.Board,100859963,"Water Out T Sensor",unchecked((uint)-3000))==null &&
+   AsusBoardTelemetry.Map(AsusBoardTelemetry.Board,100925459,"W_PUMP+",500)==null &&
+   AsusBoardTelemetry.Map("Other board",100925459,"CPU Fan",500)==null,"Unplugged, mismatched and unknown sensors");
+  var boardTime=DateTime.UtcNow;
+  var boardFrame=CpuSensorBroker.Encode(new[]{inlet,fan},boardTime);
+  Check(CpuSensorBroker.Decode(boardFrame,null,0,boardTime,AsusBoardTelemetry.Board).Count==2 &&
+   CpuSensorBroker.Decode(boardFrame,null,0,boardTime,"Other board").Count==0 &&
+   CpuSensorBroker.Decode(boardFrame,null,0,boardTime.AddSeconds(4),AsusBoardTelemetry.Board).Count==0,
+   "Board telemetry must have a matching board and a fresh sample");
+  var thermal=WindowsCoolingSensors.MapTemperature(@"ACPI\ThermalZone\TZ00_0",3021,true);
+  Check(thermal!=null && Math.Abs(thermal.Value-28.95)<0.001 && thermal.Metric==SensorMetric.Unknown,
+   "Firmware temperatures must be converted from tenths of a kelvin without implying a specific sensor");
+  Check(WindowsCoolingSensors.MapTemperature("TZ00",0,true)==null &&
+   WindowsCoolingSensors.MapTemperature("TZ00",3021,false)==null &&
+   WindowsCoolingSensors.MapTachometer("FAN",null,null)==null,
+   "Unknown or inactive firmware sensors must remain unavailable");
+  var tachometer=WindowsCoolingSensors.MapTachometer("FAN",null,0);
+  Check(tachometer!=null && tachometer.Metric==SensorMetric.Fan && tachometer.Value==0,
+   "A measured stopped fan must be distinct from an unavailable reading");
+  const string intelModel="13th Gen Intel Core i7-13700K";
+  var captured=DateTime.UtcNow;
+  var brokerRow=new SensorReading{Key="LibreHardwareMonitor:/intelcpu/0/power/0",Sensor="CPU [#0]: "+intelModel,
+   Label="CPU Package Power",Unit="W",Metric=SensorMetric.CpuPower,Value=71};
+  var brokerFrame=CpuSensorBroker.Encode(new[]{brokerRow},captured);
+  Check(CpuSensorBroker.Decode(brokerFrame,intelModel,1,captured).Single().Value==71 &&
+   CpuSensorBroker.Decode(brokerFrame,intelModel,1,captured.AddSeconds(4)).Count==0 &&
+   CpuSensorBroker.Decode(brokerFrame,intelModel,2,captured).Count==0 &&
+   CpuSensorBroker.Decode(brokerFrame,"Intel Core i9-14900K",1,captured).Count==0,
+   "Protected CPU responses need fresh, attributable readings");
+  brokerRow.Unit="MHz";
+  Check(CpuSensorBroker.Decode(CpuSensorBroker.Encode(new[]{brokerRow},captured),intelModel,1,captured).Count==0,
+   "A protected CPU response must have the correct unit");
+  Check(LibreCpuSource.IsMeasuredIntelClock(5300,3400.00001) &&
+    !LibreCpuSource.IsMeasuredIntelClock(3400,3400.00001) &&
+    !LibreCpuSource.IsMeasuredIntelClock(5300,0) && !LibreCpuSource.IsMeasuredIntelClock(0,3400) &&
+    !LibreCpuSource.IsMeasuredIntelClock(Double.NaN,3400),"Intel timestamp-clock fallbacks must not look like live core clocks");
+  Check(LibreCpuSource.Matches("13th Gen Intel(R) Core(TM) i7-13700K","13th Gen Intel Core i7-13700K",1),"Matching CPU identifiers rejected");
+  const string amdModel="AMD Ryzen 9 6900HS";
+  Check(LibreCpuSource.PackagePath(amdModel,1)=="/amdcpu/0" &&
+   LibreCpuSource.Matches(amdModel,amdModel,1) && !LibreCpuSource.Matches(amdModel,amdModel,2),
+   "AMD hardware identity must be supported for one matched physical package");
+  var amdRow=new SensorReading{Key="LibreHardwareMonitor:/amdcpu/0/temperature/0",Sensor="CPU [#0]: "+amdModel,
+   Label="Core (Tctl/Tdie)",Unit="°C",Metric=SensorMetric.CpuTemperature,Value=61};
+  var amdFrame=CpuSensorBroker.Encode(new[]{amdRow},captured);
+  Check(CpuSensorBroker.Decode(amdFrame,amdModel,1,captured).Single().Device=="/amdcpu/0" &&
+   CpuSensorBroker.Decode(amdFrame,intelModel,1,captured).Count==0,
+   "AMD readings must retain a vendor-specific identity");
+  amdRow.Key="LibreHardwareMonitor:/intelcpu/0/temperature/0";
+  Check(CpuSensorBroker.Decode(CpuSensorBroker.Encode(new[]{amdRow},captured),amdModel,1,captured).Count==0,
+   "A broker frame claiming AMD data on an Intel path must be rejected");
+  Check(!LibreCpuSource.Matches("13th Gen Intel(R) Core(TM) i7-13700K","13th Gen Intel Core i7-13700",1) &&
+   !LibreCpuSource.Matches("13th Gen Intel(R) Core(TM) i7-13700K","13th Gen Intel Core i9-13900K",1) &&
+   !LibreCpuSource.Matches("13th Gen Intel(R) Core(TM) i7-13700K","13th Gen Intel Core i7-13700K",2) &&
+   !LibreCpuSource.Matches(amdModel,"AMD Ryzen 9 6900HX",1),"Unverified or ambiguous CPU accepted");
+  var preferredCpu=new Source{Name="HWiNFO"};var cpuFallback=new CpuSource();
+  preferredCpu.Rows.Add(new SensorReading{Sensor="CPU [#0]: Intel",Provider="HWiNFO",Metric=SensorMetric.CpuTemperature,Unit="°C",Value=38});
+  using(var selector=new SensorSources(preferredCpu,new Source{Name="GPU"},null,null,cpuFallback)) {
+   var s=new MonitorSnapshot();selector.Read(s,0,true,cpuModel:"Intel Core i7-13700K",cpuPackages:1);MonitoringSampler.FillSensors(s,null,null);
+   Check(s.CpuTemperature==38 && cpuFallback.Requests==0,"Preferred CPU reading should suppress independent polling");
+   preferredCpu.Rows.Clear();s=new MonitorSnapshot();selector.Read(s,1,true,cpuModel:"Intel Core i7-13700K",cpuPackages:1);MonitoringSampler.FillSensors(s,null,null);
+   Check(s.CpuTemperature==41 && cpuFallback.Requests==1,"Independent CPU fallback was not published");
+   cpuFallback.Fail=true;s=new MonitorSnapshot();selector.Read(s,2,true,cpuModel:"Intel Core i7-13700K",cpuPackages:1);MonitoringSampler.FillSensors(s,null,null);
+   Check(!s.CpuTemperature.HasValue && s.SensorStatus.Contains("Independent CPU temperature unavailable"),"Failed independent read retained old temperature or hid its failure");
+   selector.Read(new MonitorSnapshot(),3,true,cpuModel:"Intel Core i7-13700K",cpuPackages:1);Check(cpuFallback.Requests==2,"Failed provider did not back off");
+   cpuFallback.Fail=false;s=new MonitorSnapshot();selector.Read(s,33,true,cpuModel:"Intel Core i7-13700K",cpuPackages:1);MonitoringSampler.FillSensors(s,null,null);Check(s.CpuTemperature==41,"Provider did not recover after backoff");
+  }
   if(args.Length>0)CheckNativeNvidiaFixture(args[0]);
+  if(args.Length>1)CheckSingleNativeNvidiaFixture(args[1]);
   CheckWddmTelemetry();
   CheckNvidiaTelemetry();
   CheckLaptopTelemetry();

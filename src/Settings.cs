@@ -34,6 +34,8 @@ namespace EmberRGB {
   [DataMember] public bool AmbientLaunchConfigured=true;
   [DataMember] public bool ShowDashboardOnStartup=true;
   [DataMember] public int MonitorSeconds=1;
+  [DataMember] public bool LibreSensorCatalog=true;
+  [DataMember(EmitDefaultValue=false)] public bool AllowSharedCorsairPsu;
   [DataMember] public string CpuFanSensor,GpuFanSensor,WindowScreen;
   [DataMember] public double WindowLeft=0.5,WindowTop=0.5,WindowWidth=1240,WindowHeight=800;
   [DataMember] public bool WindowMaximized;
@@ -47,7 +49,7 @@ namespace EmberRGB {
   [DataMember(EmitDefaultValue=false)] public List<SceneProfile> Scenes;
   [DataMember] public bool AutoScenes;
   [DataMember(EmitDefaultValue=false)] public SceneProfile PendingSceneRestore;
-  [OnDeserializing] void MonitoringDefaults(StreamingContext context){DeviceStates=new List<LightingPreset>();ShowDashboardOnStartup=true;MonitorSeconds=1;WindowLeft=0.5;WindowTop=0.5;WindowWidth=1240;WindowHeight=800;}
+  [OnDeserializing] void MonitoringDefaults(StreamingContext context){DeviceStates=new List<LightingPreset>();ShowDashboardOnStartup=true;MonitorSeconds=1;LibreSensorCatalog=true;WindowLeft=0.5;WindowTop=0.5;WindowWidth=1240;WindowHeight=800;}
   [OnDeserialized] void UpgradeAmbientLaunch(StreamingContext context){
    // Older previews did not record an explicit choice. The unified app now
    // connects its companion by default; a saved choice in this version wins.

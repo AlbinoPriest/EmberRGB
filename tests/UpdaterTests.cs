@@ -19,8 +19,24 @@ static class UpdaterTests {
   foreach(string path in new[]{"../outside","/root","C:/root","a\\b","a:b","a/../b","a./b","NUL.txt","x/COM1","x/"})Check(!UpdateFiles.SafeName(path),"Unsafe update path accepted: "+path);
   var incompatible=UpdateFiles.Decode<UpdateManifest>(UpdateFiles.Encode(manifest));incompatible.ControlProtocol=2;Reject(()=>UpdateFiles.Validate(incompatible,"EmberRGB",new Version(0,12,0)),"Incompatible control protocol accepted");incompatible.ControlProtocol=1;incompatible.MinimumHost="0.13.0";Reject(()=>UpdateFiles.Validate(incompatible,"EmberRGB",new Version(0,12,0)),"Newer host requirement accepted");incompatible.MinimumHost="0.12.0";incompatible.Files["other.exe"]=new string('a',64);Reject(()=>UpdateFiles.Validate(incompatible,"EmberRGB",new Version(0,12,0)),"Unlisted executable accepted");
   var legacy=UpdateFiles.Decode<UpdateManifest>(UpdateFiles.Encode(manifest));legacy.Version="0.12.0";legacy.Files.Remove("EmberRGB.HomeAssistant.exe");UpdateFiles.Validate(legacy,"EmberRGB",new Version(0,13,1));legacy.Version="0.13.1";Reject(()=>UpdateFiles.Validate(legacy,"EmberRGB",new Version(0,13,1)),"New release missing its optional-service payload was accepted");
+  const string librePath="LibreHardwareMonitor/LibreHardwareMonitorLib.dll";
+  manifest.Files[librePath]=new string('a',64);
+  Reject(()=>UpdateFiles.Validate(manifest,"EmberRGB",new Version(0,12,0)),"Incomplete LibreHardwareMonitor runtime accepted");
+  string bundledRuntime=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"LibreHardwareMonitor");
+  Directory.CreateDirectory(Path.Combine(payload,"LibreHardwareMonitor"));
+  foreach (string file in Directory.GetFiles(bundledRuntime,"*.dll")) {
+   string relative="LibreHardwareMonitor/"+Path.GetFileName(file);
+   string target=UpdateFiles.Within(payload,relative);
+   File.Copy(file,target);
+   manifest.Files[relative]=UpdateFiles.Hash(target);
+  }
+  UpdateFiles.Validate(manifest,"EmberRGB",new Version(0,12,0));
+  manifest.Files["LibreHardwareMonitor/extra.dll"]=new string('a',64);
+  Reject(()=>UpdateFiles.Validate(manifest,"EmberRGB",new Version(0,12,0)),"Unlisted LibreHardwareMonitor assembly accepted");
+  manifest.Files.Remove("LibreHardwareMonitor/extra.dll");
   string archive=Path.Combine(root,"valid.zip");Archive(payload,archive);manifest.Sha256=UpdateFiles.Hash(archive);string extracted=Path.Combine(root,"extracted");UpdateFiles.Extract(archive,extracted,manifest);UpdateFiles.VerifyPayload(extracted,manifest);
   string settings=Path.Combine(root,"settings.json");File.WriteAllText(settings,"Keep user settings");UpdateFiles.Apply(extracted,destination,Path.Combine(root,"backup"),manifest);Check(File.ReadAllText(settings)=="Keep user settings"&&UpdateFiles.Hash(Path.Combine(destination,"EmberRGB.exe"))==manifest.Files["EmberRGB.exe"],"Validated update failed or changed external settings");
+  Check(UpdateFiles.Hash(UpdateFiles.Within(destination,librePath))==manifest.Files[librePath],"Update omitted the bundled LibreHardwareMonitor library");
   string newerEngine=Path.Combine(destination,"AmbientLite","AmbientLite.exe");File.Copy(typeof(string).Assembly.Location,newerEngine,true);string keptHash=UpdateFiles.Hash(newerEngine);Check(UpdateFiles.KeepNewerCompanion(extracted,destination),"Newer installed engine was not recognized");UpdateFiles.Apply(extracted,destination,Path.Combine(root,"preserve-engine"),manifest);Check(UpdateFiles.Hash(newerEngine)==keptHash,"Full app update downgraded the newer companion");
   File.WriteAllText(Path.Combine(destination,"EmberRGB.exe"),"Previous app");using(var locked=new FileStream(Path.Combine(destination,"LICENSE"),FileMode.Open,FileAccess.Read,FileShare.None)){Reject(()=>UpdateFiles.Apply(extracted,destination,Path.Combine(root,"rollback"),manifest),"Locked update target did not fail");}Check(File.ReadAllText(Path.Combine(destination,"EmberRGB.exe"))=="Previous app","Failed update did not roll back earlier replacements");
   string bad=Path.Combine(root,"unsafe.zip");Archive(payload,bad,"package/../outside.exe");manifest.Sha256=UpdateFiles.Hash(bad);Reject(()=>UpdateFiles.Extract(bad,Path.Combine(root,"unsafe-output"),manifest),"Zip traversal was accepted");manifest.Sha256=new string('0',64);Reject(()=>UpdateFiles.Extract(archive,Path.Combine(root,"corrupt-output"),manifest),"Corrupt archive hash was accepted");File.WriteAllText(Path.Combine(extracted,"LICENSE"),"changed after download");Reject(()=>UpdateFiles.VerifyPayload(extracted,manifest),"Tampered staged payload was accepted");

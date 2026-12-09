@@ -1,0 +1,40 @@
+OpenRGB lighting backend for EmberRGB
+
+This bundle uses the unmodified OpenRGB 1.1 Windows x64 portable release.
+EmberRGB communicates with it through its local SDK connection. The entry named
+OpenRGB in Windows Services is configured for demand start and loopback access.
+
+OpenRGB release and corresponding source (includes the build scripts):
+https://github.com/CalcProgrammer1/OpenRGB/releases/tag/release_1.1
+https://github.com/CalcProgrammer1/OpenRGB/tree/8e16de27858cf2be6af54a33ce003df74cb9fd3e
+https://github.com/CalcProgrammer1/OpenRGB/archive/8e16de27858cf2be6af54a33ce003df74cb9fd3e.tar.gz
+
+OpenRGB is licensed under GNU GPL version 2 or later. See openrgb-GPL-2.0.txt.
+
+The upstream portable release includes separately licensed dependencies:
+
+Qt 6.8.3 Qt Base and Qt Core5Compat, distributed here as dynamically linked
+libraries under LGPL version 3. See qt-LGPL-3.0.txt and qt-GPL-3.0.txt.
+https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz
+https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qt5compat-everywhere-src-6.8.3.tar.xz
+The DLLs may be replaced with compatible builds. Program Files permissions
+require a Windows administrator to replace service files.
+
+hidapi-hotplug 0.15.0, available under the BSD license in hidapi-BSD.txt.
+https://gitlab.com/OpenRGBDevelopers/hidapi-hotplug/-/tree/hidapi-hotplug-0.15.0
+
+libusb 1.0.27, under LGPL version 2.1 or later. See openrgb-LGPL-2.1.txt.
+https://github.com/libusb/libusb/tree/v1.0.27
+
+PawnIOLib and signed PawnIO modules, under LGPL version 2.1 or later. See
+openrgb-LGPL-2.1.txt. The OpenRGB source above records which versions its release
+uses. The bundled PawnIO module set is release 0.2.11.
+https://github.com/namazso/PawnIO
+https://github.com/namazso/PawnIO.Modules/tree/0.2.11
+
+The upstream Windows archive includes Microsoft DirectX shader runtime files
+under their relevant Windows SDK terms. Any Microsoft Visual C++ runtime setup
+is the official signed Microsoft redistributable and remains subject to its
+license terms. If setup media omits the runtime, setup can fetch it directly
+from Microsoft when needed.
+https://learn.microsoft.com/visualstudio/releases/2022/redistribution

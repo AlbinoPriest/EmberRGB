@@ -14,7 +14,7 @@ License: GNU GPL version 2 or later, as indicated by the adapted source files. T
 
 The SDK wire-format client follows NetworkProtocol.h, NetworkServer.cpp and RGBController serialization code. Direct Aura research adapters follow AsusAuraUSBController/AsusAuraMainboardController (Martin Hartl, inlart, 2020, and contributors) and AsusMonitorController (Morgan Guimard, morg, 2025, and contributors). Copyright notices are retained in those adapters. Research source checkout: ae16848, 2026-10-29. Tested separately installed backend: OpenRGB 1.1, commit 8e16de27858cf2be6af54a33ce003df74cb9fd3e.
 
-OpenRGB binaries, Qt, hidapi and its other backend dependencies are not bundled with EmberRGB. Their notices belong to the separately installed OpenRGB package. Future bundled distributions must preserve the applicable notices and provide corresponding source.
+EmberRGB Setup embeds the official OpenRGB 1.1 portable package. The package is unchanged and keeps its bundled dependency notices. Matching OpenRGB source is available from the release commit at https://github.com/CalcProgrammer1/OpenRGB/tree/release_1.1.
 
 ## AmbientLite and SwooshDrop
 
@@ -28,7 +28,7 @@ The interface follows their visual language, including WPF control styling patte
 
 https://pawnio.eu/ — official installer: https://github.com/namazso/PawnIO.Setup
 
-PawnIO is an independently installed runtime dependency used by OpenRGB for SMBus access. The installer/driver is not bundled in this repository or preview package. Its own license and signing terms apply; no unrestricted/unsigned driver is distributed.
+EmberRGB Setup embeds the unchanged, signed PawnIO 2.2.0 installer for hardware access used by LibreHardwareMonitor and OpenRGB. See `licenses/PawnIO-NOTICES.md` for the upstream installer and source.
 
 ## QMK / VIA keyboard protocol
 
@@ -44,4 +44,8 @@ https://www.hwinfo.com/ — shared-memory interface only. HWiNFO is separately i
 
 ## LibreHardwareMonitor
 
-The NVIDIA hotspot channel mapping and thermal query are informed by LibreHardwareMonitor, licensed under the Mozilla Public License 2.0. Source and license are available at https://github.com/LibreHardwareMonitor/LibreHardwareMonitor.
+EmberRGB bundles the unmodified LibreHardwareMonitor 0.9.6 library and its runtime dependencies for x64 Windows. The NVIDIA hotspot channel mapping and thermal query are also informed by LibreHardwareMonitor. The library uses the Mozilla Public License 2.0. Its corresponding source is available at https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6 and the original binaries at https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/tag/v0.9.6. See `licenses/librehardwaremonitor-MPL-2.0.txt` and `licenses/librehardwaremonitor-NOTICES.txt` for the upstream license and notices, including the LGPL-2.1 notice for the PawnIO modules embedded in the library. Module source is available at https://github.com/namazso/PawnIO.Modules/tree/0.2.2. Hardware access through those modules requires the signed PawnIO driver provisioned by EmberRGB Setup.
+
+The bundled BlackSharp.Core 1.0.7, DiskInfoToolkit 1.1.2 and RAMSPDToolkit-NDD 1.4.2 libraries also use MPL 2.0. Their corresponding source is available at https://github.com/Blacktempel/BlackSharp/tree/c70b735c6cec123ee8a046ac4a0bc6c606f52cf0, https://github.com/Blacktempel/DiskInfoToolkit/tree/25319eae5781e75bcf141e844ceab2afe94d40ea and https://github.com/Blacktempel/RAMSPDToolkit/tree/3b47b960e0830fef344624ad5e389675d5f0a1ce.
+
+HidSharp 2.6.4 uses the Apache License 2.0, included in `licenses/hidsharp-LICENSE.txt`. The bundled .NET libraries System.Buffers, System.Memory, System.Numerics.Vectors and System.Runtime.CompilerServices.Unsafe use the MIT license, included in `licenses/dotnet-LICENSE.txt`.

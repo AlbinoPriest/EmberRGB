@@ -69,6 +69,7 @@ jobs:
           call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           cl /nologo /c /Fo"%RUNNER_TEMP%\WddmAbi.obj" tests\WddmAbi.cpp || exit /b 1
           cl /nologo /LD /Fo"%RUNNER_TEMP%\NvidiaDriverFixture.obj" tests\NvidiaDriverFixture.cpp /link /OUT:"%RUNNER_TEMP%\NvidiaDriverFixture.dll" || exit /b 1
+          cl /nologo /LD /DNVIDIA_SINGLE_GPU_FIXTURE /Fo"%RUNNER_TEMP%\NvidiaSingleDriverFixture.obj" tests\NvidiaDriverFixture.cpp /link /OUT:"%RUNNER_TEMP%\NvidiaSingleDriverFixture.dll" || exit /b 1
       - name: Build candidate, exercise fixtures, and package setup
         id: package
         working-directory: candidate
@@ -77,7 +78,7 @@ jobs:
         if: "!cancelled() && steps.package.outcome == 'success'"
         working-directory: candidate
         run: |
-          & .\bin\package\SensorSourcesTests.exe (Join-Path $env:RUNNER_TEMP 'NvidiaDriverFixture.dll')
+          & .\bin\package\SensorSourcesTests.exe (Join-Path $env:RUNNER_TEMP 'NvidiaDriverFixture.dll') (Join-Path $env:RUNNER_TEMP 'NvidiaSingleDriverFixture.dll')
           if ($LASTEXITCODE) { throw 'NVIDIA native telemetry fixture failed.' }
       - name: Render compact and typical Monitoring pages
         if: "!cancelled() && hashFiles('candidate/bin/package/MonitoringTests.exe') != ''"

@@ -69,8 +69,14 @@ namespace EmberRGB {
    return result;
   }
   public static FileStream OpenExclusive(HidInfo info) {
-   var handle=CreateFile(info.Path,0xC0000000,0,IntPtr.Zero,3,0x40000000,IntPtr.Zero);
-   if(handle.IsInvalid) { int error=Marshal.GetLastWin32Error();handle.Dispose();throw new Win32Exception(error,"Cannot obtain exclusive lighting access. Close competing lighting software."); }
+   return OpenStream(info,0,"Cannot obtain exclusive lighting access. Close competing lighting software.");
+  }
+  internal static FileStream OpenSharedMonitoring(HidInfo info) {
+   return OpenStream(info,3,"Cannot open the shared monitoring endpoint.");
+  }
+  static FileStream OpenStream(HidInfo info,uint sharing,string errorMessage) {
+   var handle=CreateFile(info.Path,0xC0000000,sharing,IntPtr.Zero,3,0x40000000,IntPtr.Zero);
+   if(handle.IsInvalid) { int error=Marshal.GetLastWin32Error();handle.Dispose();throw new Win32Exception(error,errorMessage); }
    // Disable FileStream buffering: a HID command must reach the device immediately.
    return new FileStream(handle,FileAccess.ReadWrite,1,true);
   }

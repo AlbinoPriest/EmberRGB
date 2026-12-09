@@ -17,13 +17,20 @@ using Microsoft.Win32;
 internal static class Setup {
     [STAThread]
     private static int Main(string[] args) {
-        bool quiet = false, launch = true, cleanup = false;
+        if (BundledHardwareSetup.IsProvisioning(args)) {
+            try { return BundledHardwareSetup.Run(); }
+            catch { return 1603; }
+        }
+        bool quiet = false, launch = true, cleanup = false, hardware = true, explicitHardware = false;
         foreach (string arg in args) {
             if (String.Equals(arg, "/quiet", StringComparison.OrdinalIgnoreCase)) quiet = true;
             else if (String.Equals(arg, "/nolaunch", StringComparison.OrdinalIgnoreCase)) launch = false;
             else if (String.Equals(arg, "/cleanup", StringComparison.OrdinalIgnoreCase)) cleanup = true;
+            else if (String.Equals(arg, "/hardware", StringComparison.OrdinalIgnoreCase)) { hardware = true; explicitHardware = true; }
+            else if (String.Equals(arg, "/nohardware", StringComparison.OrdinalIgnoreCase)) { hardware = false; explicitHardware = true; }
             else return 87;
         }
+        hardware = hardware && (!quiet || explicitHardware);
         Application.EnableVisualStyles();
         try {
             if (!Environment.Is64BitOperatingSystem) throw new IOException("EmberRGB needs 64-bit Windows.");
@@ -40,13 +47,16 @@ internal static class Setup {
                 if (choice == DialogResult.Cancel) return 1602;
                 cleanup = choice == DialogResult.Yes;
             }
-            if (!quiet && !cleanup && MessageBox.Show("Install EmberRGB for this Windows account? Your preferences and startup choices are kept.",
+            string installPrompt = hardware
+                ? "Install EmberRGB for this Windows account? Windows will ask for administrator approval to set up the bundled hardware components."
+                : "Install EmberRGB for this Windows account?";
+            if (!quiet && !cleanup && MessageBox.Show(installPrompt,
                     "EmberRGB Setup", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return 1602;
             using (var gate = new Mutex(false, @"Local\EmberRGB.Update")) {
                 try { if (!gate.WaitOne(0)) throw new IOException("An EmberRGB setup or update is already running."); }
                 catch (AbandonedMutexException) { /* The previous operation has ended. */ }
                 try {
-                    return cleanup ? ResumeCleanup(quiet) : Install(quiet, launch);
+                    return cleanup ? ResumeCleanup(quiet) : Install(quiet, launch, hardware);
                 } finally { gate.ReleaseMutex(); }
             }
         } catch (Exception error) {
@@ -68,7 +78,7 @@ internal static class Setup {
         } finally { File.Delete(path); }
     }
 
-    private static int Install(bool quiet, bool launch) {
+    private static int Install(bool quiet, bool launch, bool hardware) {
         string cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EmberRGB", "SetupCache");
         Directory.CreateDirectory(cache);
         if ((File.GetAttributes(cache) & FileAttributes.ReparsePoint) != 0)
@@ -90,7 +100,7 @@ internal static class Setup {
             using (var media = new FileStream(msi, FileMode.Open, FileAccess.Read, FileShare.Read)) {
                 if (BitConverter.ToString(hash.ComputeHash(media)).Replace("-", "") != digest)
                     throw new IOException("The local setup cache failed its integrity check.");
-                return RunInstaller(msi, quiet, launch);
+                return RunInstaller(msi, quiet, launch, hardware);
             }
         }
     }
@@ -138,7 +148,7 @@ internal static class Setup {
     [DllImport("msi.dll", CharSet=CharSet.Unicode)] private static extern uint MsiQueryFeatureStateEx(string code, string userSid, uint context, string feature, out int state);
     [DllImport("msi.dll")] private static extern uint MsiCloseHandle(uint handle);
 
-    private static int RunInstaller(string msi, bool quiet, bool launch) {
+    private static int RunInstaller(string msi, bool quiet, bool launch, bool hardware) {
             string log = Path.Combine(Path.GetTempPath(), "EmberRGB-Setup-" + Guid.NewGuid().ToString("N") + ".log");
             string options = "/i \"" + msi + "\" " + ExistingProductOptions(msi) + (quiet ? "/qn " : "/qb ") + "/norestart /l*v \"" + log + "\"";
             var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"), options) { UseShellExecute = false };
@@ -159,6 +169,36 @@ internal static class Setup {
                 if (engineVersion < new Version(0, 4, 1, 1))
                     throw new IOException("The installed companion lacks the required capture revision. See " + log);
                 Registry.CurrentUser.DeleteSubKey(@"Software\EmberRGB\PendingRemoval", false);
+                if (hardware) {
+                    int provision = BundledHardwareSetup.Request();
+                    if (provision == BundledHardwareSetup.RestartRequired) {
+                        if (!quiet) MessageBox.Show("Restart Windows to finish hardware setup.", "EmberRGB Setup",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return provision;
+                    }
+                    if (provision != 0) {
+                        if (quiet) return provision;
+                        string message;
+                        switch (provision) {
+                            case BundledHardwareSetup.Cancelled:
+                                message = "EmberRGB is installed. Run setup again to grant hardware access.";
+                                break;
+                            case BundledHardwareSetup.SensorsFailed:
+                                message = "EmberRGB is installed. The sensor helper or PawnIO could not be set up.";
+                                break;
+                            case BundledHardwareSetup.LightingFailed:
+                                message = "EmberRGB is installed. The device lighting backend could not be set up. If the Microsoft runtime is missing, run setup again with an internet connection.";
+                                break;
+                            case BundledHardwareSetup.BothFailed:
+                                message = "EmberRGB is installed. Hardware sensor and lighting setup both need attention.";
+                                break;
+                            default:
+                                message = "EmberRGB is installed. Windows returned " + provision + " during hardware setup.";
+                                break;
+                        }
+                        MessageBox.Show(message, "EmberRGB Setup", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                }
                 if (!quiet && launch) Process.Start(new ProcessStartInfo(Path.Combine(dir, "EmberRGB.exe")) { WorkingDirectory = dir, UseShellExecute = false });
             }
             if (result != 0 && result != 1602 && !quiet) {

@@ -15,7 +15,7 @@ using System.Windows.Threading;
 using EmberRGB;
 namespace EmberRGB {
  public sealed partial class App {
-  public static void VerifyLiveDashboard(string directory) {
+  public static void VerifyLiveDashboard(string directory,bool libreCatalog=false,bool sharedPsu=false,bool boardSensors=false,int boardTrialSamples=0) {
    Directory.CreateDirectory(directory);
    var app=new App { settings=new Settings() };
    using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI")) app.window=(Window)XamlReader.Load(xaml);
@@ -33,11 +33,78 @@ namespace EmberRGB {
    var inventory=app.systemSpecsInventory;
    if(inventory==null) throw new Exception("Windows did not return an inventory snapshot.");
    MonitorSnapshot actual;
-   using(var sampler=new MonitoringSampler()) {
-    sampler.Read(); Thread.Sleep(3100); actual=sampler.Read();
+   using(var sampler=new MonitoringSampler{LibreSensorCatalog=app.settings.LibreSensorCatalog,
+    AllowSharedCorsairPsu=sharedPsu,DirectBoardOnly=boardTrialSamples>0}) {
+    var adapter=inventory.DashboardAdapter;
+    bool ambiguous=adapter!=null && !GraphicsAdapterInfo.MatchesSensor(inventory.Adapters,adapter,adapter.Name);
+    sampler.Read(gpuModel:adapter==null?null:adapter.Name,ambiguousGpu:ambiguous,inventory:inventory);
+    Thread.Sleep(3100);
+    actual=sampler.Read(gpuModel:adapter==null?null:adapter.Name,ambiguousGpu:ambiguous,inventory:inventory);
+    if(boardTrialSamples>0) {
+     var values=new System.Collections.Generic.List<string>();
+     for(int i=0;i<boardTrialSamples;i++){
+      var elapsed=Stopwatch.StartNew();
+      actual=sampler.Read(inventory:inventory,gpuModel:adapter==null?null:adapter.Name,ambiguousGpu:ambiguous);
+      var board=actual.Sensors.Where(row=>LibreBoardTelemetry.Validate(row,inventory.BoardModel));
+      values.Add(DateTime.UtcNow.ToString("o")+"\t"+elapsed.ElapsedMilliseconds+" ms\t"+String.Join("\t",board.Select(
+       row=>row.Label+"="+row.Value.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture)+" "+row.Unit)));
+      if(i+1<boardTrialSamples)Thread.Sleep(1550);
+     }
+     File.WriteAllLines(Path.Combine(directory,"direct-board-samples.tsv"),values);
+    }
+    if(boardSensors && (!actual.CoolantTemperature.HasValue || !actual.CpuFan.HasValue || !actual.CpuTemperature.HasValue || !actual.CpuPower.HasValue)){
+     Thread.Sleep(2600);
+     actual=sampler.Read(gpuModel:adapter==null?null:adapter.Name,ambiguousGpu:ambiguous,inventory:inventory);
+    }
+    if(libreCatalog) {
+     var preferences=sampler.ReadSensors(inventory:inventory,gpuModel:adapter==null?null:adapter.Name,ambiguousGpu:ambiguous);
+     if(preferences.Processes.Count!=0 || preferences.Disks.Count!=0 ||
+        !preferences.Sensors.Any(r=>r.Provider==LibreHardwareSensorMapper.Provider))
+      throw new Exception("Sensor settings did not use the bundled provider independently of dashboard counters.");
+    }
    }
    app.ApplyHardwareInventory(actual);
    app.RenderMonitoring(actual);
+   var libreChoices=app.MetricChoices(actual).Where(m=>m.Group=="LibreHardwareMonitor").ToList();
+   if(sharedPsu && (!actual.PsuPowerOut.HasValue || actual.PsuOutputSource==null || !actual.PsuOutputSource.StartsWith(CorsairPsuSource.Provider,StringComparison.Ordinal)))
+    throw new Exception("No live Corsair DC output reached the dashboard.");
+   if(sharedPsu && (!actual.CpuTemperature.HasValue || !actual.CpuPower.HasValue || !actual.CpuEClock.HasValue ||
+      !actual.CpuCoreClocks.Any(r=>r.Metric==SensorMetric.PerformanceCoreClock)))
+    throw new Exception("No complete Intel package and P/E-core telemetry reached the dashboard.");
+   if(boardSensors){
+    var board=actual.Sensors.Where(r=>r.Provider==AsusBoardTelemetry.Provider).ToArray();
+    if(!actual.CoolantTemperature.HasValue || !actual.CpuFan.HasValue ||
+       !board.Any(r=>r.Label=="W_PUMP+" && r.Unit=="RPM") || !board.Any(r=>r.Label=="Chassis Fan 1" && r.Unit=="RPM"))
+     throw new Exception("Motherboard cooling readings did not reach the dashboard.");
+    app.OpenMonitoringDetail("Coolant");
+    if(app.detailBoardReadings==null || !app.detailBoardReadings.Text.Contains("W_PUMP+"))
+     throw new Exception("Pump tachometer did not reach cooling details.");
+    app.MonitoringPage();
+   }
+   if(boardTrialSamples>0){
+    bool directFan=actual.CpuFanSource!=null && actual.CpuFanSource.StartsWith("LibreHardwareMonitor",StringComparison.Ordinal);
+    if(actual.CoolantSource==null || !actual.CoolantSource.StartsWith("LibreHardwareMonitor",StringComparison.Ordinal))
+     throw new Exception("Direct coolant did not reach EmberRGB.");
+    app.OpenMonitoringDetail("Coolant");
+    if(directFan)foreach(string label in new[]{"CPU Fan","Chassis Fan 1","Chassis Fan 2","Chassis Fan 3","Waterpump","AIO Pump"}){
+     if(app.detailBoardReadings==null || !app.detailBoardReadings.Text.Contains(label))
+      throw new Exception("Cooling details omitted "+label);
+    }
+    app.MonitoringPage();
+   }
+   if(actual.Sensors.Any(r=>r.Provider=="HWiNFO"))throw new Exception("Production monitoring used HWiNFO.");
+   if(libreCatalog) {
+    var choice=libreChoices.FirstOrDefault(m=>m.Read(actual).HasValue);
+    if(choice==null)throw new Exception("No live LibreHardwareMonitor metrics reached the picker.");
+    app.SelectSlot(0,choice,false);
+    app.RenderMonitoring(actual);
+    if(app.slotValues[0].Text!=choice.Display(choice.Read(actual)))
+     throw new Exception("The selected LibreHardwareMonitor metric did not render.");
+    app.RenderMonitoring(new MonitorSnapshot());
+    if(app.slotValues[0].Text!=choice.Display(null))throw new Exception("Missing catalogue reading stayed live.");
+    app.SelectSlot(0,null,false);
+    app.RenderMonitoring(actual);
+   }
    if(actual.MemoryTotal==0 || !actual.Cpu.HasValue) throw new Exception("Basic Windows CPU and memory readings unavailable.");
    if(!String.IsNullOrEmpty(inventory.CpuModel) && inventory.ProcessorCount==1 && app.monitorText["CpuName"].Text!=inventory.CpuModel)
     throw new Exception("Processor card differs from Windows inventory.");
@@ -52,11 +119,16 @@ namespace EmberRGB {
     "GPU header = "+app.monitorText["GpuName"].Text,
     "Selected DXGI LUID = "+(inventory.DashboardAdapter==null?"unavailable":inventory.DashboardAdapter.Luid),
     "GPU load = "+app.monitorText["Gpu"].Text+" ("+(actual.GpuLoadSource??"unavailable")+")",
+    "GPU hotspot = "+(actual.GpuHotspot.HasValue?app.monitorText["GpuHotspot"].Text:"unavailable"),
+    "GPU power = "+(actual.GpuPower.HasValue?actual.GpuPower.Value.ToString("0.0")+" W":"unavailable"),
+    "GPU VRAM = "+(actual.GpuMemoryTotal.HasValue?app.monitorVram.Text:"unavailable"),
+    "GPU diagnostics = "+(actual.GpuDiagnostic??"unavailable"),
     "RAM header = "+(String.IsNullOrEmpty(inventory.MemoryModel)?"unavailable":app.monitorText["MemoryModel"].Text),
     "RAM usage = "+app.monitorText["MemoryDetail"].Text,
     "RAM transfer rate = "+(actual.MemoryDataRate.HasValue?app.monitorRamSpeed.Text:"unavailable"),
     "Windows inventory gaps = "+String.Join(", ",inventory.Unavailable),
-    "Sensor status = "+actual.SensorStatus
+    "Sensor status = "+actual.SensorStatus,
+    "Selectable LibreHardwareMonitor readings = "+libreChoices.Count
    };
    evidence.AddRange(app.driveRows.Where(r=>r.Root.Visibility==Visibility.Visible).Select(r=>"Volume = "+r.Name.Text));
    var root=(Grid)app.window.Content;
@@ -72,6 +144,16 @@ namespace EmberRGB {
     app.CaptureDashboard(root,size,directory,label);
     evidence.Add(label+" · header widths CPU "+app.monitorText["CpuName"].ActualWidth.ToString("0")+" px, GPU "+app.monitorText["GpuName"].ActualWidth.ToString("0")+" px");
    }
+   evidence.Add("CPU package temperature = "+(actual.CpuTemperature.HasValue?actual.CpuTemperature+" °C":"unavailable"));
+   evidence.Add("CPU package power = "+(actual.CpuPower.HasValue?actual.CpuPower+" W":"unavailable"));
+   evidence.Add("CPU measured core clocks = "+actual.CpuCoreClocks.Count);
+   evidence.Add("Fastest P-core = "+actual.CpuCoreClocks.Where(r=>r.Metric==SensorMetric.PerformanceCoreClock).Select(r=>(double?)r.Value).Max()+" MHz");
+   evidence.Add("Fastest E-core = "+actual.CpuEClock+" MHz");
+   evidence.Add("CPU header fan = "+(actual.CpuFan.HasValue?actual.CpuFan+" RPM":"unavailable"));
+   evidence.Add("PSU DC output = "+(actual.PsuPowerOut.HasValue?actual.PsuPowerOut+" W":"unavailable"));
+   evidence.Add("Water inlet = "+(actual.CoolantTemperature.HasValue?actual.CoolantTemperature+" °C":"unavailable"));
+   foreach(var row in actual.Sensors.Where(r=>r.Provider==AsusBoardTelemetry.Provider || LibreBoardTelemetry.Validate(r,inventory.BoardModel)))
+    evidence.Add(row.Label+" = "+row.Value+" "+row.Unit+" · "+row.Provider);
    File.WriteAllLines(Path.Combine(directory,"live-dashboard.txt"),evidence);
    app.VerifyLaptopDashboard(root,directory);
 
@@ -275,10 +357,12 @@ class MonitoringTests {
   Put(data,912,BitConverter.GetBytes(971.0));if(filtered.Decode(data,data.Length,1000)[0].Value!=971||fan[0].Value!=960)throw new Exception("Selected value update was lost or mutated the previous snapshot");
  }
  [STAThread] static int Main(string[] args){try{
-  if(args.Length>0 && args[0]=="--live-dashboard") {
-   if(args.Length!=2)throw new ArgumentException("Usage: MonitoringTests.exe --live-dashboard OUTPUT_DIRECTORY");
+  if(args.Length>0 && (args[0]=="--live-dashboard" || args[0]=="--live-libre-catalog" || args[0]=="--live-bundled-hardware" || args[0]=="--live-board-sensors" || args[0]=="--live-board-trial")) {
+   if(args.Length!=(args[0]=="--live-board-trial"?3:2))
+    throw new ArgumentException("Usage: MonitoringTests.exe --live-dashboard OUTPUT_DIRECTORY or --live-board-trial OUTPUT_DIRECTORY SAMPLE_COUNT");
    var native=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
-   App.VerifyLiveDashboard(args[1]);native.Shutdown();return 0;
+   App.VerifyLiveDashboard(args[1],args[0]!="--live-dashboard",args[0]=="--live-bundled-hardware" || args[0]=="--live-board-sensors",
+    args[0]=="--live-board-sensors",args[0]=="--live-board-trial"?Int32.Parse(args[2]):0);native.Shutdown();return 0;
   }
   CheckDecoder();
   bool rejected=false;try{HwInfoFeed.Validate(1000,48,392,10,3968,460,1);}catch(IOException){rejected=true;}if(!rejected)throw new Exception("Out-of-bounds sensor table accepted.");HwInfoFeed.Validate(1000,48,264,1,312,316,1);

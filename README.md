@@ -51,7 +51,7 @@ Display profiles/HDR and optional Home Assistant power/RustDesk controls are als
 
 ### Install
 
-Open **EmberRGB-0.14.5-rc.1-Setup.exe** on 64-bit Windows 10 or 11 with .NET Framework 4.8. Setup installs the app and AmbientLite for your Windows account and opens Monitoring. The basic installation works offline. The Start menu shortcut and Apps & features entry belong to your account. Enable **Start with Windows** in Preferences if wanted.
+Open **EmberRGB-0.14.5-rc.1-Setup.exe** on 64-bit Windows 10 or 11 with .NET Framework 4.8. Setup installs the app and AmbientLite for your Windows account. Approve Windows hardware setup to provision the bundled sensor helper, signed PawnIO installer and OpenRGB backend. Setup opens Monitoring when it finishes. If the Microsoft Visual C++ runtime is missing and the installer does not carry it, setup retrieves the pinned signed runtime from Microsoft. The Start menu shortcut and Apps & features entry belong to your account. Enable **Start with Windows** in Preferences if wanted.
 
 When upgrading, quit the installed app and its bundled companion if setup reports they are in use. Setup keeps existing preferences, Scenes, profiles and startup choices. Normal uninstall offers to keep your settings. See the [candidate handoff](docs/RC-HANDOFF.md) for validation and remaining acceptance checks.
 
@@ -59,11 +59,11 @@ When upgrading, quit the installed app and its bundled companion if setup report
 
 | Feature | Dependency / setup |
 | :--- | :--- |
-| **Device lighting** | Device lighting discovers an existing [OpenRGB](https://openrgb.org/) SDK server on `127.0.0.1:6742`. Controllers with verified SDK static-colour capabilities can be selected on the lighting page. The tested setup uses OpenRGB 1.1 / SDK protocol 6. Device lighting can start a verified installed service, or acquire the pinned official Windows package after checking its integrity. |
-| **RGB RAM access** | The tested system requires the official signed [PawnIO](https://pawnio.eu/) driver. Device lighting offers the pinned signed installer and checks its publisher before requesting Windows approval. |
+| **Device lighting** | Setup provisions the bundled OpenRGB backend. EmberRGB starts it when needed and connects on the local machine. Existing compatible OpenRGB installations can still be used. Writable devices and effects depend on controller support. |
+| **RGB RAM access** | Setup installs the signed PawnIO driver when it is missing. Driver installation requires Windows approval. |
 | **Keyboard** | The tested GMMK Pro uses its existing compatible VIA RGB Matrix firmware. Release VIA's configurator while EmberRGB owns the lighting interface. |
 | **Ambient strip** | Open Ambient lighting to connect the bundled companion and choose a physical monitor and strip layout. New profiles start the companion on demand. Upgrades keep saved launch choices. |
-| **Hardware sensors** | Windows supplies basic activity, model names and inventory. On supported NVIDIA drivers EmberRGB can also read temperature, clocks and power. Enable HWiNFO64 shared memory for previously mapped deep sensors, including water inlet, PSU, fan and hotspot. HWiNFO's non-Pro feed has a 12-hour session limit. |
+| **Hardware sensors** | Windows supplies inventory and basic activity. The bundled LibreHardwareMonitor library and helper discover supported Intel and AMD CPU sensors. GPU telemetry uses supported Windows and vendor-driver interfaces. Board coverage varies by firmware. The current Z690 Hero coolant and tachometer fallback still uses ASUS Com Service. |
 | **Per-app network traffic** | Optional one-time helper setup in Preferences. It then runs on demand without repeated elevation prompts. See [app traffic setup](docs/APP-NETWORK.md). |
 | **Razer mouse** | Uses the existing Windows HID interface. No separate mouse driver, input hook or Synapse SDK is added. |
 
@@ -88,7 +88,7 @@ See [device verification](docs/VERIFICATION.md), [mouse details](docs/MOUSE.md) 
 
 ## Resource use, measured
 
-EmberRGB aims to keep background work small. Its total cost includes the backends that make its features work: **AmbientLite, OpenRGB, HWiNFO and optional helpers**, alongside the desktop app.
+EmberRGB aims to keep background work small. Its total cost includes the backends that make its features work: **AmbientLite, OpenRGB and active EmberRGB helpers**, alongside the desktop app.
 
 The recorded comparisons separate working set, private resident memory and committed memory. Results vary with the build and enabled features; they do not establish a gaming/FPS benefit or a universal RAM saving.
 
@@ -123,6 +123,6 @@ The build uses the framework compiler and WPF libraries already available on the
 
 **GPL-2.0-or-later.** See [LICENSE](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.md).
 
-[OpenRGB](https://openrgb.org/) provides the RGB SDK backend; adapted protocol/research code retains its required notices. OpenRGB and PawnIO are optional external lighting dependencies. [AmbientLite](https://github.com/AlbinoPriest/ambientlite) remains an independently usable app and repository, with its MIT notices included in the companion package.
+[OpenRGB](https://openrgb.org/) provides the RGB SDK backend; adapted protocol/research code retains its required notices. The Windows setup carries OpenRGB and the official signed PawnIO installer. Third-party terms are listed in [the notices](THIRD-PARTY-NOTICES.md). [AmbientLite](https://github.com/AlbinoPriest/ambientlite) remains an independently usable app and repository, with its MIT notices included in the companion package.
 
 The visual language follows [AmbientLite](https://github.com/AlbinoPriest/ambientlite) and [SwooshDrop](https://github.com/AlbinoPriest/swooshdrop).

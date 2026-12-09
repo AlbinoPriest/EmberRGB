@@ -9,7 +9,7 @@ namespace EmberRGB {
  // Read-only WDDM 2.4 telemetry from the DXGI-selected adapter. Query types,
  // structure layouts and units come from d3dkmthk.h and d3dkmdt.h (x64).
  internal sealed class WddmSensorSource : IDisposable {
-  internal const string Provider = "Windows display driver (WDDM)";
+  internal const string Provider = SensorReading.WddmProvider;
   const GpuFields AdapterFields = GpuFields.Temperature | GpuFields.MemoryClock | GpuFields.FanRpm;
   const int PhysicalAdapterCount = 30, NodeMetadata = 25, NodePerfData = 61, AdapterPerfData = 62, AdapterPerfCaps = 63;
   const int Engine3D = 1;

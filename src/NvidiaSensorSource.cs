@@ -76,7 +76,8 @@ namespace EmberRGB {
   PhysicalThermal thermal;
   ThermalSensors thermalData;
   uint thermalMask,powerField;
-  bool checkedThermal,checkedPower,nvapiLuidBound;
+  bool checkedThermal,checkedPower,nvapiLuidBound,nvmlLuidBound;
+  int nvapiPhysicalCount;
   string nvapiStatus="not requested", nvmlStatus="not requested";
   string hotspotStatus,powerStatus,memoryStatus;
   public string Diagnostic { get; private set; }
@@ -90,9 +91,13 @@ namespace EmberRGB {
   }
   static T Export<T>(IntPtr module,string name) where T:class { return Bind<T>(GetProcAddress(module,name)); }
   static uint Version<T>(uint version) { return (uint)Marshal.SizeOf(typeof(T)) | (version<<16); }
+  internal static bool VerifiedSinglePhysical(bool luidBound,int nvapiCount,uint nvmlCount) {
+   return luidBound && nvapiCount==1 && nvmlCount==1;
+  }
 
   bool OpenNvml(GpuSensorRequest request) {
-   if(request.ModelAmbiguous){nvmlStatus="adapter model is ambiguous";return false;}
+   bool uniqueVerifiedPhysical=nvapiLuidBound && nvapiPhysicalCount==1;
+   if(request.ModelAmbiguous && !uniqueVerifiedPhysical){nvmlStatus="adapter model is ambiguous";return false;}
    if(triedNvml)return nvmlDevice!=IntPtr.Zero;
    triedNvml=true;
    nvmlStatus="library unavailable";
@@ -123,7 +128,8 @@ namespace EmberRGB {
    status=countDevices(out count);
    if(status!=0){nvmlStatus="enumeration failed ("+status+")";return false;}
    nvmlStatus="selected GPU model unavailable";
-   if(count==0 || (request.Model==null && count!=1))return false;
+   if(count==0 || (request.Model==null && count!=1) ||
+      (request.ModelAmbiguous && !VerifiedSinglePhysical(nvapiLuidBound,nvapiPhysicalCount,count)))return false;
    var name=new StringBuilder(96);
    IntPtr match=IntPtr.Zero;
    for(uint i=0;i<count;i++){
@@ -138,7 +144,8 @@ namespace EmberRGB {
    }
    if(match==IntPtr.Zero)return false;
    nvmlDevice=match;
-   nvmlStatus="GPU matched by model";
+   nvmlLuidBound=VerifiedSinglePhysical(nvapiLuidBound,nvapiPhysicalCount,count);
+   nvmlStatus=nvmlLuidBound?"GPU matched by verified physical adapter":"GPU matched by model";
    temperature=Export<DeviceValue>(nvmlModule,"nvmlDeviceGetTemperature");
    clock=Export<DeviceValue>(nvmlModule,"nvmlDeviceGetClockInfo");
    power=Export<DevicePower>(nvmlModule,"nvmlDeviceGetPowerUsage");
@@ -191,6 +198,7 @@ namespace EmberRGB {
    int count;
    status=enumerate(devices,out count);
    if(status!=0 || count<1 || count>devices.Length){nvapiStatus="no usable physical GPU list ("+status+")";return false;}
+   nvapiPhysicalCount=count;
    uint high,low;
    bool useLuid=WddmSensorSource.TryLuid(request.Luid,out high,out low);
    var logicalHandle=useLuid?Bind<LogicalHandle>(query(0xadd604d1)):null;
@@ -323,7 +331,7 @@ namespace EmberRGB {
    hotspotStatus=powerStatus=memoryStatus=null;
    var rows=new List<SensorReading>();
    bool needMemory=(request.Missing & MemoryFields)!=0;
-   if((needMemory || (request.Missing & GpuFields.Hotspot)!=0) && OpenNvapi(request)) {
+   if((needMemory || (request.Missing & GpuFields.Hotspot)!=0 || (request.ModelAmbiguous && (request.Missing & NvmlFields)!=0)) && OpenNvapi(request)) {
     if((request.Missing & GpuFields.Hotspot)!=0) {
      var hotspot=ReadHotspot();
      if(hotspot.HasValue)Add(rows,request,nvapiModel,Nvapi,SensorMetric.GpuHotspot,"GPU hotspot","°C",hotspot.Value,nvapiLuidBound);
@@ -340,19 +348,19 @@ namespace EmberRGB {
    if((remaining & NvmlFields)==0 || !OpenNvml(request))return Finish(rows,request);
    uint value;
    if((remaining & GpuFields.Temperature)!=0 && temperature!=null && temperature(nvmlDevice,0,out value)==0 && value<=150)
-    Add(rows,request,nvmlModel,Nvml,SensorMetric.GpuTemperature,"GPU die temperature","°C",value);
+    Add(rows,request,nvmlModel,Nvml,SensorMetric.GpuTemperature,"GPU die temperature","°C",value,nvmlLuidBound);
    if((remaining & GpuFields.GraphicsClock)!=0 && clock!=null && clock(nvmlDevice,0,out value)==0)
-    Add(rows,request,nvmlModel,Nvml,SensorMetric.GpuClock,"Graphics domain clock","MHz",value);
+    Add(rows,request,nvmlModel,Nvml,SensorMetric.GpuClock,"Graphics domain clock","MHz",value,nvmlLuidBound);
    if((remaining & GpuFields.MemoryClock)!=0 && clock!=null && clock(nvmlDevice,2,out value)==0)
-    Add(rows,request,nvmlModel,Nvml,SensorMetric.GpuMemoryClock,"Memory domain clock","MHz",value);
+    Add(rows,request,nvmlModel,Nvml,SensorMetric.GpuMemoryClock,"Memory domain clock","MHz",value,nvmlLuidBound);
    if((remaining & GpuFields.Power)!=0) {
     var watts=ReadPower();
-    if(watts.HasValue)Add(rows,request,nvmlModel,Nvml,SensorMetric.GpuPower,"Device power","W",watts.Value);
+    if(watts.HasValue)Add(rows,request,nvmlModel,Nvml,SensorMetric.GpuPower,"Device power","W",watts.Value,nvmlLuidBound);
    }
    if(needMemory && memory!=null) {
     MemoryInfo vram;
     int status=memory(nvmlDevice,out vram);
-    if(status==0 && AddMemory(rows,request,nvmlModel,Nvml,vram.Total,vram.Free,vram.Used))memoryStatus="reading";
+    if(status==0 && AddMemory(rows,request,nvmlModel,Nvml,vram.Total,vram.Free,vram.Used,nvmlLuidBound))memoryStatus="reading";
     else memoryStatus=status==0?"NVML returned inconsistent dedicated memory":"NVML query failed ("+status+")";
    }
    return Finish(rows,request);
@@ -365,7 +373,7 @@ namespace EmberRGB {
    if(nvapiModule!=IntPtr.Zero)FreeLibrary(nvapiModule);
    nvmlModule=nvapiModule=nvmlDevice=nvapiDevice=IntPtr.Zero;
    triedNvml=triedNvapi=nvmlInitialized=nvapiInitialized=checkedThermal=checkedPower=false;
-   thermalMask=powerField=0;
+   thermalMask=powerField=0;nvapiPhysicalCount=0;nvapiLuidBound=nvmlLuidBound=false;
    nvapiStatus=nvmlStatus="not requested";
   }
  }

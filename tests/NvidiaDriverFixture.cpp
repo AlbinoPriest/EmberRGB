@@ -12,8 +12,12 @@ static Handle gpu(int index) { return reinterpret_cast<Handle>(index+1); }
 static int ok() { return 0; }
 static int physical(Handle* devices, int* count) {
     devices[0] = gpu(0);
+#ifdef NVIDIA_SINGLE_GPU_FIXTURE
+    *count = 1;
+#else
     devices[1] = gpu(1);
     *count = 2;
+#endif
     return 0;
 }
 static int name(Handle, char* value) {
@@ -42,6 +46,10 @@ struct Memory {
 };
 static_assert(sizeof(Memory) == 80, "NVAPI memory V1");
 static int memory(Handle device, Memory* data) {
+#ifdef NVIDIA_SINGLE_GPU_FIXTURE
+    // Exercise the NVML fallback when NVAPI cannot provide memory.
+    return -1;
+#endif
     if (data->version != (sizeof(Memory) | (1u<<16))) return -1;
     const U64 gib = 1ull << 30;
     data->dedicated = 16*gib;
@@ -79,6 +87,14 @@ EXPORT int nvmlDeviceGetName(Handle, char* value, U32 length) {
     return 0;
 }
 EXPORT int nvmlDeviceGetPowerUsage(Handle, U32*) { return 3; }
+EXPORT int nvmlDeviceGetTemperature(Handle, U32, U32* value) { *value = 44; return 0; }
+EXPORT int nvmlDeviceGetClockInfo(Handle, U32 kind, U32* value) { *value = kind == 2 ? 1200 : 2100; return 0; }
+struct NvmlMemory { U64 total, free, used; };
+EXPORT int nvmlDeviceGetMemoryInfo(Handle, NvmlMemory* value) {
+    const U64 gib = 1ull << 30;
+    value->total = 16*gib; value->free = 12*gib; value->used = 4*gib;
+    return 0;
+}
 struct Field { U32 id, scope; std::int64_t timestamp, latency; int type, status; U64 value; };
 static_assert(sizeof(Field) == 40, "NVML field query");
 EXPORT int nvmlDeviceGetFieldValues(Handle, int count, Field* data) {

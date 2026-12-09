@@ -4,32 +4,6 @@ using System.IO;
 using System.Linq;
 
 namespace EmberRGB {
- public enum SensorMetric {
-  Unknown, MemoryClock, Fan, CpuHeaderFan, CpuTemperature, CpuPower, CpuUtility,
-  CoreClock, PerformanceCoreClock, EfficiencyCoreClock, EffectiveClock,
-  GpuTemperature, GpuLoad, GpuClock, GpuHotspot, GpuMemoryClock, GpuPower,
-  GpuMemoryAllocated, GpuMemoryAvailable, PsuOutput, PsuInput, EstimatedPsuInput, WaterIn, GpuFanRpm, ChassisGpuFan
- }
-
- public sealed class SensorReading {
-  public string Key, Sensor, Label, Unit, Device, Provider;
-  internal int? GpuIndex;
-  internal string GpuModel;
-  bool verifiedLuid;
-  internal bool IsLuidBound { get { return verifiedLuid || Provider==WddmSensorSource.Provider; } set { verifiedLuid=value; } }
-  internal bool IsGpuMetric {get{return (Metric>=SensorMetric.GpuTemperature && Metric<=SensorMetric.GpuMemoryAvailable) || Metric==SensorMetric.GpuFanRpm;}}
-  public SensorMetric Metric;
-  public double Value;
-
-  internal bool HasValidValue {
-   get {
-    if (Double.IsNaN(Value) || Double.IsInfinity(Value)) return false;
-    if (Unit == "°C" || Unit == "C" || Unit == "℃") return Value >= -273.15;
-    return Value >= 0 && (Metric != SensorMetric.GpuLoad || Value <= 100);
-   }
-  }
- }
-
  [Flags]
  internal enum GpuFields { None=0, Temperature=1, GraphicsClock=2, MemoryClock=4, Power=8, Hotspot=16, FanRpm=32, MemoryAllocated=64, MemoryAvailable=128, All=255 }
 
@@ -158,14 +132,18 @@ namespace EmberRGB {
   const GpuFields MemoryFields = GpuFields.MemoryAllocated | GpuFields.MemoryAvailable;
   readonly ISensorSource shared, defaultDriver, amd;
   readonly WddmSensorSource wddm;
+  readonly ICpuTemperatureSource libreCpu;
+  readonly CorsairPsuSource corsairPsu;
   ISensorSource driver;
   string lastIdentity;
-  double nextShared, nextDriver;
+  double nextShared, nextDriver, nextLibre, nextPsu, nextCpuBroker;
   bool driverActive;
-  internal SensorSources(ISensorSource shared,ISensorSource driver,ISensorSource amd=null,WddmSensorSource wddm=null) {
+  internal SensorSources(ISensorSource shared,ISensorSource driver,ISensorSource amd=null,WddmSensorSource wddm=null,ICpuTemperatureSource libreCpu=null,CorsairPsuSource corsairPsu=null) {
    this.shared = shared;
-   defaultDriver=driver;this.amd=amd;this.wddm=wddm;
+   defaultDriver=driver;this.amd=amd;this.wddm=wddm;this.libreCpu=libreCpu;this.corsairPsu=corsairPsu;
   }
+
+  internal void ResetPsuBackoff() {nextPsu=0;}
 
   static List<SensorReading> TryRead(ISensorSource source, GpuSensorRequest request, double now, ref double retry) {
    if (now < retry) return null;
@@ -184,14 +162,54 @@ namespace EmberRGB {
   }
 
   internal void Read(MonitorSnapshot snapshot,double now,bool dashboard,string selected=null,bool ambiguous=false,
-   string luid=null,uint vendor=0,bool amdCpu=false,int intervalMs=1000) {
-   var rows=TryRead(shared,new GpuSensorRequest{Missing=GpuFields.All},now,ref nextShared);
+   string luid=null,uint vendor=0,bool amdCpu=false,int intervalMs=1000,string cpuModel=null,int cpuPackages=0,bool libreCatalog=false) {
+   var rows=shared==null?null:TryRead(shared,new GpuSensorRequest{Missing=GpuFields.All},now,ref nextShared);
    var request=dashboard?GpuSensorRequest.Select(ref rows,selected,ambiguous):new GpuSensorRequest();
    request.Luid=luid;
-   request.CpuThermal=dashboard && !ambiguous && amdCpu && (rows==null || !rows.Any(r=>r.Metric==SensorMetric.CpuTemperature && r.HasValidValue));
    request.IntervalMs=Math.Max(1000,Math.Min(5000,intervalMs));
    bool hasShared=rows!=null && rows.Any(r=>r.HasValidValue);
    if(hasShared)snapshot.Sensors=rows;
+   bool hasLibre=false;
+   bool hasPsu=false;
+   if(dashboard && corsairPsu!=null && now>=nextPsu &&
+      !snapshot.Sensors.Any(r=>r.Metric==SensorMetric.PsuOutput && r.Unit=="W" && r.HasValidValue)) {
+    var fresh=IndependentSensorSelection.Fresh(corsairPsu.Read(),DateTime.UtcNow,TimeSpan.FromSeconds(1));
+    if(fresh.Count==1) {
+     snapshot.Sensors=new List<SensorReading>(snapshot.Sensors);
+     snapshot.Sensors.Add(fresh[0]);
+     hasPsu=true;
+    } else nextPsu=now+30;
+   }
+   bool needsLibre=dashboard && libreCpu!=null && LibreCpuSource.Matches(cpuModel,cpuModel,cpuPackages) &&
+    (rows==null || !rows.Any(r=>r.Metric==SensorMetric.CpuTemperature && r.HasValidValue));
+   bool hasProtectedCpu=false;
+   if(needsLibre && libreCpu is LibreCpuSource && now>=nextCpuBroker) {
+    var protectedReadings=CpuSensorBroker.TryRead(cpuModel,cpuPackages);
+    if(!libreCatalog)protectedReadings.RemoveAll(r=>r.Metric==SensorMetric.Unknown);
+    if(protectedReadings.Count>0) {
+     snapshot.Sensors=new List<SensorReading>(snapshot.Sensors);
+     snapshot.Sensors.AddRange(protectedReadings);
+     hasLibre=hasProtectedCpu=true;
+    } else nextCpuBroker=now+5;
+   }
+   if(dashboard && libreCatalog && libreCpu is LibreCpuSource) {
+    if(now>=nextLibre)try {
+     var extra=((LibreCpuSource)libreCpu).ReadSensors(cpuModel,cpuPackages,true,includeCpu:needsLibre&&!hasProtectedCpu);
+     if(extra.Count>0) {
+      snapshot.Sensors=new List<SensorReading>(snapshot.Sensors);
+      snapshot.Sensors.AddRange(extra);
+      hasLibre=true;
+     } else {libreCpu.Dispose();nextLibre=now+30;}
+    } catch(IOException) {libreCpu.Dispose();nextLibre=now+30;}
+   } else if(needsLibre && !hasProtectedCpu) {
+    if(now>=nextLibre)try {
+     var extra=libreCpu.Read(cpuModel,cpuPackages);
+     if(extra!=null) { snapshot.Sensors=new List<SensorReading>(snapshot.Sensors);snapshot.Sensors.Add(extra);hasLibre=true; }
+     else {libreCpu.Dispose();nextLibre=now+30;}
+    } catch(IOException) {libreCpu.Dispose();nextLibre=now+30;}
+   } else if(libreCpu!=null) {libreCpu.Dispose();nextLibre=0;}
+   request.CpuThermal=dashboard && !ambiguous && amdCpu &&
+    !snapshot.Sensors.Any(r=>r.Metric==SensorMetric.CpuTemperature && r.HasValidValue);
    bool tryNvidia=vendor==0x10de || (vendor==0 && (amd==null || luid!=null ||
      (request.Model!=null && request.Model.StartsWith("NVIDIA ",StringComparison.OrdinalIgnoreCase))));
    if(dashboard && !tryNvidia && vendor==0 && luid==null && request.Model==null)
@@ -230,7 +248,7 @@ namespace EmberRGB {
      snapshot.Sensors=replaceMemory
       ? snapshot.Sensors.Where(r=>(GpuSensorRequest.Field(r.Metric) & MemoryFields)==0).ToList()
       : new List<SensorReading>(snapshot.Sensors);
-     if(replaceMemory)hasShared=snapshot.Sensors.Any(r=>r.HasValidValue);
+     if(replaceMemory && hasShared)hasShared=rows.Any(r=>r.HasValidValue && (GpuSensorRequest.Field(r.Metric) & MemoryFields)==0);
      snapshot.Sensors.AddRange(accepted);hasDriver=true;
      driverProviders.AddRange(accepted.Select(r=>r.Provider??driver.Name).Distinct());
     }
@@ -242,17 +260,23 @@ namespace EmberRGB {
     foreach(var r in snapshot.Sensors)if(r.HasValidValue)missing &= ~GpuSensorRequest.Field(r.Metric);
     var extra=wddm.Read(luid,selected,missing);
     if(extra.Count>0){
-     if(hasShared && !hasDriver)snapshot.Sensors=new List<SensorReading>(snapshot.Sensors);
+     if(hasShared && !hasDriver && !hasPsu && !hasLibre)snapshot.Sensors=new List<SensorReading>(snapshot.Sensors);
      snapshot.Sensors.AddRange(extra);hasWindows=true;
     }
    }else if(wddm!=null)wddm.Dispose();
    var providers=new List<string>();
    if(hasShared)providers.Add(shared.Name);
+   if(hasLibre)providers.Add("LibreHardwareMonitor");
+   if(hasPsu)providers.Add(CorsairPsuSource.Provider);
    if(hasDriver)providers.AddRange(driverProviders);
    if(hasWindows)providers.Add(WddmSensorSource.Provider);
    snapshot.SensorStatus=providers.Count==0?"Optional sensors unavailable":"Live sensors · "+String.Join(" + ",providers);
+   if(needsLibre && !snapshot.Sensors.Any(r=>r.Metric==SensorMetric.CpuTemperature && r.HasValidValue))
+    snapshot.SensorStatus+=" · Independent CPU temperature unavailable";
+   if(dashboard && corsairPsu!=null && !String.IsNullOrEmpty(corsairPsu.Diagnostic))
+    snapshot.SensorStatus+=" · "+corsairPsu.Diagnostic;
   }
-  public void Dispose() { shared.Dispose();if(driver!=null)driver.Dispose();if(wddm!=null)wddm.Dispose();driverActive=false; }
+  public void Dispose() { if(shared!=null)shared.Dispose();if(driver!=null)driver.Dispose();if(wddm!=null)wddm.Dispose();if(libreCpu!=null)libreCpu.Dispose();driverActive=false; }
 
  }
 }

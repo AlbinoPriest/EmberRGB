@@ -177,6 +177,7 @@ namespace EmberRGB {
    bool wasDirty = dirty;
    try {
     busy = true; SelectionChanged(); State("Finding your lighting…", "Your current lighting will stay as it is."); Disconnect();
+    if(!automatic || settings.Restore && settings.Last!=null)await Task.Run((Action)OpenRgbService.TryStartManaged);
     sessionConnected = true;var backend = new LightingHub(() => settings.Restore && !lightingSuspended && !exitDraining && !quitting);aura = backend;await backend.DiscoverAsync();if(aura != backend)return;
     lightingSelection = selection;
     uxSync = true; RenderDevices(selection); uxSync = false; dirty = wasDirty;

@@ -29,7 +29,7 @@ namespace EmberRGB {
   }
 
   bool InventoryVisible { get { return !quitting && !monitoringSuspended && window.Opacity>0 && window.IsVisible && window.WindowState!=WindowState.Minimized &&
-   (MonitoringVisible || (systemSpecsPage!=null && systemSpecsPage.Visibility==Visibility.Visible)); } }
+   (MonitoringActive || (systemSpecsPage!=null && systemSpecsPage.Visibility==Visibility.Visible)); } }
 
   async void EnsureVisibleInventory() {
    if (InventoryVisible && systemSpecsInventory==null && !inventoryDebounce.IsEnabled) await LoadSystemSpecs(false);
