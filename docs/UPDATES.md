@@ -22,4 +22,4 @@ The helper starts from a random cache folder, verifies the parent is the install
 
 ## Publishing EmberRGB
 
-Run Package.ps1 to produce the versioned full ZIP and `EmberRGB-update.json` beside it. Publish both on `v<version>-preview` (or `v<version>`) in the EmberRGB repository. The release workflow builds the pinned companion, runs the package checks, validates the release version and uploads both assets. Draft releases are ignored by clients. Current previews are intentionally eligible; no release is installed without Download and Restart clicks.
+Run `Package.ps1` and check the Windows release workflow for the same commit. Tag the tested revision as `v<version>`. Attach the setup executable, full ZIP, `EmberRGB-update.json` and SHA-256 checksums to a draft release. Verify the uploaded assets before publishing. Draft releases are ignored by clients.

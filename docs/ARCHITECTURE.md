@@ -1,10 +1,19 @@
-# Architecture decision
+# EmberRGB architecture
 
-## Native WPF interface, existing OpenRGB backend and a dedicated VIA adapter
+EmberRGB is a C# desktop application built on WPF and .NET Framework 4.8. The window and tray share settings. Hardware access is split by device and privilege.
 
-The interface follows AmbientLite/SwooshDrop: charcoal surfaces, warm-white text, coral controls, generous spacing and restrained motion. It uses WPF and Windows' .NET Framework. There is no browser engine, capture pipeline, cloud service, account system or analytics client. The colour-wheel bitmap is created once. Normal WPF rendering is the default. An explicit --software-rendering diagnostic option remains for capture compatibility. Live UI inspection/capture materially affected samples in both rendering modes; capture-free measurements are recorded separately in RESOURCES.md.
+| Path | Responsibility |
+| --- | --- |
+| [Monitoring](MONITORING.md) | Combine Windows counters, driver telemetry and [independent sensors](INDEPENDENT-SENSORS.md) into dashboard readings. |
+| [Lighting](LIVE-CONTROLS.md) | Route selected devices to OpenRGB or a supported direct adapter. |
+| [AmbientLite](AMBIENT-INTEGRATION.md) | Keep screen capture and strip output in the companion process. |
+| [App traffic](APP-NETWORK.md) | Collect per-process traffic through an optional privileged helper. |
 
-OpenRGB's already-installed service owns supported hardware. EmberRGB uses its public SDK through a single TCP connection to 127.0.0.1:6742. It negotiates the backward-compatible version 2 wire format with the tested protocol 6 server. This reduces dependency and serializer complexity; newer SDK features such as acknowledgements and fine-grained zone mode APIs are not implemented in this first client.
+## Rendering and device access
+
+Normal WPF rendering is the default. The `--software-rendering` diagnostic option helps with capture compatibility. See [resource measurements](RESOURCES.md) for the impact of running a capture during profiling.
+
+The bundled or existing OpenRGB backend owns supported hardware. EmberRGB uses its public SDK through a single TCP connection to 127.0.0.1:6742. It negotiates the backward-compatible version 2 wire format with the tested protocol 6 server. This reduces dependency and serializer complexity; newer SDK features such as acknowledgements and fine-grained zone mode APIs are not implemented in this first client.
 
 The GMMK Pro ISO is controlled separately through its existing VIA protocol 11 RGB Matrix interface. LightingHub combines it with the OpenRGB devices under the same selection/preset flow. It opens only the vendor-defined raw-HID collection, exclusively; the input collections remain untouched. It avoids opening the VIA adapter if the SDK already lists that keyboard. Busy or incompatible keyboard interfaces are reported while other lighting remains available. The keyboard can also be used if the SDK is unavailable.
 
