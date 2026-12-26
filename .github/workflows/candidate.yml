@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   changes:
-    if: github.head_ref == 'feature/bundled-hardware' && github.event.pull_request.head.repo.full_name == github.repository
+    if: endsWith(github.head_ref, '/bundled-hardware') && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     outputs:
       profile: ${{ steps.paths.outputs.profile }}
@@ -32,7 +32,7 @@ jobs:
     concurrency:
       group: candidate-build-${{ github.event.pull_request.number }}
       cancel-in-progress: true
-    if: github.head_ref == 'feature/bundled-hardware' && github.event.pull_request.head.repo.full_name == github.repository
+    if: endsWith(github.head_ref, '/bundled-hardware') && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: windows-2022
     timeout-minutes: 75
     defaults:
