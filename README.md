@@ -2,7 +2,7 @@
 <h1 align="center">EmberRGB</h1>
 <p align="center">Hardware monitoring, RGB lighting and device controls in one native Windows app.</p>
 <p align="center">
-  <a href="https://github.com/AlbinoPriest/ember-rgb/releases/latest"><strong>Download for Windows x64</strong></a> ·
+  <a href="https://github.com/AlbinoPriest/EmberRGB/releases/latest"><strong>Download for Windows x64</strong></a> ·
   <a href="docs/COMPATIBILITY.md">Hardware support</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="#build-and-test">Build and test</a>
@@ -26,7 +26,7 @@ Open a temperature graph to inspect a spike, see which app is using the GPU, the
 
 ## Install
 
-1. On Windows 10 or 11 x64 with .NET Framework 4.8, download **EmberRGB-0.15.0-Setup.exe** from [the release](https://github.com/AlbinoPriest/ember-rgb/releases/tag/v0.15.0). The ZIP is for updates.
+1. On Windows 10 or 11 x64 with .NET Framework 4.8, download **EmberRGB-0.15.0-Setup.exe** from [the release](https://github.com/AlbinoPriest/EmberRGB/releases/tag/v0.15.0). Use Setup for manual upgrades too. The 0.15.0 in-app update check still targets the original development repository.
 2. Quit any running copy before upgrading. Setup preserves your preferences and scenes. The installer is unsigned. Check its SHA-256 against the release checksums before running it.
 3. Approve Windows hardware setup for the sensor helper, signed PawnIO driver and OpenRGB backend. Setup may download the Microsoft Visual C++ runtime if missing.
 4. Open **Monitoring** and choose the readings you want. In **Device lighting**, select the devices you want EmberRGB to manage. Use one lighting controller per device.

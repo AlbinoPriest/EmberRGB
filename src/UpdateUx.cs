@@ -24,7 +24,7 @@ namespace EmberRGB {
   async Task InstallUpdate(){if(updateWorking||updateOffer==null||quitting)return;var button=Find<Button>("InstallUpdate");var status=Find<TextBlock>("UpdateStatus");
    if(UpdateFiles.SetupManaged){
     // The Windows Installer owns the complete payload including the companion.
-    try{Process.Start(new ProcessStartInfo("https://github.com/AlbinoPriest/ember-rgb/releases"){UseShellExecute=true});}
+    try{Process.Start(new ProcessStartInfo("https://github.com/AlbinoPriest/EmberRGB/releases"){UseShellExecute=true});}
     catch(Exception e){status.Text="Could not open the release page. "+e.GetBaseException().Message;}
     return;
    }

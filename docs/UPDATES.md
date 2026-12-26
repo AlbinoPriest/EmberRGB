@@ -4,7 +4,7 @@ Preferences → **Check for updates** checks published EmberRGB releases, then c
 
 If an update is available, **Download update** stages and validates it. **Restart to update** then closes EmberRGB and the companion it owns, replaces the validated files and reopens EmberRGB. Standard per-user installations are supported; portable copies should use Install.ps1 first. Settings remain in their existing AppData folders. A full app update retains a newer installed compatible companion rather than downgrading it to the older bundled copy. The updater never requests elevation, changes the protected network task/driver or runs a downloaded installer/script.
 
-EmberRGB is currently a private GitHub repository. Its checks/downloads use an existing GitHub CLI installation at `%ProgramFiles%\GitHub CLI\gh.exe` and that tool's sign-in. No token is read or stored by EmberRGB. A machine without access gets an explanation; the updater does not create an account or sign in automatically. Public companion releases can also use HTTPS directly. GitHub receives ordinary release/download requests only when the user requests a check/download.
+The 0.15.0 binary still checks the original development repository. Install updates manually from [public releases](https://github.com/AlbinoPriest/EmberRGB/releases). Builds from the current main branch use public GitHub HTTPS endpoints for both the app and companion. No GitHub account or CLI is required.
 
 ## Independent AmbientLite releases
 
@@ -14,7 +14,7 @@ Only releases carrying this metadata are eligible. An ordinary standalone instal
 
 ## Package integrity and installation
 
-Metadata and assets come from the fixed AlbinoPriest/ember-rgb or AlbinoPriest/ambientlite release repositories. Release tag/version must match. A SHA-256 digest covers the ZIP and each included file. Extraction rejects traversal, rooted/ADS/reserved paths, duplicate entries, links, unexpected files and oversized archives. Mandatory executable/license/marker files and executable version are checked before staging completes, and file hashes are checked again before replacement.
+Metadata and assets come from the fixed AlbinoPriest/EmberRGB or AlbinoPriest/ambientlite release repositories. Release tag/version must match. A SHA-256 digest covers the ZIP and each included file. Extraction rejects traversal, rooted/ADS/reserved paths, duplicate entries, links, unexpected files and oversized archives. Mandatory executable/license/marker files and executable version are checked before staging completes, and file hashes are checked again before replacement.
 
 Hashes detect corruption or changes relative to the release metadata; they are not publisher signatures. The updater trusts the repository/release publisher and GitHub HTTPS/authentication. There is no claim that unsigned binaries are Authenticode verified.
 

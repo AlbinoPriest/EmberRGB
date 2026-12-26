@@ -63,7 +63,7 @@ def write_product(payload, maintenance, version, output):
             DowngradeErrorMessage="A newer version of EmberRGB is already installed.")
     element(product, "Property", Id="MSIRESTARTMANAGERCONTROL", Value="Disable")
     element(product, "Property", Id="ARPNOMODIFY", Value="1")
-    element(product, "Property", Id="ARPURLINFOABOUT", Value="https://github.com/AlbinoPriest/ember-rgb")
+    element(product, "Property", Id="ARPURLINFOABOUT", Value="https://github.com/AlbinoPriest/EmberRGB")
     element(product, "Condition", Message="EmberRGB requires 64-bit Windows 10 or later.").text = "Installed OR (VersionNT64 >= 603)"
     target = element(product, "Directory", Id="TARGETDIR", Name="SourceDir")
     local = element(target, "Directory", Id="LocalAppDataFolder")
