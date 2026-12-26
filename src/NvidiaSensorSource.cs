@@ -76,7 +76,7 @@ namespace EmberRGB {
   PhysicalThermal thermal;
   ThermalSensors thermalData;
   uint thermalMask,powerField;
-  bool checkedThermal,checkedPower,nvapiLuidBound,nvmlLuidBound;
+  bool adapterConflict,checkedThermal,checkedPower,nvapiLuidBound,nvmlLuidBound;
   int nvapiPhysicalCount;
   string nvapiStatus="not requested", nvmlStatus="not requested";
   string hotspotStatus,powerStatus,memoryStatus;
@@ -96,6 +96,9 @@ namespace EmberRGB {
   }
 
   bool OpenNvml(GpuSensorRequest request) {
+   // NVML can expose a subset of the adapters seen by NVAPI. A matching
+   // model cannot override a known Windows adapter identity conflict.
+   if(adapterConflict){nvmlStatus="conflicting Windows adapter identity";return false;}
    bool uniqueVerifiedPhysical=nvapiLuidBound && nvapiPhysicalCount==1;
    if(request.ModelAmbiguous && !uniqueVerifiedPhysical){nvmlStatus="adapter model is ambiguous";return false;}
    if(triedNvml)return nvmlDevice!=IntPtr.Zero;
@@ -208,14 +211,15 @@ namespace EmberRGB {
    IntPtr match=IntPtr.Zero,modelMatch=IntPtr.Zero;
    string matchName=null,modelMatchName=null;
    int modelMatches=0;
-   bool incompleteNames=false;
+   bool incompleteNames=false,knownAdapter=false;
    for(int i=0;i<count;i++){
     IntPtr device=devices[i];
     OsAdapterId luid;
     bool linked;
     bool knownLuid=TryGetAdapterId(device,logicalHandle,logicalInfo,getLuid,out luid,out linked);
+    knownAdapter|=knownLuid;
     bool exact=useLuid && knownLuid && luid.High==high && luid.Low==low;
-    if(exact && (linked || match!=IntPtr.Zero)){nvapiStatus="Windows adapter spans multiple physical GPUs";return false;}
+    if(exact && (linked || match!=IntPtr.Zero)){adapterConflict=true;nvapiStatus="Windows adapter spans multiple physical GPUs";return false;}
     name.Length=0;
     if(getName(device,name)!=0){if(exact){nvapiStatus="driver could not name selected GPU";return false;}incompleteNames=true;continue;}
     string model=name.ToString().Trim();
@@ -231,7 +235,7 @@ namespace EmberRGB {
    if(!nvapiLuidBound && !request.ModelAmbiguous && !incompleteNames && modelMatches==1 && (!useLuid || request.Model!=null)){
     match=modelMatch;matchName=modelMatchName;
    }
-   if(match==IntPtr.Zero){nvapiStatus=useLuid?"no GPU matched the Windows adapter":"selected GPU model unavailable";return false;}
+   if(match==IntPtr.Zero){adapterConflict=useLuid && knownAdapter;nvapiStatus=useLuid?"no GPU matched the Windows adapter":"selected GPU model unavailable";return false;}
    nvapiDevice=match;
    nvapiDriverModel=matchName;
    nvapiModel=request.Model??matchName;
@@ -331,7 +335,7 @@ namespace EmberRGB {
    hotspotStatus=powerStatus=memoryStatus=null;
    var rows=new List<SensorReading>();
    bool needMemory=(request.Missing & MemoryFields)!=0;
-   if((needMemory || (request.Missing & GpuFields.Hotspot)!=0 || (request.ModelAmbiguous && (request.Missing & NvmlFields)!=0)) && OpenNvapi(request)) {
+   if((needMemory || (request.Missing & GpuFields.Hotspot)!=0 || ((request.ModelAmbiguous || !String.IsNullOrEmpty(request.Luid)) && (request.Missing & NvmlFields)!=0)) && OpenNvapi(request)) {
     if((request.Missing & GpuFields.Hotspot)!=0) {
      var hotspot=ReadHotspot();
      if(hotspot.HasValue)Add(rows,request,nvapiModel,Nvapi,SensorMetric.GpuHotspot,"GPU hotspot","°C",hotspot.Value,nvapiLuidBound);
@@ -373,7 +377,7 @@ namespace EmberRGB {
    if(nvapiModule!=IntPtr.Zero)FreeLibrary(nvapiModule);
    nvmlModule=nvapiModule=nvmlDevice=nvapiDevice=IntPtr.Zero;
    triedNvml=triedNvapi=nvmlInitialized=nvapiInitialized=checkedThermal=checkedPower=false;
-   thermalMask=powerField=0;nvapiPhysicalCount=0;nvapiLuidBound=nvmlLuidBound=false;
+   adapterConflict=false;thermalMask=powerField=0;nvapiPhysicalCount=0;nvapiLuidBound=nvmlLuidBound=false;
    nvapiStatus=nvmlStatus="not requested";
   }
  }

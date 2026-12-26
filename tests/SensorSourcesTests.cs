@@ -55,6 +55,11 @@ internal static class SensorSourcesTests {
  }
 
  static void CheckSingleNativeNvidiaFixture(string path) {
+  Func<string,IntPtr> isolated=name=>LoadLibraryEx(Path.GetFullPath(path),IntPtr.Zero,0x00000100 | 0x00000800);
+  using(var driver=new NvidiaSensorSource(isolated)) {
+   var wrong=new GpuSensorRequest{Model="NVIDIA GeForce RTX 4080",Luid="0x00000000_0x00000043",Missing=GpuFields.Power};
+   Check(driver.Read(wrong).Count==0 && driver.Read(wrong).Count==0,"Power fallback ignored a contradictory adapter identity");
+  }
   const string model="NVIDIA GeForce RTX 4080", luid="0x00000000_0x00000041";
   Func<string,IntPtr> load=name=>LoadLibraryEx(Path.GetFullPath(path),IntPtr.Zero,0x00000100 | 0x00000800);
   using(var driver=new NvidiaSensorSource(load))

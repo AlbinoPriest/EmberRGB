@@ -18,7 +18,7 @@ $hostVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $buildOutpu
 foreach ($helper in @('EmberRGB.Network.exe','EmberRGB.Update.exe','EmberRGB.HomeAssistant.exe','EmberRGB.CpuSensors.exe')) {
  if ([Reflection.AssemblyName]::GetAssemblyName((Join-Path $buildOutput $helper)).Version -ne $hostVersion) { throw "Mismatched package version in $helper" }
 }
-$packageName = 'EmberRGB-'+$hostVersion.ToString(3)+'-rc.1'
+$packageName = 'EmberRGB-'+$hostVersion.ToString(3)
 # A clean stage prevents retired or locally added files entering the installer.
 $destination = Join-Path (Join-Path $PSScriptRoot 'release') ('stage-'+[guid]::NewGuid().ToString('N')+'\'+$packageName)
 New-Item -ItemType Directory -Force $destination | Out-Null
