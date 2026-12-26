@@ -16,7 +16,7 @@ $measure = Join-Path (Split-Path $PSScriptRoot) 'Measure-FullStack.ps1'
 $profile = Join-Path $env:LOCALAPPDATA 'EmberRGB\settings.json'
 $savedProfile = if (Test-Path $profile) { [IO.File]::ReadAllBytes($profile) }
 $fixture = [ordered]@{Presets=@();Restore=$false;AmbientLaunchConfigured=$true;AmbientOnLaunch=$false;MonitorSeconds=1;WindowWidth=1240;WindowHeight=800;AppNetworkEnabled=$false}
-$revisions = @{baseline='54084df688a3a5f13abc64b347c1efceaac3d0f4';candidate=$CandidateRevision}
+$revisions = @{baseline='b93614800c0a164a97721d61eeb508bcd50ce4bf';candidate=$CandidateRevision}
 $executables = @{baseline=$BaselineExe;candidate=$CandidateExe}
 $service = 'EmberRGB.HomeAssistant'
 $helpers = @{Etw='EmberRGB.Network.exe';HomeAssistant='EmberRGB.HomeAssistant.exe'}

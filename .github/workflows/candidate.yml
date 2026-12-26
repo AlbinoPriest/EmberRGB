@@ -46,7 +46,7 @@ jobs:
           path: candidate
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 54084df688a3a5f13abc64b347c1efceaac3d0f4
+          ref: b93614800c0a164a97721d61eeb508bcd50ce4bf
           persist-credentials: false
           path: baseline
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -155,7 +155,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 54084df688a3a5f13abc64b347c1efceaac3d0f4
+          ref: b93614800c0a164a97721d61eeb508bcd50ce4bf
           path: baseline
           persist-credentials: false
       - name: Build both revisions on this runner

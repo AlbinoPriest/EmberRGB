@@ -1,6 +1,6 @@
 # Full-stack resource acceptance
 
-Compare the fetched baseline `54084df688a3a5f13abc64b347c1efceaac3d0f4` and the candidate on the same Windows x64 image, on AC, with the same power plan, driver versions, monitor arrangement, DPI, WPF rendering mode and installed prerequisites. Use the candidate's measurement script for both builds. Record the commit, OS/build, hardware, runner class and actual display/capture configuration with each sample. Virtual runners can verify application overhead and startup on their image. GPU capture and device backends require equivalent hardware on both runs.
+Compare the fetched baseline `b93614800c0a164a97721d61eeb508bcd50ce4bf` and the candidate on the same Windows x64 image, on AC, with the same power plan, driver versions, monitor arrangement, DPI, WPF rendering mode and installed prerequisites. Use the candidate's measurement script for both builds. Record the commit, OS/build, hardware, runner class and actual display/capture configuration with each sample. Virtual runners can verify application overhead and startup on their image. GPU capture and device backends require equivalent hardware on both runs.
 
 ## Procedure and decision thresholds
 
@@ -13,7 +13,7 @@ Compare the fetched baseline `54084df688a3a5f13abc64b347c1efceaac3d0f4` and the 
 Example cloud Windows invocation after selecting the workload:
 
 ```powershell
-.\Measure-FullStack.ps1 -Scenario Monitoring -BuildId 54084df -Conditions '1240x800; 1s dashboard; 3s apps; no optional sensors' -Intervals 6 -IntervalSeconds 10 -OutputFile baseline-monitoring-1.json
+.\Measure-FullStack.ps1 -Scenario Monitoring -BuildId b936148 -Conditions '1240x800; 1s dashboard; 3s apps; no optional sensors' -Intervals 6 -IntervalSeconds 10 -OutputFile baseline-monitoring-1.json
 ```
 
 ## Component and privilege inventory
@@ -35,7 +35,7 @@ This inventory comes from the baseline source, package and existing reference-PC
 
 ## Historical context and comparison coverage
 
-The closest historical sample used two roughly 46-second windows on a 24-logical-processor PC, one-second visible Monitoring, 3440 × 1440 AmbientLite at 40 fps/71 LEDs, OpenRGB and HWiNFO. Its precise app commit and modern workload are unmatched. The CAM comparison ran concurrently and lacked screen capture. [Original measurement](FULL-STACK-COMPARISON.md)
+The closest historical sample used two roughly 46-second windows on a 24-logical-processor PC, one-second visible Monitoring, 3440 × 1440 AmbientLite at 40 fps/71 LEDs, OpenRGB and HWiNFO. Its precise app commit and modern workload are unmatched. The CAM comparison ran concurrently and lacked screen capture. [Original measurement](../FULL-STACK-COMPARISON.md)
 
 | Historical stack | Machine CPU | Private resident MiB | Busiest GPU engine |
 | --- | ---: | ---: | ---: |
@@ -54,6 +54,6 @@ The closest historical sample used two roughly 46-second windows on a 24-logical
 | RustDesk remote enabled | Existing installed remote service and paired frontend/relay workload | Pending authorized equivalent setup |
 | Optional sensors | EmberRGB, HWiNFO when running, its driver, separately attributable Stream Deck helpers | Pending compatible hardware |
 
-The [Windows validation record](../validation/windows-0.14.md) lists measured totals, trial ranges and launch order. The Windows job runs three alternating paired trials for each helper after the basic suite. It uses the packaged ETW registration and verifies a live trace before and after each sample. For Home Assistant it verifies the installed service's authenticated control reply and active connection to a synthetic MQTT broker bound to runner loopback. Both device-control permissions are off. The fixture acknowledges keepalives and sends no MQTT commands. Its executable appears under additional workload components, separate from the app and real service. A live external Home Assistant deployment, actual remote sessions and true cold boot remain separate gates. [Runner harness](../tests/Measure-HelperRunner.ps1)
+The [Windows validation record](../../validation/windows-0.14.md) lists measured totals, trial ranges and launch order. The Windows job runs three alternating paired trials for each helper after the basic suite. It uses the packaged ETW registration and verifies a live trace before and after each sample. For Home Assistant it verifies the installed service's authenticated control reply and active connection to a synthetic MQTT broker bound to runner loopback. Both device-control permissions are off. The fixture acknowledges keepalives and sends no MQTT commands. Its executable appears under additional workload components, separate from the app and real service. A live external Home Assistant deployment, actual remote sessions and true cold boot remain separate gates. [Runner harness](../../tests/Measure-HelperRunner.ps1)
 
 No estimate of vendor retirements or process elimination is counted as a measured reduction. HWiNFO and its driver may still serve independent applications after EmberRGB changes.

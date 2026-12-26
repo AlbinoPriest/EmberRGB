@@ -12,4 +12,4 @@ Validation includes the existing twenty suites plus monitoring refinements, disp
 
 For the first upgrade from 0.12.x use the complete local installer; its previous update allowlist cannot accept the new optional helper file. The desktop installer remains per-user and unelevated. Home Assistant service installation or update is a separate elevated operation. Do not remove the previous control apps until real display, shutdown/cancel/wake and cold-boot/phone tests pass.
 
-See [Displays](DISPLAYS.md), [Home Assistant](HOME-ASSISTANT.md), [monitoring definitions](MONITORING-DETAILS.md) and [resource measurements](RESOURCES.md).
+See [Displays](../DISPLAYS.md), [Home Assistant](../HOME-ASSISTANT.md), [monitoring definitions](../MONITORING-DETAILS.md) and [resource measurements](../RESOURCES.md).

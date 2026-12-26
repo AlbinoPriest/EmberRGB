@@ -50,6 +50,8 @@ Run Windows PowerShell from the repository root on x64 Windows with .NET Framewo
 
 For a release build, run `.\Package.ps1` with Git, Python 3 and WiX 3.14 available. It builds the pinned companion, runs regression checks and validates the installer payload. The [Windows workflow](.github/workflows/release.yml) also checks native telemetry layouts and exercises simulated NVIDIA drivers. Hardware tests are separate. See [device verification](docs/VERIFICATION.md) for the machines and devices tested.
 
+[Earlier releases and validation records](docs/archive/README.md)
+
 ## License
 
 [GPL-2.0-or-later](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md)

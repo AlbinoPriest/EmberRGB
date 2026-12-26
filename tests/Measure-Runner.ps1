@@ -25,7 +25,7 @@ $previous = if (Test-Path $profile) { [IO.File]::ReadAllBytes($profile) }
 $fixture = '{"Presets":[],"Restore":false,"AmbientLaunchConfigured":true,"AmbientOnLaunch":false,"MonitorSeconds":1,"WindowWidth":1240,"WindowHeight":800}'
 $cpuModel = (Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name).Trim()
 $startup = @()
-$revisions = @{baseline='54084df688a3a5f13abc64b347c1efceaac3d0f4'; candidate=$CandidateRevision}
+$revisions = @{baseline='b93614800c0a164a97721d61eeb508bcd50ce4bf'; candidate=$CandidateRevision}
 $executables = @{baseline=$BaselineExe; candidate=$CandidateExe}
 function Sample($scenario) {
     $condition = 'GitHub-hosted windows-2022; 1s dashboard; no optional hardware; normal WPF; paired trial ' + $trial

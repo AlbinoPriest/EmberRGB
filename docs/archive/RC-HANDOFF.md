@@ -1,12 +1,12 @@
 # EmberRGB 0.14.1-rc.1
 
-At the start of the work, `origin/main` resolved to `54084df688a3a5f13abc64b347c1efceaac3d0f4`, the previously merged baseline. Hardware observations in the older verification notes predate this candidate. See the [0.14.0 validation record](../validation/windows-0.14.md) for the previous build and paired resource measurements.
+At the start of the work, `origin/main` resolved to `b93614800c0a164a97721d61eeb508bcd50ce4bf`, the previously merged baseline. Hardware observations in the older verification notes predate this candidate. See the [0.14.0 validation record](../../validation/windows-0.14.md) for the previous build and paired resource measurements.
 
 ## Release notes
 
 - Setup installs a single per-user Windows package. Monitoring opens first, shares a cached inventory with System Specs, and identifies CPU, GPU, RAM and verified volume-to-disk associations using Windows APIs. The GPU card uses adapter-specific load. Unavailable metrics display a gap.
 - Pick a metric for each of the two bars below CPU and GPU. Automatic mode favors PSU power and coolant when those sensors report data, and uses available laptop metrics otherwise. The two choices are saved independently.
-- GPU telemetry can come from AMD, NVIDIA or Windows display drivers. CPU clock can fall back to the value Windows reports. The GA402RK has an ASUS firmware sensor path. Available readings depend on the installed driver and the device. [Monitoring](MONITORING.md)
+- GPU telemetry can come from AMD, NVIDIA or Windows display drivers. CPU clock can fall back to the value Windows reports. The GA402RK has an ASUS firmware sensor path. Available readings depend on the installed driver and the device. [Monitoring](../MONITORING.md)
 - Device lighting discovers local controllers through OpenRGB. Controllers with a supported direct RGB path can accept static colour and Off. The Mouse page lists the pointing devices Windows reports and offers system-wide pointer speed. Model-specific onboard controls remain available for the verified Viper receiver.
 - Top apps can enable per-app upload and download from the dashboard. Windows approval is part of the one-time collector setup. Home Assistant, RustDesk and device-specific driver setup are optional. The release candidate is unsigned.
 
