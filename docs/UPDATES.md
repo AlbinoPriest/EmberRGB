@@ -4,7 +4,9 @@ Preferences → **Check for updates** checks published EmberRGB releases, then c
 
 If an update is available, **Download update** stages and validates it. **Restart to update** then closes EmberRGB and the companion it owns, replaces the validated files and reopens EmberRGB. Standard per-user installations are supported; portable copies should use Install.ps1 first. Settings remain in their existing AppData folders. A full app update retains a newer installed compatible companion rather than downgrading it to the older bundled copy. The updater never requests elevation, changes the protected network task/driver or runs a downloaded installer/script.
 
-The 0.15.0 binary still checks the original development repository. Install updates manually from [public releases](https://github.com/AlbinoPriest/EmberRGB/releases). Builds from the current main branch use public GitHub HTTPS endpoints for both the app and companion. No GitHub account or CLI is required.
+The 0.15.0 binary still checks the original development repository. Install updates manually from [public releases](https://github.com/AlbinoPriest/EmberRGB/releases). Version 0.16.0 and later use public GitHub HTTPS endpoints for both the app and companion. No GitHub account or CLI is required.
+
+Setup-managed installs open the exact GitHub release selected by the update check. ZIP-based updates remove failed downloads immediately when possible. A manual check also clears marked download folders older than seven days. Unknown folders, redirected directories and stages with rollback backups are preserved.
 
 ## Independent AmbientLite releases
 
@@ -22,4 +24,4 @@ The helper starts from a random cache folder, verifies the parent is the install
 
 ## Publishing EmberRGB
 
-Run `Package.ps1` and check the Windows release workflow for the same commit. Tag the tested revision as `v<version>`. Attach the setup executable, full ZIP, `EmberRGB-update.json` and SHA-256 checksums to a draft release. Verify the uploaded assets before publishing. Draft releases are ignored by clients.
+Run `Package.ps1` and check the Windows release workflow for the same commit. Tag the tested revision as `v<version>`. Attach the setup executable, full ZIP, `EmberRGB-update.json` and SHA-256 checksums to a draft release. Verify the uploaded assets before publishing. The 0.16.0 desktop updater skips drafts and prereleases, then fetches only the newest eligible manifest. Setup-managed installs use Setup for upgrades.

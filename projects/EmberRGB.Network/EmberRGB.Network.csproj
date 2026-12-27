@@ -1,0 +1,22 @@
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <ProjectGuid>{9FC1692B-A3F8-4CE8-9CBE-3FD4B75B6E66}</ProjectGuid>
+    <AssemblyName>EmberRGB.Network</AssemblyName>
+    <OutputType>WinExe</OutputType>
+    <StartupObject>NetworkEntry</StartupObject>
+    <ApplicationIcon>..\..\assets\EmberRGB.ico</ApplicationIcon>
+  </PropertyGroup>
+  <Import Project="..\EmberRGB.props" />
+  <ItemGroup>
+    <Compile Include="..\..\src\NetworkDetails.cs">
+      <Link>NetworkDetails.cs</Link>
+    </Compile>
+    <Compile Include="..\..\src\NetworkRegistration.cs">
+      <Link>NetworkRegistration.cs</Link>
+    </Compile>
+    <Compile Include="..\..\helpers\NetworkEntry.cs">
+      <Link>NetworkEntry.cs</Link>
+    </Compile>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

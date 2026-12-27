@@ -1,16 +1,28 @@
 name: Windows release
 on:
   push:
-    branches: [main, 'release/*']
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   release:
+    # Same-repository release PRs run the complete candidate job instead.
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release/') || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile the Visual Studio solution
+        shell: powershell
+        run: |
+          $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+          & $msbuild .\EmberRGB.sln /m /p:Configuration=Release /p:Platform=x64
+          if ($LASTEXITCODE) { throw 'Solution build failed' }
       - name: Build and validate package
         shell: powershell
         run: ./Package.ps1

@@ -1,0 +1,45 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EmberRGB", "projects\EmberRGB\EmberRGB.csproj", "{BD36EF68-009E-43E1-B0E0-4F01CABDF1D4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EmberRGB.Network", "projects\EmberRGB.Network\EmberRGB.Network.csproj", "{9FC1692B-A3F8-4CE8-9CBE-3FD4B75B6E66}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EmberRGB.Update", "projects\EmberRGB.Update\EmberRGB.Update.csproj", "{8DCA2294-F703-489D-8A7C-64D440185C86}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EmberRGB.HomeAssistant", "projects\EmberRGB.HomeAssistant\EmberRGB.HomeAssistant.csproj", "{2E4B0391-BDCC-4E5A-8B3B-25208EBDE43C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EmberRGB.CpuSensors", "projects\EmberRGB.CpuSensors\EmberRGB.CpuSensors.csproj", "{40FB3BE7-E7F9-43E5-B76A-1E8C29B2757C}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{BD36EF68-009E-43E1-B0E0-4F01CABDF1D4}.Debug|x64.ActiveCfg = Debug|x64
+		{BD36EF68-009E-43E1-B0E0-4F01CABDF1D4}.Debug|x64.Build.0 = Debug|x64
+		{BD36EF68-009E-43E1-B0E0-4F01CABDF1D4}.Release|x64.ActiveCfg = Release|x64
+		{BD36EF68-009E-43E1-B0E0-4F01CABDF1D4}.Release|x64.Build.0 = Release|x64
+		{9FC1692B-A3F8-4CE8-9CBE-3FD4B75B6E66}.Debug|x64.ActiveCfg = Debug|x64
+		{9FC1692B-A3F8-4CE8-9CBE-3FD4B75B6E66}.Debug|x64.Build.0 = Debug|x64
+		{9FC1692B-A3F8-4CE8-9CBE-3FD4B75B6E66}.Release|x64.ActiveCfg = Release|x64
+		{9FC1692B-A3F8-4CE8-9CBE-3FD4B75B6E66}.Release|x64.Build.0 = Release|x64
+		{8DCA2294-F703-489D-8A7C-64D440185C86}.Debug|x64.ActiveCfg = Debug|x64
+		{8DCA2294-F703-489D-8A7C-64D440185C86}.Debug|x64.Build.0 = Debug|x64
+		{8DCA2294-F703-489D-8A7C-64D440185C86}.Release|x64.ActiveCfg = Release|x64
+		{8DCA2294-F703-489D-8A7C-64D440185C86}.Release|x64.Build.0 = Release|x64
+		{2E4B0391-BDCC-4E5A-8B3B-25208EBDE43C}.Debug|x64.ActiveCfg = Debug|x64
+		{2E4B0391-BDCC-4E5A-8B3B-25208EBDE43C}.Debug|x64.Build.0 = Debug|x64
+		{2E4B0391-BDCC-4E5A-8B3B-25208EBDE43C}.Release|x64.ActiveCfg = Release|x64
+		{2E4B0391-BDCC-4E5A-8B3B-25208EBDE43C}.Release|x64.Build.0 = Release|x64
+		{40FB3BE7-E7F9-43E5-B76A-1E8C29B2757C}.Debug|x64.ActiveCfg = Debug|x64
+		{40FB3BE7-E7F9-43E5-B76A-1E8C29B2757C}.Debug|x64.Build.0 = Debug|x64
+		{40FB3BE7-E7F9-43E5-B76A-1E8C29B2757C}.Release|x64.ActiveCfg = Release|x64
+		{40FB3BE7-E7F9-43E5-B76A-1E8C29B2757C}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

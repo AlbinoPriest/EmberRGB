@@ -1,5 +1,36 @@
 # Performance measurements
 
+## Matched Windows trials
+
+[Raw trial values](../benchmarks/windows-2022.csv) · [Hosted run](https://github.com/AlbinoPriest/EmberRGB/actions/runs/52036721428) · [Physical PC protocol](../benchmarks/README.md)
+
+A Windows Server 2022 VM with four logical processors ran stable 0.15.0 and an early 0.16.0 build (`deb42bf`) in alternating order. Each cell below shows the median of three one-minute windows, with six ten-second intervals per window. CPU is a percentage of the entire machine. Memory is the private working set in MiB.
+
+| Workload | 0.15.0 CPU | 0.16.0 CPU | 0.15.0 MiB | 0.16.0 MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Monitoring | 0.369% | 0.349% | 55.92 | 55.63 |
+| Minimized | 0.000% | 0.000% | 55.52 | 50.40 |
+| Tray idle | 0.000% | 0.000% | 36.45 | 28.43 |
+| Monitoring + network helper | 0.657% | 0.671% | 53.95 | 53.61 |
+| Monitoring + Home Assistant helper | 0.760% | 0.755% | 53.01 | 53.16 |
+
+The first three rows cover the desktop process. Helper rows include the named helper. The local test broker, physical devices, ambient capture and kernel drivers are outside these totals. A zero means the sampled counters recorded no CPU time. The differences are too small or workload-dependent to establish an overall speedup. These measurements predate the diagnostics and reconnection changes. All four profiling jobs passed. The separate packaging job in that run failed on a formatting assumption in the PawnIO staging script, corrected in `f908331`.
+
+To reproduce the hosted workload, run the [candidate workflow](../.github/workflows/candidate.yml) on a same-repository release PR with application changes. It builds both revisions on the same runner for each pair, runs [desktop samples](../tests/Measure-Runner.ps1) and [helper samples](../tests/Measure-HelperRunner.ps1), then prints the measurement records. To recalculate the medians locally, run the following from the repository root.
+
+```powershell
+Import-Csv benchmarks/windows-2022.csv | Group-Object Workload, Build | ForEach-Object {
+    if ($_.Count -ne 3) { throw 'Expected three trials' }
+    [pscustomobject]@{
+        Workload = $_.Name
+        CPU = ($_.Group.MachineCpuPercent | ForEach-Object { [double]$_ } | Sort-Object)[1]
+        MiB = ($_.Group.PrivateResidentMiB | ForEach-Object { [double]$_ } | Sort-Object)[1]
+    }
+}
+```
+
+## Desktop observations
+
 The README reports two short desktop observations of EmberRGB 0.14.5 on a 24-thread Core i7-13700K with 32 GB of RAM and an RTX 4080. The browser demo generates sample data independently. Its gauges do not supply these numbers.
 
 ## What was measured

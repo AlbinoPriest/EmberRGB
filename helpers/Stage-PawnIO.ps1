@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
 $repository = Split-Path $PSScriptRoot
 $declarations = Get-Content -LiteralPath (Join-Path $repository 'src\HardwarePackages.cs') -Raw
-$pin = [regex]::Match($declarations, 'PawnIo\s*=\s*new HardwarePackage\("[^"]+",\s*"(?<file>[^"]+)",\s*"(?<url>https://[^"]+)",\s*"(?<sha>[A-F0-9]{64})",\s*"[^"]+",\s*"(?<publisher>[^"]+)"\)')
+$pin = [regex]::Match($declarations, 'PawnIo\s*=\s*new HardwarePackage\(\s*"[^"]+",\s*"(?<file>[^"]+)",\s*"(?<url>https://[^"]+)",\s*"(?<sha>[A-F0-9]{64})",\s*"[^"]+",\s*"(?<publisher>[^"]+)"\s*\)')
 if (!$pin.Success) { throw 'Could not locate the PawnIO package pin.' }
 $value = @{}
 foreach ($part in 'file','url','sha','publisher') { $value[$part] = $pin.Groups[$part].Value }

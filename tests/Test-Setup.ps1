@@ -47,7 +47,10 @@ function Run([string]$File,[string]$Arguments,[int]$Expected=0) {
     if ($env:EMBER_SETUP_EVIDENCE) { Copy-Item -LiteralPath $operationLog -Destination (Join-Path $env:EMBER_SETUP_EVIDENCE 'failed-msi.log') -Force }
     $failure = Select-String -LiteralPath $operationLog -Pattern 'Return value 3' -Context 16,2 | Select-Object -First 1
     if ($failure) { $failure.Context.PreContext; $failure.Line; $failure.Context.PostContext }
-    else { Get-Content -LiteralPath $operationLog -Tail 20 }
+    else {
+     Select-String -LiteralPath $operationLog -Pattern 'SECUREREPAIR|Rejecting product|forbidden|disallowed|untrusted|not permitted|not allowed' | Select-Object -Last 8 | ForEach-Object { $_.Line }
+     Get-Content -LiteralPath $operationLog -Tail 20
+    }
    }
    throw "$File returned $exitCode, expected $Expected"
   }
@@ -79,30 +82,34 @@ if ($ExpectServerPolicyRefusal) {
  return
 }
 $windowsInstaller = New-Object -ComObject WindowsInstaller.Installer
-$authoring = Join-Path $work 'transform-authoring.msi'
-$transform = Join-Path $work 'rollback.mst'
-Copy-Item -LiteralPath $msi -Destination $authoring
-$reference = $windowsInstaller.OpenDatabase($msi,0)
-$db = $windowsInstaller.OpenDatabase($authoring,1)
-try {
- $view = $db.OpenView("SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = 'ProductCode'")
- $view.Execute()
- $record = $view.Fetch()
- $product = $record.StringData(1)
- $view.Close()
- [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($record)
- [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view)
- # Execute the MSI script, then fail before InstallFinalize commits. The shipped MSI has no fault hook.
- Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Sequence``) VALUES ('InstallExecute', 6500)"
- Invoke-Sql $db "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Target``) VALUES ('FixtureFailure', 19, 'Intentional rollback fixture')"
- Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('FixtureFailure', 'EMBER_FIXTURE_FAIL=1', 6501)"
- $db.Commit()
- [void]$db.GenerateTransform($reference,$transform)
- Check (Test-Path -LiteralPath $transform -PathType Leaf) 'Could not generate the fault-injection transform'
- $db.CreateTransformSummaryInfo($reference,$transform,0,0)
-} finally {
- [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($db)
- [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($reference)
+# Exercise both file rollback and the advertised-product state after publication.
+$interruptions = if ($ProtectedIntegrations) { 6500 } else { 4050,6500 }
+foreach ($executeAt in $interruptions) {
+ $authoring = Join-Path $work "transform-$executeAt.msi"
+ $transform = Join-Path $work "rollback-$executeAt.mst"
+ Copy-Item -LiteralPath $msi -Destination $authoring
+ $reference = $windowsInstaller.OpenDatabase($msi,0)
+ $db = $windowsInstaller.OpenDatabase($authoring,1)
+ try {
+  $view = $db.OpenView("SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = 'ProductCode'")
+  $view.Execute()
+  $record = $view.Fetch()
+  $product = $record.StringData(1)
+  $view.Close()
+  [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($record)
+  [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view)
+  $failAt = $executeAt + 1
+  Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Sequence``) VALUES ('InstallExecute', $executeAt)"
+  Invoke-Sql $db "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Target``) VALUES ('FixtureFailure', 19, 'Intentional rollback fixture')"
+  Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('FixtureFailure', 'EMBER_FIXTURE_FAIL=1', $failAt)"
+  $db.Commit()
+  [void]$db.GenerateTransform($reference,$transform)
+  Check (Test-Path -LiteralPath $transform -PathType Leaf) 'Could not generate the fault-injection transform'
+  $db.CreateTransformSummaryInfo($reference,$transform,0,0)
+ } finally {
+  [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($db)
+  [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($reference)
+ }
 }
 # Only the original immutable media is installed. Faults are test-only MST actions.
 function Read-Registration {
@@ -271,12 +278,18 @@ $cache = Join-Path $data 'SetupCache'
 $repairMedia = Join-Path $cache ((Get-FileHash $msi -Algorithm SHA256).Hash+'.msi')
 if (!(Test-Path -LiteralPath $repairMedia)) { Copy-Item -LiteralPath $msi -Destination $repairMedia }
 Check ((Get-FileHash $repairMedia).Hash -eq (Get-FileHash $msi).Hash) 'Rollback fixture differs from shipped setup media'
-Write-Output "Product state before interrupted legacy migration: $(Read-Registration)"
-Run $msiexec ('/i "'+$repairMedia+'" TRANSFORMS="'+$transform+'" /qn /norestart EMBER_FIXTURE_FAIL=1 /l*v "'+$rollbackLog+'"') 1603
-Write-Output "Product state after interrupted legacy migration: $(Read-Registration)"
-Check ((Get-Content $rollbackLog -Raw).Contains('Intentional rollback fixture')) 'MSI failed before the rollback fixture'
-Check ((Get-FileHash $exe).Hash -eq $oldHash -and (Get-FileHash $settings).Hash -eq $settingsHash -and (Get-FileHash $startup).Hash -eq $startupHash) 'Rollback lost previous files, preferences or startup'
-if ($oldCompanion) { Check ((Get-FileHash $companion).Hash -eq $oldCompanion) 'Rollback lost the older companion' }
+foreach ($executeAt in $interruptions) {
+ $transform = Join-Path $work "rollback-$executeAt.mst"
+ Write-Output "Interrupting migration at sequence $executeAt"
+ Write-Output "Product state before interrupted legacy migration: $(Read-Registration)"
+ Run $msiexec ('/i "'+$repairMedia+'" TRANSFORMS="'+$transform+'" /qn /norestart EMBER_FIXTURE_FAIL=1 /l*v "'+$rollbackLog+'"') 1603
+ Write-Output "Product state after interrupted legacy migration: $(Read-Registration)"
+ $interrupted = Get-Content $rollbackLog -Raw
+ Check ($interrupted -match 'FileCopy\([^\r\n]*DestName=EmberRGB\.exe[,)]') 'Fault fired before replacing the legacy executable'
+ Check ($interrupted.Contains('Intentional rollback fixture')) 'MSI failed before the rollback fixture'
+ Check ((Get-FileHash $exe).Hash -eq $oldHash -and (Get-FileHash $settings).Hash -eq $settingsHash -and (Get-FileHash $startup).Hash -eq $startupHash) 'Rollback lost previous files, preferences or startup'
+ if ($oldCompanion) { Check ((Get-FileHash $companion).Hash -eq $oldCompanion) 'Rollback lost the older companion' }
+}
 # A real older versioned file should be upgraded. whoami.exe has a higher
 # Windows version and is only a rollback sentinel, so remove it for this path.
 if (!$LegacyPackageDirectory) { Remove-Item -LiteralPath $exe }
@@ -316,12 +329,12 @@ Check (!(Test-Path $startup) -and !(Test-Path $menu) -and !(Test-Path $data) -an
 Write-Output "PASS clean install, standard-user scope, optional components absent, settings retention and removal, interrupted installation rollback, upgrade and uninstall. Logs: $work"
 
 if ($PreviousSetupExe) {
- # Test the MSI major upgrade from the previous native RC, independent of the
- # older ZIP migration above. The GUID is the shipped 0.14.4 ProductCode.
- $previousProduct = '{FAECE920-7DDF-5BBE-8F82-D53228CFB55E}'
+ # Test the MSI major upgrade from the previous stable release, independent of the
+ # older ZIP migration above. The GUID is the shipped 0.15.0 ProductCode.
+ $previousProduct = '{5A685D32-0909-5E0E-A43A-3DF79EBAD10C}'
  Check ($product -ne $previousProduct) 'The follow-up requires a distinct Windows Installer ProductCode'
  Run (Resolve-Path -LiteralPath $PreviousSetupExe).Path '/quiet'
- Check ($windowsInstaller.ProductState($previousProduct) -eq 5 -and (Get-Item $exe).VersionInfo.FileVersion -eq '0.14.4.0') 'Failed to install the pinned previous native RC'
+ Check ($windowsInstaller.ProductState($previousProduct) -eq 5 -and (Get-Item $exe).VersionInfo.FileVersion -eq '0.15.0.0') 'Failed to install the pinned previous stable release'
  $priorSettings = '{"Appearance":"Dark","Restore":true,"ShowDashboardOnStartup":false,"AmbientLaunchConfigured":true,"AmbientOnLaunch":false,"Scenes":[{"Name":"Desk","DpiX":1200,"DpiY":1200}]}'
  [IO.File]::WriteAllText($settings,$priorSettings)
  $previousSettingsHash = (Get-FileHash $settings).Hash
@@ -337,9 +350,9 @@ if ($PreviousSetupExe) {
  Run $setup '/quiet'
  Save-MsiEvidence 'previous-rc-upgrade'
  Check ($windowsInstaller.ProductState($product) -eq 5 -and @(-1,2) -contains $windowsInstaller.ProductState($previousProduct)) 'Major upgrade left the old MSI registered or failed to register the successor'
- Check ((Get-FileHash $exe).Hash -eq $installedHash -and (Get-Item $exe).VersionInfo.FileVersion -eq '0.15.0.0') 'Major upgrade did not install the current host'
- foreach ($helper in @('EmberRGB.Network.exe','EmberRGB.Update.exe','EmberRGB.HomeAssistant.exe')) {
-  Check ((Get-Item (Join-Path $app $helper)).VersionInfo.FileVersion -eq '0.15.0.0') "Major upgrade did not install the current $helper"
+ Check ((Get-FileHash $exe).Hash -eq $installedHash -and (Get-Item $exe).VersionInfo.FileVersion -eq '0.16.0.0') 'Major upgrade did not install the current host'
+ foreach ($helper in @('EmberRGB.Network.exe','EmberRGB.Update.exe','EmberRGB.HomeAssistant.exe','EmberRGB.CpuSensors.exe')) {
+  Check ((Get-Item (Join-Path $app $helper)).VersionInfo.FileVersion -eq '0.16.0.0') "Major upgrade did not install the current $helper"
  }
  Check ((Get-Item $companion).VersionInfo.FileVersion -eq '0.4.1.1') 'Major upgrade lost the pinned companion revision'
  Check ((Get-FileHash $settings).Hash -eq $previousSettingsHash -and (Get-FileHash $profile).Hash -eq $previousProfileHash -and (Test-Path $foreign)) 'Major upgrade lost user settings, display profiles or an unowned file'
@@ -349,5 +362,5 @@ if ($PreviousSetupExe) {
  Check ([Convert]::ToBase64String($upgradedApproval) -eq [Convert]::ToBase64String($approval)) 'Major upgrade changed the disabled startup preference'
  Run $msiexec "/x $product /qn /norestart"
  Check (!(Test-Path $exe) -and !(Test-Path $startup) -and (Get-FileHash $settings).Hash -eq $previousSettingsHash) 'Uninstall after major upgrade lost settings or left the app registered for startup'
- Write-Output "PASS genuine 0.14.4-rc.1 MSI to 0.15.0 MSI upgrade, registration replacement, settings preservation and uninstall."
+ Write-Output "PASS genuine 0.15.0 MSI to 0.16.0 MSI upgrade, registration replacement, settings preservation and uninstall."
 }

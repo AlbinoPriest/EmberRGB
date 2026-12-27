@@ -1,0 +1,19 @@
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <ProjectGuid>{8DCA2294-F703-489D-8A7C-64D440185C86}</ProjectGuid>
+    <AssemblyName>EmberRGB.Update</AssemblyName>
+    <OutputType>WinExe</OutputType>
+    <StartupObject>UpdateEntry</StartupObject>
+    <ApplicationIcon>..\..\assets\EmberRGB.ico</ApplicationIcon>
+  </PropertyGroup>
+  <Import Project="..\EmberRGB.props" />
+  <ItemGroup>
+    <Compile Include="..\..\src\Updates.cs">
+      <Link>Updates.cs</Link>
+    </Compile>
+    <Compile Include="..\..\helpers\UpdateEntry.cs">
+      <Link>UpdateEntry.cs</Link>
+    </Compile>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>
