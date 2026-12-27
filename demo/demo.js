@@ -432,7 +432,7 @@
       q('[data-range="bright"]').disabled = input.disabled;
       input.value = c;
       q("#hex").textContent = input.disabled ? "No selection" : c.toUpperCase();
-      let [r, g, b] = c.match(/../g).map((x) => parseInt(x, 16)),
+      let [r, g, b] = c.slice(1).match(/../g).map((x) => parseInt(x, 16)),
         m = Math.max(r, g, b),
         delta = m - Math.min(r, g, b);
       let a = delta

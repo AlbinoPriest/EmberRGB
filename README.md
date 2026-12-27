@@ -2,16 +2,112 @@
 <h1 align="center">EmberRGB</h1>
 <p align="center">Hardware monitoring, RGB lighting and device controls in one native Windows app.</p>
 <p align="center">
-  <a href="https://github.com/AlbinoPriest/EmberRGB/releases/latest"><strong>Download for Windows x64</strong></a> ·
+  <a href="https://albinopriest.github.io/EmberRGB/"><strong>▶ Try the interactive demo</strong></a> ·
+  <a href="https://github.com/AlbinoPriest/EmberRGB/releases/latest">Download for Windows x64</a> ·
   <a href="docs/COMPATIBILITY.md">Hardware support</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="#build-and-test">Build and test</a>
 </p>
 
-![EmberRGB monitoring dashboard with CPU and GPU readings, storage, network traffic and per-app usage](assets/brand/monitoring.png)
-<p align="center"><sub>Monitoring · Native WPF interface with sample readings</sub></p>
+<a href="https://albinopriest.github.io/EmberRGB/">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="assets/brand/monitoring.png">
+    <img src="assets/demo/dashboard.gif" width="100%" alt="Open the interactive EmberRGB demo. CPU and GPU load rise together when the simulated workload changes from desktop to gaming.">
+  </picture>
+</a>
+<p align="center"><sub>Simulated readings · Click the dashboard to try it in your browser. No installation or hardware access required.</sub></p>
 
-## One place to check your PC
+## Why I built EmberRGB
+
+I got tired of running five different applications in the background just to manage one PC. Each had its own interface, background services, update cycle and resource overhead.
+
+EmberRGB started as a personal project to bring everyday hardware monitoring, RGB lighting and peripheral management together in a single, lightweight application.
+
+The goal is simple. **One application, fewer background processes, more control over your hardware.**
+
+## Explore the app
+
+Open a preview below or [try a gaming workload](https://albinopriest.github.io/EmberRGB/#gaming) in the interactive demo. All previews use simulated data.
+
+<details>
+<summary><strong>Hardware monitoring</strong></summary>
+
+Inspect a CPU load spike alongside temperature, clocks, fan speed and power. [Try it in the demo](https://albinopriest.github.io/EmberRGB/#gaming)
+
+![Inspect a CPU load spike alongside temperature, clocks, fan speed and power.](assets/demo/history.gif)
+
+</details>
+
+<details>
+<summary><strong>Device lighting</strong></summary>
+
+Drag around the colour wheel to change the memory and motherboard lighting while the keyboard keeps its colour. [Try it in the demo](https://albinopriest.github.io/EmberRGB/#lighting)
+
+![Drag around the colour wheel to change the memory and motherboard lighting while the keyboard keeps its colour.](assets/demo/lighting.gif)
+
+</details>
+
+<details>
+<summary><strong>Ambient lighting</strong></summary>
+
+Watch the light behind the monitor follow the colours on screen. [Try it in the demo](https://albinopriest.github.io/EmberRGB/#ambient)
+
+![Watch the light behind the monitor follow the colours on screen.](assets/demo/ambient.gif)
+
+</details>
+
+<details>
+<summary><strong>Mouse controls</strong></summary>
+
+Adjust sensitivity and polling rate on a simulated Viper V3 Pro. [Try it in the demo](https://albinopriest.github.io/EmberRGB/#mouse)
+
+![Adjust sensitivity and polling rate on a simulated Viper V3 Pro.](assets/demo/mouse.gif)
+
+</details>
+
+<details>
+<summary><strong>Personalization</strong></summary>
+
+See the same dashboard in Original, Copper Clay, Juniper, Glacier, Mulberry and Honeycomb. [Try it in the demo](https://albinopriest.github.io/EmberRGB/#preferences)
+
+![See the same dashboard in Original, Copper Clay, Juniper, Glacier, Mulberry and Honeycomb.](assets/demo/themes.gif)
+
+</details>
+
+## Lightweight by design
+
+EmberRGB uses native Windows components and samples hardware on demand. I measured the desktop app alongside the processes that support it.
+
+| Average CPU usage | Private resident memory | Native Windows |
+| :---: | :---: | :---: |
+| **~0.26%** | **73–82 MiB** | **C# / WPF** |
+
+**Test system** · Intel Core i7-13700K · RTX 4080 · 32 GB DDR5 · Windows 11 · EmberRGB 0.14.5
+
+### How does it compare?
+
+These applications cover features I wanted to bring together. The figures come from different machines and workloads, so they can’t be added up to estimate savings.
+
+| Application | Reported memory | Function |
+| :--- | ---: | :--- |
+| [SignalRGB](https://www.reddit.com/r/SignalRGB/comments/1xp4hhy/signalrgb_2586_megathread_lcd_control_macro/) | ~400 MB to 1.5 GB | RGB lighting |
+| [Razer Synapse 4](https://www.reddit.com/r/razer/comments/1x0qzcj/another_razerappengine_ram_wth_800mb/) | ~820 MB | Peripheral management |
+| [Armoury Crate](https://www.reddit.com/r/Asustuf/comments/1gmih5c/finally_solved_high_ram_usage_blame_armoury_crate/) | ~500 MB | Hardware management |
+| [SyncLight](https://github.com/KaeTahr/ledsync) | ~400 MB | Ambient lighting |
+| [NZXT CAM](https://www.reddit.com/r/NZXT/comments/1mayz9f/) | 300–468 MB | Hardware monitoring |
+| [TeamViewer](https://www.anyviewer.com/best/ad-alternative.html) | 280–350 MB | Remote access |
+| [HASS.Agent](docs/PERFORMANCE.md) | ~80 MiB | Home Assistant integration |
+| [HWiNFO](docs/FULL-STACK-COMPARISON.md) | ~38 MiB | Hardware telemetry |
+| **EmberRGB** | **73–82 MiB** | **Integrated desktop controls** |
+
+> [!NOTE]
+> EmberRGB measurements include the application and its active supporting processes, including ambient lighting, RGB control, network monitoring and Home Assistant integration.
+>
+> Third-party figures come from published measurements and community reports. Hardware, settings and memory metrics vary. These figures provide context and do not constitute a controlled benchmark.
+
+[Measurement methodology](docs/PERFORMANCE.md) · [Hardware compatibility](docs/COMPATIBILITY.md)
+
+## Features
 
 Open a temperature graph to inspect a spike, see which app is using the GPU, then switch the lighting back to your evening preset from the tray. Core features work locally without an account.
 
