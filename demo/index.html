@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EmberRGB · Interactive demo</title>
+    <meta
+      name="description"
+      content="Explore EmberRGB with simulated readings. Try desktop, gaming and rendering workloads, lighting presets and display controls."
+    />
+    <link rel="icon" href="lantern.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="demo.js"></script>
+  </head>
+  <body>
+    <div id="er-preview">
+      <div class="demo">
+        <div class="toolbar row">
+          <a href="https://github.com/AlbinoPriest/EmberRGB#readme"
+            >‹ EmberRGB on GitHub</a
+          >
+          <div class="wrap">
+            <span>Simulated readings</span
+            ><select id="workload" aria-label="Workload">
+              <option>Desktop</option>
+              <option>Gaming</option>
+              <option>Rendering</option></select
+            ><button id="pause">Pause</button>
+          </div>
+        </div>
+        <div class="title row">
+          <div class="wrap">
+            <img src="lantern.png" width="23" alt="" /><strong>EmberRGB</strong
+            ><small class="crumb"></small>
+          </div>
+          <button id="battery">Viper V3 Pro · 84%</button>
+        </div>
+        <div class="shell">
+          <nav class="rail" aria-label="EmberRGB"></nav>
+          <main></main>
+        </div>
+      </div>
+    </div>
+    <footer>
+      Simulation only · No hardware access or settings changes
+      <a href="https://github.com/AlbinoPriest/EmberRGB/releases/latest"
+        >Download for Windows ↗</a
+      >
+    </footer>
+  </body>
+</html>
