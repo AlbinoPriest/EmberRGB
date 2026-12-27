@@ -48,6 +48,9 @@ namespace EmberRGB
         [DataMember(Name = "draft")]
         public bool Draft = false;
 
+        [DataMember(Name = "prerelease")]
+        public bool Prerelease = false;
+
         [DataMember(Name = "assets")]
         public ReleaseAsset[] Assets = null;
     }
@@ -491,7 +494,7 @@ namespace EmberRGB
             }
         }
 
-        static void Asset(string repo, string tag, string name, string destination)
+        static byte[] ReadAsset(string repo, string tag, string name)
         {
             if (!UpdateFiles.SafeName(name) || name.Contains('/'))
                 throw new InvalidDataException("Invalid release asset.");
@@ -502,67 +505,84 @@ namespace EmberRGB
                 + Uri.EscapeDataString(tag)
                 + "/"
                 + Uri.EscapeDataString(name);
-            File.WriteAllBytes(
-                destination,
-                PublicRead(url, name.EndsWith(".zip") ? 100 * 1024 * 1024 : 1024 * 1024)
-            );
+            return PublicRead(url, name.EndsWith(".zip") ? 100 * 1024 * 1024 : 1024 * 1024);
+        }
+
+        static void Asset(string repo, string tag, string name, string destination)
+        {
+            File.WriteAllBytes(destination, ReadAsset(repo, tag, name));
         }
 
         public static UpdateOffer Find(string product, Version current, Version host)
         {
-            string repo = "AlbinoPriest/" + (product == "EmberRGB" ? "EmberRGB" : "ambientlite"),
-                manifestName = product == "EmberRGB"
-                    ? "EmberRGB-update.json"
-                    : "AmbientLite-companion-update.json";
+            string repo = RepositoryFor(product);
             byte[] data = PublicRead(
                 "https://api.github.com/repos/" + repo + "/releases?per_page=20",
                 1024 * 1024
             );
+            return SelectOffer(product, current, host, data, ReadAsset);
+        }
+
+        static string RepositoryFor(string product)
+        {
+            if (product == "EmberRGB")
+                return "AlbinoPriest/EmberRGB";
+            if (product == "AmbientLite")
+                return "AlbinoPriest/ambientlite";
+            throw new ArgumentException("Unknown update product.", "product");
+        }
+
+        // Separate transport from release policy so tests exercise the real GitHub response shape.
+        internal static UpdateOffer SelectOffer(
+            string product,
+            Version current,
+            Version host,
+            byte[] data,
+            Func<string, string, string, byte[]> readAsset
+        )
+        {
+            string repo = RepositoryFor(product);
+            string manifestName =
+                product == "EmberRGB" ? "EmberRGB-update.json" : "AmbientLite-companion-update.json";
             var releases = UpdateFiles.Decode<UpdateRelease[]>(data);
-            UpdateOffer best = null;
-            foreach (
-                var release in releases.Where(r =>
-                    !r.Draft && r.Assets != null && r.Assets.Any(a => a.Name == manifestName)
-                )
-            )
+            UpdateRelease best = null;
+            Version newest = current;
+            foreach (var release in releases)
             {
+                if (release == null || release.Draft || release.Assets == null || release.Tag == null)
+                    continue;
+                // The companion also publishes preview-tagged compatible bundles.
                 if (
-                    release.Tag == null
-                    || !Regex.IsMatch(release.Tag, @"\Av?\d{1,4}\.\d{1,4}\.\d{1,4}(-preview)?\z")
+                    product == "EmberRGB"
+                    && (release.Prerelease || release.Tag.EndsWith("-preview", StringComparison.Ordinal))
                 )
                     continue;
-                string folder = NewStage();
-                string file = Path.Combine(folder, manifestName);
-                Asset(repo, release.Tag, manifestName, file);
-                var bytes = File.ReadAllBytes(file);
-                File.Delete(file);
-                Directory.Delete(folder);
-                var manifest = UpdateFiles.Decode<UpdateManifest>(bytes);
-                UpdateFiles.Validate(manifest, product, host);
-                if (
-                    release.Tag.TrimStart('v') != manifest.Version
-                    && release.Tag.TrimStart('v') != manifest.Version + "-preview"
-                )
-                    throw new InvalidDataException("Release tag and manifest version differ.");
-                if (!release.Assets.Any(a => a.Name == manifest.Archive))
-                    throw new InvalidDataException("Release package is missing.");
-                if (
-                    UpdateFiles.VersionOf(manifest.Version) > current
-                    && (
-                        best == null
-                        || UpdateFiles.VersionOf(manifest.Version)
-                            > UpdateFiles.VersionOf(best.Manifest.Version)
-                    )
-                )
-                    best = new UpdateOffer
-                    {
-                        Repository = repo,
-                        Tag = release.Tag,
-                        Manifest = manifest,
-                        ManifestName = manifestName,
-                    };
+                if (!Regex.IsMatch(release.Tag, @"\Av?[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-preview)?\z"))
+                    continue;
+                if (!release.Assets.Any(a => a != null && a.Name == manifestName))
+                    continue;
+                var version = UpdateFiles.VersionOf(release.Tag.TrimStart('v').Split('-')[0]);
+                if (version <= newest)
+                    continue;
+                best = release;
+                newest = version;
             }
-            return best;
+            if (best == null)
+                return null;
+            var bytes = readAsset(repo, best.Tag, manifestName);
+            var manifest = UpdateFiles.Decode<UpdateManifest>(bytes);
+            UpdateFiles.Validate(manifest, product, host);
+            if (best.Tag.TrimStart('v').Split('-')[0] != manifest.Version)
+                throw new InvalidDataException("Release tag and manifest version differ.");
+            if (!best.Assets.Any(a => a != null && a.Name == manifest.Archive))
+                throw new InvalidDataException("Release package is missing.");
+            return new UpdateOffer
+            {
+                Repository = repo,
+                Tag = best.Tag,
+                Manifest = manifest,
+                ManifestName = manifestName,
+            };
         }
 
         static string NewStage()

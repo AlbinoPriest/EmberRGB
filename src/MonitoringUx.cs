@@ -371,6 +371,33 @@ namespace EmberRGB
                 window.WindowStartupLocation = WindowStartupLocation.Manual;
             var root = new StackPanel();
             AddEditorialMonitoringHeading(root);
+            AddProcessorAndMetricCards(root);
+            var middle = MonitorColumns(1, 0, 1, 0, 1.2);
+            monitorMiddleGrid = middle;
+            AddMemoryCard(middle);
+            AddNetworkCard(middle);
+            AddStorageCard(middle);
+            AddMonitoringDividers(middle, 2);
+            root.Children.Add(secondaryPanel = WrapMonitoringGroup(middle));
+            AddProcessCard(root);
+            ConfigureSensorPreferences();
+            monitoringPage = new ScrollViewer
+            {
+                Style = (Style)window.FindResource(typeof(ScrollViewer)),
+                Content = root,
+                Visibility = Visibility.Collapsed,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            };
+            Grid.SetRow(monitoringPage, 1);
+            Grid.SetRowSpan(monitoringPage, 3);
+            Find<Grid>("ContentRoot").Children.Add(monitoringPage);
+            Find<Button>("MonitoringNav").Click += (s, e) => MonitoringPage();
+            ConnectMonitoringEvents();
+        }
+
+        void AddProcessorAndMetricCards(StackPanel root)
+        {
             var processors = MonitorColumns(1, 0, 1);
             monitorProcessorGrid = processors;
             monitorCpuCard = ProcessorCard("Cpu", "CPU");
@@ -386,8 +413,10 @@ namespace EmberRGB
             foreach (var item in new[] { monitorPowerCard, monitorWaterCard })
                 monitorEnvironment.Children.Add(item);
             root.Children.Add(monitorEnvironment);
-            var middle = MonitorColumns(1, 0, 1, 0, 1.2);
-            monitorMiddleGrid = middle;
+        }
+
+        void AddMemoryCard(Grid middle)
+        {
             var ram = new StackPanel();
             var ramHeading = new DockPanel { Margin = new Thickness(0, 0, 18, 0) };
             var ramTitle = MonitorSectionTitle("Memory");
@@ -410,6 +439,10 @@ namespace EmberRGB
             var ramCard = MonitorCardWithLeader(ram, "Memory");
             WireMonitorDetails(ramCard, "Memory");
             middle.Children.Add(ramCard);
+        }
+
+        void AddNetworkCard(Grid middle)
+        {
             var net = new StackPanel();
             net.Children.Add(MonitorSectionTitle("Network"));
             monitorNetworkNote = new TextBlock
@@ -470,6 +503,10 @@ namespace EmberRGB
             WireMonitorDetails(networkCard, "Network");
             Grid.SetColumn(networkCard, 2);
             middle.Children.Add(networkCard);
+        }
+
+        void AddStorageCard(Grid middle)
+        {
             var storage = new StackPanel();
             storage.Children.Add(MonitorSectionTitle("Storage"));
             monitorDrives = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
@@ -479,8 +516,10 @@ namespace EmberRGB
             WireMonitorDetails(storageCard, "Storage");
             Grid.SetColumn(storageCard, 4);
             middle.Children.Add(storageCard);
-            AddMonitoringDividers(middle, 2);
-            root.Children.Add(secondaryPanel = WrapMonitoringGroup(middle));
+        }
+
+        void AddProcessCard(StackPanel root)
+        {
             var processes = new StackPanel();
             var header = new Grid();
             var topApps = new Button
@@ -595,6 +634,10 @@ namespace EmberRGB
             monitorAppsCard = processesCard;
             processesCard.PreviewMouseWheel += ProcessCardMouseWheel;
             root.Children.Add(processesCard);
+        }
+
+        void ConfigureSensorPreferences()
+        {
             monitorStatus = new TextBlock
             {
                 Text = "Reading sensor status…",
@@ -795,18 +838,10 @@ namespace EmberRGB
             monitorSensorSettingsCard = settingsCard;
             settingsCard.Margin = new Thickness(0, 14, 0, 0);
             ((Panel)Find<ScrollViewer>("SettingsPage").Content).Children.Insert(1, settingsCard);
-            monitoringPage = new ScrollViewer
-            {
-                Style = (Style)window.FindResource(typeof(ScrollViewer)),
-                Content = root,
-                Visibility = Visibility.Collapsed,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            };
-            Grid.SetRow(monitoringPage, 1);
-            Grid.SetRowSpan(monitoringPage, 3);
-            Find<Grid>("ContentRoot").Children.Add(monitoringPage);
-            Find<Button>("MonitoringNav").Click += (s, e) => MonitoringPage();
+        }
+
+        void ConnectMonitoringEvents()
+        {
             monitorTimer.Interval = TimeSpan.FromSeconds(
                 settings.MonitorSeconds >= 1 && settings.MonitorSeconds <= 5 ? settings.MonitorSeconds : 1
             );

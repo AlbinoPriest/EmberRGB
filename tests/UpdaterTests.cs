@@ -28,6 +28,51 @@ static class UpdaterTests
         Check(rejected, reason);
     }
 
+    static void CheckReleaseSelection(UpdateManifest manifest)
+    {
+        var host = new Version(0, 12, 0);
+        string listing = @"[{'tag_name':'v9.0.0','draft':true,'assets':[{'name':'EmberRGB-update.json'}]},
+            {'tag_name':'v8.0.0','prerelease':true,'assets':[{'name':'EmberRGB-update.json'}]},
+            {'tag_name':'7.0.0-preview','assets':[{'name':'EmberRGB-update.json'}]},
+            {'tag_name':'v0.12.0','assets':[{'name':'EmberRGB-update.json'},{'name':'package.zip'}]},
+            {'tag_name':'v0.1.0','assets':[{'name':'EmberRGB-update.json'}]}]".Replace('\'', '"');
+        var bytes = System.Text.Encoding.UTF8.GetBytes(listing);
+        var candidate = UpdateFiles.Decode<UpdateManifest>(UpdateFiles.Encode(manifest));
+        candidate.Version = "0.12.0";
+        candidate.Archive = "package.zip";
+        int requests = 0;
+        Func<string, string, string, byte[]> fetch = (repo, tag, file) =>
+        {
+            requests++;
+            Check(
+                repo == "AlbinoPriest/EmberRGB" && tag == "v0.12.0" && file == "EmberRGB-update.json",
+                "Wrong public release"
+            );
+            return UpdateFiles.Encode(candidate);
+        };
+        Check(
+            UpdateFeed.SelectOffer("EmberRGB", new Version(0, 12, 0), host, bytes, fetch) == null
+                && requests == 0,
+            "Current client requested a manifest"
+        );
+        var offer = UpdateFeed.SelectOffer("EmberRGB", new Version(0, 0, 0), host, bytes, fetch);
+        Check(
+            requests == 1 && offer.Manifest.Version == "0.12.0",
+            "Expected just the latest stable manifest"
+        );
+        candidate.Archive = "missing.zip";
+        Reject(
+            () => UpdateFeed.SelectOffer("EmberRGB", new Version(0, 0, 0), host, bytes, fetch),
+            "Missing archive accepted"
+        );
+        candidate.Archive = "package.zip";
+        candidate.Version = "0.12.1";
+        Reject(
+            () => UpdateFeed.SelectOffer("EmberRGB", new Version(0, 0, 0), host, bytes, fetch),
+            "Mismatched tag accepted"
+        );
+    }
+
     static void Archive(string payload, string archive, string extra = null)
     {
         using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create))
@@ -51,7 +96,11 @@ static class UpdaterTests
         {
             if (args.Contains("--prepare-live"))
             {
-                var offer = UpdateFeed.Find("EmberRGB", new Version(0, 0, 0), new Version(0, 12, 0));
+                var offer = UpdateFeed.Find(
+                    "EmberRGB",
+                    new Version(0, 0, 0),
+                    typeof(UpdateFeed).Assembly.GetName().Version
+                );
                 Check(offer != null, "No published updater release found");
                 Console.WriteLine("Verified staged release: " + UpdateFeed.Prepare(offer));
                 return 0;
@@ -60,13 +109,22 @@ static class UpdaterTests
             {
                 Console.WriteLine(
                     "EmberRGB available="
-                        + (UpdateFeed.Find("EmberRGB", new Version(0, 12, 0), new Version(0, 12, 0)) != null)
+                        + (
+                            UpdateFeed.Find(
+                                "EmberRGB",
+                                new Version(0, 12, 0),
+                                typeof(UpdateFeed).Assembly.GetName().Version
+                            ) != null
+                        )
                 );
                 Console.WriteLine(
                     "AmbientLite compatible update="
                         + (
-                            UpdateFeed.Find("AmbientLite", new Version(0, 4, 0), new Version(0, 12, 0))
-                            != null
+                            UpdateFeed.Find(
+                                "AmbientLite",
+                                new Version(0, 4, 0),
+                                typeof(UpdateFeed).Assembly.GetName().Version
+                            ) != null
                         )
                 );
                 return 0;
@@ -116,6 +174,7 @@ static class UpdaterTests
                 manifest.Files[file] = UpdateFiles.Hash(target);
             }
             UpdateFiles.Validate(manifest, "EmberRGB", new Version(0, 12, 0));
+            CheckReleaseSelection(manifest);
             var decoded = UpdateFiles.Decode<UpdateManifest>(UpdateFiles.Encode(manifest));
             Check(decoded.Files.Count == manifest.Files.Count, "Manifest hashes lost in JSON round trip");
             foreach (
