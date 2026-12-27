@@ -16,8 +16,63 @@ namespace EmberRGB
         bool restoringLighting;
         int unavailableChecks;
 
+        // Ignore device queries and unrelated notifications. Windows can send removal
+        // notifications during suspend, before it is safe to open any handles again.
+        static bool RelevantDeviceBroadcast(int message, int change, bool suspended)
+        {
+            if (message == 0x218) // WM_POWERBROADCAST
+                return change == 4 || change == 7 || change == 18;
+            return !suspended
+                && message == 0x219 // WM_DEVICECHANGE
+                && (change == 7 || change == 0x8000 || change == 0x8004);
+        }
+
+        void HandleDeviceBroadcast(int message, int change)
+        {
+            if (quitting || exitDraining || !RelevantDeviceBroadcast(message, change, lightingSuspended))
+                return;
+            lightingSuspended = message == 0x218 && change == 4;
+            InvalidateMouse(!lightingSuspended);
+            AmbientRecoveryEvent(lightingSuspended);
+            QueueLightingRecovery();
+        }
+
+        void QueueLightingRecovery()
+        {
+            reconnect.Stop();
+            openRgbRecoveryTimer.Stop();
+            CancelRestore();
+            if (lightingSuspended)
+            {
+                Disconnect();
+                return;
+            }
+            if (!sessionConnected || quitting || exitDraining)
+                return;
+            unavailableChecks = 0;
+            reconnect.Start();
+        }
+
+        async Task RecoverLightingSession()
+        {
+            reconnect.Stop();
+            if (!sessionConnected || lightingSuspended || quitting || exitDraining)
+                return;
+            // Do not tear down the hub while an edit or a cancelled restore is draining.
+            if (busy || restoringLighting || liveLightingEdits.HasChanges || operation.CurrentCount == 0)
+            {
+                reconnect.Start();
+                return;
+            }
+            if (settings.Restore && settings.Last != null)
+                await RestoreSavedLighting();
+            else
+                await Connect(false, true);
+        }
+
         void ConfigureOpenRgbRecovery()
         {
+            reconnect.Tick += async (sender, args) => await RecoverLightingSession();
             openRgbRecoveryTimer.Tick += async (sender, args) =>
             {
                 openRgbRecoveryTimer.Stop();
@@ -27,7 +82,7 @@ namespace EmberRGB
 
         void ScheduleOpenRgbCheck(int seconds)
         {
-            if (!sessionConnected || lightingSuspended || quitting || exitDraining)
+            if (!sessionConnected || lightingSuspended || quitting || exitDraining || reconnect.IsEnabled)
                 return;
             openRgbRecoveryTimer.Stop();
             openRgbRecoveryTimer.Interval = TimeSpan.FromSeconds(seconds);
@@ -66,7 +121,7 @@ namespace EmberRGB
 
         async Task CheckOpenRgb()
         {
-            if (!sessionConnected || lightingSuspended || quitting || exitDraining)
+            if (!sessionConnected || lightingSuspended || quitting || exitDraining || reconnect.IsEnabled)
                 return;
 
             int nextCheck = 15;
@@ -101,6 +156,14 @@ namespace EmberRGB
                 CaptureLightingSelection();
                 bool couldStart = hub.CanStartService;
                 string oldStatus = hub.OpenRgbStatus;
+                // Retry a managed backend once per outage, under the same saved-colour
+                // opt-in and verified service checks used at startup. Never elevate.
+                if (hub.OpenRgbConnectionLost && settings.Restore && settings.Last != null)
+                {
+                    await Task.Run((Action)OpenRgbService.TryStartManaged);
+                    if (lightingSuspended || quitting || exitDraining || !sessionConnected || aura != hub)
+                        return;
+                }
                 bool changed = await hub.RefreshOpenRgbAsync();
                 if (lightingSuspended || quitting || exitDraining || !sessionConnected || aura != hub)
                     return;
@@ -134,18 +197,28 @@ namespace EmberRGB
                     operation.Release();
                     SelectionChanged();
                 }
-                var backend = aura as LightingHub;
-                if (backend != null && !backend.NeedsOpenRgbRefresh)
-                    unavailableChecks = 0;
-                else if (nextCheck != 3)
-                    unavailableChecks++;
-                if (unavailableChecks < 4)
-                    ScheduleOpenRgbCheck(
-                        unavailableChecks == 0 ? nextCheck : Math.Max(nextCheck, 10 * unavailableChecks)
-                    );
-                else
-                    openRgbRecoveryTimer.Stop();
+                ScheduleNextLightingCheck(nextCheck);
             }
+        }
+
+        void ScheduleNextLightingCheck(int nextCheck)
+        {
+            if (reconnect.IsEnabled || !sessionConnected || lightingSuspended || quitting || exitDraining)
+                return;
+            if (nextCheck == 3)
+            {
+                ScheduleOpenRgbCheck(nextCheck);
+                return;
+            }
+            var backend = aura as LightingHub;
+            if (backend != null && !backend.NeedsOpenRgbRefresh)
+                unavailableChecks = 0;
+            else
+                unavailableChecks = Math.Min(4, unavailableChecks + 1);
+
+            // Service restarts need not generate a USB broadcast. Keep one slow retry
+            // after the initial burst, without installing a watcher or a helper.
+            ScheduleOpenRgbCheck(unavailableChecks == 4 ? 120 : Math.Max(nextCheck, 10 * unavailableChecks));
         }
 
         async Task RestoreOpenRgbAfterConnect(LightingHub hub)

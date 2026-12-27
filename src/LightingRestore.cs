@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace EmberRGB
@@ -129,10 +130,14 @@ namespace EmberRGB
     public sealed partial class App
     {
         int restoreGeneration;
+        CancellationTokenSource restoreDelay;
 
         void CancelRestore()
         {
             restoreGeneration++;
+            // Wake the retry immediately on suspend or a newer user/device event.
+            if (restoreDelay != null)
+                restoreDelay.Cancel();
         }
 
         async Task RestoreSavedLighting()
@@ -152,7 +157,23 @@ namespace EmberRGB
                 for (int attempt = 0; attempt < delays.Length; attempt++)
                 {
                     if (delays[attempt] > 0)
-                        await Task.Delay(delays[attempt]);
+                    {
+                        using (restoreDelay = new CancellationTokenSource())
+                        {
+                            try
+                            {
+                                await Task.Delay(delays[attempt], restoreDelay.Token);
+                            }
+                            catch (TaskCanceledException)
+                            {
+                                return;
+                            }
+                            finally
+                            {
+                                restoreDelay = null;
+                            }
+                        }
+                    }
                     if (cancelled())
                         return;
                     await Connect(false, true);

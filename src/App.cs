@@ -189,24 +189,6 @@ namespace EmberRGB
                 HwndSource.FromHwnd(handle).AddHook(Message);
             };
             ConfigureOpenRgbRecovery();
-            reconnect.Tick += async (s, e) =>
-            {
-                reconnect.Stop();
-                if (!operation.Wait(0))
-                {
-                    reconnect.Start();
-                    return;
-                }
-                operation.Release();
-                await Scan();
-                if (sessionConnected)
-                {
-                    if (settings.Restore && settings.Last != null)
-                        await Connect(true);
-                    else
-                        await Connect(false, true);
-                }
-            };
             window.Loaded += async (s, e) =>
             {
                 StartupLog.Write(
@@ -326,30 +308,8 @@ namespace EmberRGB
                 handled = true;
                 return IntPtr.Zero;
             }
-            if (
-                msg == 0x219
-                || (
-                    msg == 0x218 && (wParam.ToInt32() == 4 || wParam.ToInt32() == 7 || wParam.ToInt32() == 18)
-                )
-            )
-                InvalidateMouse(msg == 0x219 || wParam.ToInt32() != 4);
-            if (msg == 0x218 && wParam.ToInt32() == 4)
-            {
-                AmbientRecoveryEvent(true);
-                lightingSuspended = true;
-                openRgbRecoveryTimer.Stop();
-                CancelRestore();
-                reconnect.Stop();
-                Disconnect();
-            }
-            else if (msg == 0x219 || (msg == 0x218 && (wParam.ToInt32() == 7 || wParam.ToInt32() == 18)))
-            {
-                AmbientRecoveryEvent();
-                lightingSuspended = false;
-                ScheduleOpenRgbCheck(3);
-                reconnect.Stop();
-                reconnect.Start();
-            }
+            if (msg == 0x219 || msg == 0x218)
+                HandleDeviceBroadcast(msg, unchecked((int)wParam.ToInt64()));
             return IntPtr.Zero;
         }
 

@@ -462,7 +462,17 @@ namespace EmberRGB
                 State("Finding your lighting…", "Your current lighting will stay as it is.");
                 Disconnect();
                 if (!automatic || settings.Restore && settings.Last != null)
+                {
                     await Task.Run((Action)OpenRgbService.TryStartManaged);
+                    // A suspend can arrive while Windows is starting the backend.
+                    if (
+                        lightingSuspended
+                        || quitting
+                        || exitDraining
+                        || (automatic && generation != restoreGeneration)
+                    )
+                        return;
+                }
                 sessionConnected = true;
                 var backend = new LightingHub(
                     () => settings.Restore && !lightingSuspended && !exitDraining && !quitting

@@ -74,6 +74,75 @@ namespace EmberRGB
             }
         }
 
+        public static void VerifyDeviceRecovery()
+        {
+            LiveLightingTests.Check(
+                RelevantDeviceBroadcast(0x219, 7, false)
+                    && RelevantDeviceBroadcast(0x219, 0x8000, false)
+                    && RelevantDeviceBroadcast(0x219, 0x8004, false)
+                    && !RelevantDeviceBroadcast(0x219, 0x8001, false)
+                    && !RelevantDeviceBroadcast(0x219, 0x8004, true)
+                    && RelevantDeviceBroadcast(0x218, 7, true)
+                    && RelevantDeviceBroadcast(0x218, 18, true)
+                    && RelevantDeviceBroadcast(0x218, 4, false),
+                "Only topology changes and real power transitions should trigger recovery"
+            );
+
+            var app = new App { sessionConnected = true };
+            try
+            {
+                for (int i = 0; i < 10; i++)
+                    app.ScheduleNextLightingCheck(10);
+                LiveLightingTests.Check(
+                    app.openRgbRecoveryTimer.IsEnabled
+                        && app.openRgbRecoveryTimer.Interval == TimeSpan.FromMinutes(2)
+                        && app.unavailableChecks == 4,
+                    "Do not give up permanently or loop rapidly on a prolonged service outage"
+                );
+
+                using (var pending = new System.Threading.CancellationTokenSource())
+                {
+                    app.restoreDelay = pending;
+                    app.QueueLightingRecovery();
+                    app.QueueLightingRecovery();
+                    app.restoreDelay = null;
+                    LiveLightingTests.Check(
+                        pending.IsCancellationRequested
+                            && app.reconnect.IsEnabled
+                            && !app.openRgbRecoveryTimer.IsEnabled
+                            && app.unavailableChecks == 0,
+                        "Device bursts must cancel older retries and leave only one rediscovery pending"
+                    );
+                }
+                app.liveLightingEdits.Enqueue(new LightingPreset { Zones = new List<string> { "ram" } });
+                app.RecoverLightingSession().GetAwaiter().GetResult();
+                LiveLightingTests.Check(
+                    app.reconnect.IsEnabled && app.liveLightingEdits.HasChanges,
+                    "Rediscovery must defer to queued user edits"
+                );
+                app.lightingSuspended = true;
+                app.RecoverLightingSession().GetAwaiter().GetResult();
+                app.ScheduleNextLightingCheck(10);
+                LiveLightingTests.Check(
+                    !app.reconnect.IsEnabled && !app.openRgbRecoveryTimer.IsEnabled,
+                    "No session reconnects or SDK probes may run while suspended"
+                );
+                app.lightingSuspended = false;
+                app.sessionConnected = false;
+                app.QueueLightingRecovery();
+                app.ScheduleNextLightingCheck(10);
+                LiveLightingTests.Check(
+                    !app.reconnect.IsEnabled && !app.openRgbRecoveryTimer.IsEnabled,
+                    "A released lighting session must stay released"
+                );
+            }
+            finally
+            {
+                app.reconnect.Stop();
+                app.openRgbRecoveryTimer.Stop();
+            }
+        }
+
         public static void VerifyLiveLighting()
         {
             var app = new App { settings = new Settings() };
@@ -398,6 +467,7 @@ static class LiveLightingTests
                 "Legacy Last must seed independent device state"
             );
             var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            App.VerifyDeviceRecovery();
             App.VerifyLiveLighting();
             application.Shutdown();
             Console.WriteLine(
