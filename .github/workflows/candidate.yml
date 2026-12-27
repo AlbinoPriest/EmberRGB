@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   changes:
-    if: endsWith(github.head_ref, '/bundled-hardware') && github.event.pull_request.head.repo.full_name == github.repository
+    if: startsWith(github.head_ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     outputs:
       profile: ${{ steps.paths.outputs.profile }}
@@ -32,7 +32,7 @@ jobs:
     concurrency:
       group: candidate-build-${{ github.event.pull_request.number }}
       cancel-in-progress: true
-    if: endsWith(github.head_ref, '/bundled-hardware') && github.event.pull_request.head.repo.full_name == github.repository
+    if: startsWith(github.head_ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: windows-2022
     timeout-minutes: 75
     defaults:
@@ -49,14 +49,11 @@ jobs:
           ref: b93614800c0a164a97721d61eeb508bcd50ce4bf
           persist-credentials: false
           path: baseline
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: 6a403ee3da0433b01b80a7985b3696b7e1ec11ae
-          persist-credentials: false
-          path: previous-rc
-      - name: Build the pinned 0.14.4 per-user installer for upgrade validation
-        working-directory: previous-rc
-        run: ./Package.ps1
+      - name: Verify the shipped 0.15.0 installer for upgrade testing
+        run: |
+          $file = 'EmberRGB-0.15.0-Setup.exe'
+          Invoke-WebRequest "https://github.com/AlbinoPriest/EmberRGB/releases/download/v0.15.0/$file" -OutFile $file
+          if ((Get-FileHash $file).Hash -ne '4de7bcd89d94fe1f867bd573be528e75df498c4b99c73334350ecdd3241723ee') { throw 'Stable installer digest mismatch' }
       - name: Build and validate the baseline package
         working-directory: baseline
         run: ./Package.ps1
@@ -88,23 +85,10 @@ jobs:
           if ($LASTEXITCODE) { throw 'Windows hardware inventory failed.' }
           & .\candidate\bin\package\MonitoringTests.exe --live-dashboard evidence
           if ($LASTEXITCODE) { throw 'Windows Monitoring layouts failed.' }
-          # Keep two small review images available to the private CI log reader.
-          # The artifact retains every lossless rendering at its original size.
-          Add-Type -AssemblyName System.Drawing
-          foreach ($view in 'live-720x480-expanded','live-1240x800-collapsed') {
-            $bitmap = [Drawing.Image]::FromFile((Resolve-Path "evidence/$view.png"))
-            $buffer = [IO.MemoryStream]::new()
-            try {
-              $bitmap.Save($buffer,[Drawing.Imaging.ImageFormat]::Jpeg)
-              Write-Output "::group::Review image $view"
-              Write-Output ("DASHBOARD_IMAGE $view " + [Convert]::ToBase64String($buffer.ToArray()))
-              Write-Output "::endgroup::"
-            } finally { $buffer.Dispose(); $bitmap.Dispose() }
-          }
       - name: Exercise setup from a clean standard-user profile
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
-          .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.15.0-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview) -PreviousSetupExe (Resolve-Path .\EmberRGB-0.14.4-rc.1-Setup.exe)
+          .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.16.0-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview) -PreviousSetupExe (Resolve-Path .\EmberRGB-0.15.0-Setup.exe)
       - name: Exercise protected registrations on the disposable runner
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
@@ -112,26 +96,16 @@ jobs:
           $backup = Join-Path $env:RUNNER_TEMP ('before-uninstall-test-' + [guid]::NewGuid())
           if (Test-Path $fixtureState) { Move-Item -LiteralPath $fixtureState -Destination $backup }
           try {
-            .\candidate\tests\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.15.0-Setup.exe) -ProtectedIntegrations
+            .\candidate\tests\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.16.0-Setup.exe) -ProtectedIntegrations
           } finally {
             if ((Test-Path $backup) -and !(Test-Path $fixtureState)) { Move-Item -LiteralPath $backup -Destination $fixtureState }
           }
       - name: Verify per-app traffic from a standard Windows account
         if: "!cancelled() && steps.package.outcome == 'success'"
-        run: .\candidate\tests\Test-StandardAppTraffic.ps1 -PackageDirectory .\candidate\bin\package -SetupExe .\EmberRGB-0.15.0-Setup.exe -Evidence .\evidence\account-traffic.txt
+        run: .\candidate\tests\Test-StandardAppTraffic.ps1 -PackageDirectory .\candidate\bin\package -SetupExe .\EmberRGB-0.16.0-Setup.exe -Evidence .\evidence\account-traffic.txt
       - name: Verify pinned optional hardware packages
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: .\candidate\tests\Test-HardwarePackages.ps1 -Assembly .\candidate\bin\package\EmberRGB.exe -Report .\evidence\hardware-packages.json
-      - name: Keep validation evidence inside the private repository
-        if: always() && github.event.repository.private
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: windows-candidate-${{ github.event.pull_request.head.sha }}
-          path: |
-            evidence/*
-            EmberRGB-0.15.0-Setup.exe
-          retention-days: 7
-          if-no-files-found: warn
   profile:
     needs: changes
     if: needs.changes.outputs.profile == 'true'
@@ -155,7 +129,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: b93614800c0a164a97721d61eeb508bcd50ce4bf
+          ref: 6a20f99f814757f2f11521beda675ce9d988a7d8
           path: baseline
           persist-credentials: false
       - name: Build both revisions on this runner
@@ -185,11 +159,3 @@ jobs:
             }
             Write-Output ('MEASUREMENT ' + ($record | ConvertTo-Json -Depth 6 -Compress))
           }
-      - name: Preserve paired measurements
-        if: always() && github.event.repository.private
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: resources-${{ matrix.workload }}-${{ github.event.pull_request.head.sha }}
-          path: evidence/*.json
-          retention-days: 7
-          if-no-files-found: warn
