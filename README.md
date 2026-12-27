@@ -2,6 +2,11 @@
 <h1 align="center">EmberRGB</h1>
 <p align="center">Hardware monitoring, RGB lighting and device controls in one native Windows app.</p>
 <p align="center">
+  <a href="https://github.com/AlbinoPriest/EmberRGB/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/AlbinoPriest/EmberRGB?color=eb997e&amp;label=stable"></a>
+  <a href="https://github.com/AlbinoPriest/EmberRGB/actions/workflows/release.yml"><img alt="Windows build and tests" src="https://github.com/AlbinoPriest/EmberRGB/actions/workflows/release.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0%2B-656a78"></a>
+</p>
+<p align="center">
   <a href="https://albinopriest.github.io/EmberRGB/"><strong>▶ Try the interactive demo</strong></a> ·
   <a href="https://github.com/AlbinoPriest/EmberRGB/releases/latest">Download for Windows x64</a> ·
   <a href="docs/COMPATIBILITY.md">Hardware support</a> ·
@@ -84,7 +89,10 @@ EmberRGB uses native Windows components and samples hardware on demand. I measur
 
 **Test system** · Intel Core i7-13700K · RTX 4080 · 32 GB DDR5 · Windows 11 · EmberRGB 0.14.5
 
-### How does it compare?
+[Reproduce a five-minute measurement](benchmarks/README.md) · [Measurement methodology](docs/PERFORMANCE.md)
+
+<details>
+<summary><strong>How does it compare?</strong> Published figures from other setups</summary>
 
 These applications cover features I wanted to bring together. The figures come from different machines and workloads, so they can’t be added up to estimate savings.
 
@@ -105,7 +113,7 @@ These applications cover features I wanted to bring together. The figures come f
 >
 > Third-party figures come from published measurements and community reports. Hardware, settings and memory metrics vary. These figures provide context and do not constitute a controlled benchmark.
 
-[Measurement methodology](docs/PERFORMANCE.md) · [Hardware compatibility](docs/COMPATIBILITY.md)
+</details>
 
 ## Features
 
@@ -122,7 +130,7 @@ Open a temperature graph to inspect a spike, see which app is using the GPU, the
 
 ## Install
 
-1. On Windows 10 or 11 x64 with .NET Framework 4.8, download **EmberRGB-0.15.0-Setup.exe** from [the release](https://github.com/AlbinoPriest/EmberRGB/releases/tag/v0.15.0). Use Setup for manual upgrades too. The 0.15.0 in-app update check still targets the original development repository.
+1. On Windows 10 or 11 x64 with .NET Framework 4.8, download **EmberRGB-&lt;version&gt;-Setup.exe** from [the latest stable release](https://github.com/AlbinoPriest/EmberRGB/releases/latest). If you're upgrading from 0.15.0, use Setup for this upgrade. [How updates work](docs/UPDATES.md)
 2. Quit any running copy before upgrading. Setup preserves your preferences and scenes. The installer is unsigned. Check its SHA-256 against the release checksums before running it.
 3. Approve Windows hardware setup for the sensor helper, signed PawnIO driver and OpenRGB backend. Setup may download the Microsoft Visual C++ runtime if missing.
 4. Open **Monitoring** and choose the readings you want. In **Device lighting**, select the devices you want EmberRGB to manage. Use one lighting controller per device.
@@ -131,13 +139,17 @@ Windows supplies basic readings. The bundled LibreHardwareMonitor library and GP
 
 ## Engineering notes
 
+[Architecture and data flow](docs/ARCHITECTURE.md) · [Tested hardware](docs/COMPATIBILITY.md#tested-hardware) · [Verification guide](docs/VERIFICATION.md)
+
 - **Sensor identity.** A GPU name can describe two installed cards. [Sensor selection](src/NvidiaSensorSource.cs) checks adapter identity before attributing readings. The [native driver fixture](tests/NvidiaDriverFixture.cpp) exercises this without a physical GPU.
 - **Device ownership.** The lighting layer uses the OpenRGB SDK and a dedicated VIA path for compatible keyboards. It skips direct keyboard access when the SDK already owns the device. [Protocol boundaries](docs/ARCHITECTURE.md)
 - **Resource accounting.** The [measurement notes](docs/RESOURCES.md) distinguish private memory from working set. Include the active helpers, OpenRGB and AmbientLite when comparing configurations.
 
 ## Build and test
 
-Run Windows PowerShell from the repository root on x64 Windows with .NET Framework 4.8.
+Open [EmberRGB.sln](EmberRGB.sln) in Visual Studio 2022 with the .NET desktop development workload and the .NET Framework 4.8 targeting pack. See the [developer guide](docs/DEVELOPMENT.md) for staging dependencies.
+
+For the command-line build, run Windows PowerShell from the repository root on x64 Windows with .NET Framework 4.8.
 
 ```powershell
 .\build.ps1
@@ -146,7 +158,7 @@ Run Windows PowerShell from the repository root on x64 Windows with .NET Framewo
 
 For a release build, run `.\Package.ps1` with Git, Python 3 and WiX 3.14 available. It builds the pinned companion, runs regression checks and validates the installer payload. The [Windows workflow](.github/workflows/release.yml) also checks native telemetry layouts and exercises simulated NVIDIA drivers. Hardware tests are separate. See [device verification](docs/VERIFICATION.md) for the machines and devices tested.
 
-[Earlier releases and validation records](docs/archive/README.md)
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Earlier validation records](docs/archive/README.md)
 
 ## License
 

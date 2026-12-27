@@ -25,3 +25,14 @@ The staging script downloads and verifies the archive on first use, then reuses 
 ## Tests and packaging
 
 Run `powershell.exe -NoProfile -File .\build.ps1` for the established Windows PowerShell build. It regenerates the icons, compiles the desktop, helpers, and test executables, and stages the sensor runtime under `bin\`. See [Verification](VERIFICATION.md) for running the tests. Use `Package.ps1` for installer and release artifacts.
+
+## Formatting
+
+CSharpier is optional for building. With the .NET 8 SDK installed, check the pinned format from the repository root.
+
+```powershell
+dotnet tool restore
+dotnet csharpier --check src helpers installer tests
+```
+
+Omit `--check` to apply formatting. The shared AmbientLite control protocol stays byte-identical to the patched companion source. Packaging checks that contract.
