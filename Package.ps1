@@ -40,10 +40,23 @@ if ($SignCertificateSha1) {
  }
 }
 $archive = Join-Path (Split-Path $PSScriptRoot) ($packageName+'.zip')
-Compress-Archive -LiteralPath $destination -DestinationPath $archive -Force
+# Windows PowerShell Compress-Archive writes backslashes. The updater requires ZIP paths.
+Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
+$temporaryArchive = Join-Path $buildOutput ([guid]::NewGuid().ToString('N')+'.zip')
+$zip = [IO.Compression.ZipFile]::Open($temporaryArchive, [IO.Compression.ZipArchiveMode]::Create)
+try {
+ foreach ($file in Get-ChildItem -LiteralPath $destination -File -Recurse) {
+  $entry = $packageName + $file.FullName.Substring($destination.Length).Replace('\','/')
+  [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName, $entry)
+ }
+} finally { $zip.Dispose() }
+Move-Item -LiteralPath $temporaryArchive -Destination $archive -Force
 Get-FileHash -LiteralPath $archive -Algorithm SHA256
 
 & (Join-Path $PSScriptRoot 'Make-UpdateManifest.ps1') -PackageDirectory $destination -Archive $archive -Product EmberRGB
+
+& (Join-Path $buildOutput 'UpdaterTests.exe') --verify-package (Join-Path (Split-Path $archive) 'EmberRGB-update.json')
+if ($LASTEXITCODE) { throw 'The packaged update failed client validation.' }
 
 $hardwareMedia = Join-Path (Join-Path $PSScriptRoot 'bin') ('hardware-stage-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $hardwareMedia | Out-Null

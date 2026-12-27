@@ -94,6 +94,30 @@ static class UpdaterTests
     {
         try
         {
+            if (args.Length == 2 && args[0] == "--verify-package")
+            {
+                var release = UpdateFiles.Decode<UpdateManifest>(File.ReadAllBytes(args[1]));
+                var version = typeof(UpdateFeed).Assembly.GetName().Version;
+                UpdateFiles.Validate(release, "EmberRGB", version);
+                Check(release.Version == version.ToString(3), "Unexpected package version");
+                var releaseZip = Path.Combine(Path.GetDirectoryName(args[1]), release.Archive);
+                var output = Path.Combine(
+                    Path.GetTempPath(),
+                    "EmberRGB.Package." + Guid.NewGuid().ToString("N")
+                );
+                try
+                {
+                    UpdateFiles.Extract(releaseZip, output, release);
+                    UpdateFiles.VerifyPayload(output, release);
+                    Console.WriteLine("PASS: packaged ZIP verified by the update client.");
+                }
+                finally
+                {
+                    if (Directory.Exists(output))
+                        Directory.Delete(output, true);
+                }
+                return 0;
+            }
             if (args.Contains("--prepare-live"))
             {
                 var offer = UpdateFeed.Find(
