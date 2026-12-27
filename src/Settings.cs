@@ -99,6 +99,12 @@ namespace EmberRGB
         [DataMember(EmitDefaultValue = false)]
         public bool AllowSharedCorsairPsu;
 
+        [DataMember(EmitDefaultValue = false)]
+        public bool EnableLegacyAsusSensors;
+
+        // Only a missing profile should show onboarding. Existing and unreadable files stay untouched.
+        internal bool NewProfile;
+
         [DataMember]
         public string CpuFanSensor,
             GpuFanSensor,
@@ -180,7 +186,7 @@ namespace EmberRGB
         public static Settings Load()
         {
             if (!File.Exists(FileName))
-                return new Settings();
+                return new Settings { NewProfile = true };
             try
             {
                 using (var f = File.OpenRead(FileName))

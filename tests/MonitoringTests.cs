@@ -60,6 +60,7 @@ namespace EmberRGB
                     LibreSensorCatalog = app.settings.LibreSensorCatalog,
                     AllowSharedCorsairPsu = sharedPsu,
                     DirectBoardOnly = boardTrialSamples > 0,
+                    AllowLegacyAsusSensors = boardSensors,
                 }
             )
             {
@@ -658,6 +659,72 @@ namespace EmberRGB
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using (var file = File.Create(Path.Combine(directory, name + ".png")))
                 encoder.Save(file);
+        }
+
+        static string DiagnosticText(DependencyObject current)
+        {
+            var label = current as TextBlock;
+            if (label != null)
+                return label.Text;
+            return String.Join(
+                "|",
+                LogicalTreeHelper.GetChildren(current).OfType<DependencyObject>().Select(DiagnosticText)
+            );
+        }
+
+        public static void VerifyHardwareView()
+        {
+            var app = new App { settings = new Settings { NewProfile = true } };
+            using (var xaml = Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI"))
+                app.window = (Window)XamlReader.Load(xaml);
+            app.ConfigureUx();
+            app.ConfigureMouse();
+            app.ConfigureAmbient();
+            app.ConfigureMonitoring();
+            app.ConfigureMonitoringDetails();
+            app.ConfigureSystemSpecs();
+            app.ConfigureShell();
+            app.MonitoringPage();
+            if (
+                !DiagnosticText(app.monitoringPage).Contains("Welcome to EmberRGB")
+                || app.settings.EnableLegacyAsusSensors
+            )
+                throw new Exception("New profile must show onboarding without opting into ASUS access.");
+            app.ShowHardwareDiagnostics(false);
+            if (app.monitorTimer.IsEnabled || app.monitoringPage.Visibility != Visibility.Collapsed)
+                throw new Exception("Hidden diagnostics started polling or left the dashboard visible.");
+            app.RenderMonitoringDetails(
+                new MonitorSnapshot
+                {
+                    CpuFan = 0,
+                    CpuFanSource = "Fixture tachometer",
+                    GpuName = "Fixture graphics",
+                    GpuDiagnostic = "Adapter unavailable",
+                }
+            );
+            var text = DiagnosticText(app.monitoringDetailPage);
+            if (
+                !text.Contains("0 RPM")
+                || !text.Contains("Fixture tachometer")
+                || !text.Contains("Adapter unavailable")
+                || !text.Contains("No DC output")
+            )
+                throw new Exception("Diagnostics lost a valid zero, provenance or missing sensor state.");
+            app.RenderMonitoringDetails(new MonitorSnapshot());
+            if (DiagnosticText(app.monitoringDetailPage).Contains("Fixture tachometer"))
+                throw new Exception("Diagnostics kept a stale reading.");
+            app.ReturnFromMonitoringDetails();
+            if (app.diagnosticView != null || app.monitoringPage.Visibility != Visibility.Visible)
+                throw new Exception("Diagnostics did not return to Monitoring.");
+            app.Page(true);
+            app.ShowHardwareDiagnostics(true);
+            app.ReturnFromMonitoringDetails();
+            if (
+                app.Find<ScrollViewer>("SettingsPage").Visibility != Visibility.Visible
+                || app.diagnosticView != null
+            )
+                throw new Exception("Diagnostics did not return to Preferences.");
+            app.window.Close();
         }
 
         public static void VerifyMonitoring(
@@ -1495,6 +1562,7 @@ class MonitoringTests
             if (sample.CpuTemperature != 40 || sample.GpuFan.HasValue)
                 throw new Exception("Sensor mapping invented a GPU cooling source.");
             var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            App.VerifyHardwareView();
             App.VerifyMonitoring(
                 args.Length > 0 && args[0] != "-" ? args[0] : null,
                 args.Length > 1 ? Int32.Parse(args[1]) : 0,

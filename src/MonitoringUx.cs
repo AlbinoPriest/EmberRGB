@@ -371,6 +371,8 @@ namespace EmberRGB
                 window.WindowStartupLocation = WindowStartupLocation.Manual;
             var root = new StackPanel();
             AddEditorialMonitoringHeading(root);
+            if (settings.NewProfile)
+                AddHardwareWelcome(root);
             AddProcessorAndMetricCards(root);
             var middle = MonitorColumns(1, 0, 1, 0, 1.2);
             monitorMiddleGrid = middle;
@@ -673,6 +675,19 @@ namespace EmberRGB
                 SaveSettings();
             };
             setup.Children.Add(libreCatalog);
+            var legacyAsus = new CheckBox
+            {
+                Content = "Allow ASUS Com Service fallback on Z690 Hero",
+                IsChecked = settings.EnableLegacyAsusSensors,
+                ToolTip =
+                    "If direct readings are missing, use the existing ASUS service for supported fan, pump and water-in readings. Locked controllers may not expose RPM. This does not control fan speeds.",
+            };
+            legacyAsus.Click += (s, e) =>
+            {
+                settings.EnableLegacyAsusSensors = legacyAsus.IsChecked == true;
+                SaveSettings();
+            };
+            setup.Children.Add(legacyAsus);
             var sharePsu = new CheckBox
             {
                 Content = "Allow shared USB readings for Corsair RM1000i",
@@ -822,7 +837,14 @@ namespace EmberRGB
             refreshRow.Children.Add(interval);
             setup.Children.Add(refreshRow);
             var sensorSection = new StackPanel();
-            sensorSection.Children.Add(MonitorLabel("Monitoring & sensors", 16));
+            var heading = new DockPanel();
+            var diagnostics = HardwareReviewButton(true);
+            DockPanel.SetDock(diagnostics, Dock.Right);
+            heading.Children.Add(diagnostics);
+            var label = MonitorLabel("Monitoring & sensors", 16);
+            label.VerticalAlignment = VerticalAlignment.Center;
+            heading.Children.Add(label);
+            sensorSection.Children.Add(heading);
             setup.Children.Insert(0, monitorStatus);
             sensorExpander = new Expander
             {
@@ -1049,12 +1071,14 @@ namespace EmberRGB
                 || (savedMetrics[0] != null && savedMetrics[0].Id == "WindowsCpuClock")
                 || (savedMetrics[1] != null && savedMetrics[1].Id == "WindowsCpuClock");
             bool libreCatalog = settings.LibreSensorCatalog,
+                legacyAsus = settings.EnableLegacyAsusSensors,
                 sharePsu = settings.AllowSharedCorsairPsu;
             await DispatchMonitoringRead(
                 () =>
                 {
                     sampler.LibreSensorCatalog = libreCatalog;
                     sampler.AllowSharedCorsairPsu = sharePsu;
+                    sampler.AllowLegacyAsusSensors = legacyAsus;
                     return MonitoringRead(
                         sampler,
                         cpu,

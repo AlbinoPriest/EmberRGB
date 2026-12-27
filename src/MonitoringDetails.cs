@@ -290,6 +290,8 @@ namespace EmberRGB
 
         void PauseMonitoringDetails()
         {
+            if (diagnosticView != null)
+                diagnosticView.Clear();
             if (lastDetailSample == DateTime.MinValue)
                 return;
             foreach (var pair in detailHistories)
@@ -676,6 +678,11 @@ namespace EmberRGB
 
         void ReturnFromMonitoringDetails()
         {
+            if (diagnosticView != null && diagnosticView.FromPreferences)
+            {
+                Page(true);
+                return;
+            }
             double offset = monitoringReturnOffset;
             MonitoringPage();
             window.Dispatcher.BeginInvoke(
@@ -688,6 +695,7 @@ namespace EmberRGB
         {
             var page = monitoringDetailPage;
             monitoringDetailPage = null;
+            diagnosticView = null;
             detailProcess = null;
             detailMetrics.Clear();
             if (page != null)
@@ -713,6 +721,11 @@ namespace EmberRGB
         {
             if (monitoringDetailPage == null)
                 return;
+            if (diagnosticView != null)
+            {
+                diagnosticView.Render(sample, systemSpecsInventory, settings);
+                return;
+            }
             foreach (var metric in detailMetrics)
             {
                 double? value = metric.Read(sample);
