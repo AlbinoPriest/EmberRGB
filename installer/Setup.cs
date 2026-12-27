@@ -258,16 +258,17 @@ internal static class Setup
             );
             if (result == 1605)
                 return ""; // no registration for this product and user
+            // Avoid forcing a recache of an advertised product during recovery.
             // RegisterProduct may survive a rollback even when the feature was never published.
             if (result == 1606)
-                return "ADDLOCAL=Complete REINSTALLMODE=vemus ";
+                return "ADDLOCAL=Complete REINSTALLMODE=emus ";
             CheckMsi(result);
             const int installedLocally = 3,
                 installedFromSource = 4;
             if (featureState == installedLocally || featureState == installedFromSource)
                 return "REINSTALL=Complete REINSTALLMODE=vemus ";
             // REINSTALL would override ADDLOCAL for an absent or advertised feature.
-            return "ADDLOCAL=Complete REINSTALLMODE=vemus ";
+            return "ADDLOCAL=Complete REINSTALLMODE=emus ";
         }
         finally
         {

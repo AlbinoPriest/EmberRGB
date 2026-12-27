@@ -57,6 +57,12 @@ jobs:
       - name: Build and validate the baseline package
         working-directory: baseline
         run: ./Package.ps1
+      - name: Compile the Visual Studio solution
+        working-directory: candidate
+        run: |
+          $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+          & $msbuild .\EmberRGB.sln /m /p:Configuration=Release /p:Platform=x64
+          if ($LASTEXITCODE) { throw 'Solution build failed' }
       - name: Check x64 WDDM telemetry layouts against the Windows SDK
         working-directory: candidate
         shell: cmd
@@ -105,7 +111,9 @@ jobs:
         run: .\candidate\tests\Test-StandardAppTraffic.ps1 -PackageDirectory .\candidate\bin\package -SetupExe .\EmberRGB-0.16.0-Setup.exe -Evidence .\evidence\account-traffic.txt
       - name: Verify pinned optional hardware packages
         if: "!cancelled() && steps.package.outcome == 'success'"
-        run: .\candidate\tests\Test-HardwarePackages.ps1 -Assembly .\candidate\bin\package\EmberRGB.exe -Report .\evidence\hardware-packages.json
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          .\candidate\tests\Test-HardwarePackages.ps1 -Assembly .\candidate\bin\package\EmberRGB.exe -Report .\evidence\hardware-packages.json
   profile:
     needs: changes
     if: needs.changes.outputs.profile == 'true'

@@ -82,35 +82,34 @@ if ($ExpectServerPolicyRefusal) {
  return
 }
 $windowsInstaller = New-Object -ComObject WindowsInstaller.Installer
-$authoring = Join-Path $work 'transform-authoring.msi'
-$transform = Join-Path $work 'rollback.mst'
-Copy-Item -LiteralPath $msi -Destination $authoring
-$reference = $windowsInstaller.OpenDatabase($msi,0)
-$db = $windowsInstaller.OpenDatabase($authoring,1)
-try {
- $view = $db.OpenView("SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = 'ProductCode'")
- $view.Execute()
- $record = $view.Fetch()
- $product = $record.StringData(1)
- $view.Close()
- [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($record)
- [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view)
- # Interrupt legacy migration after InstallFiles but before product publication.
- # Injecting the MST after PublishProduct left an advertised, transformed registration
- # on Windows Server. Secure repair of that synthetic product can reject the original MSI.
- # The protected uninstall fixture still exercises the late, pre-commit boundary.
- $executeAt = if ($ProtectedIntegrations) { 6500 } else { 4050 }
- $failAt = $executeAt + 1
- Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Sequence``) VALUES ('InstallExecute', $executeAt)"
- Invoke-Sql $db "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Target``) VALUES ('FixtureFailure', 19, 'Intentional rollback fixture')"
- Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('FixtureFailure', 'EMBER_FIXTURE_FAIL=1', $failAt)"
- $db.Commit()
- [void]$db.GenerateTransform($reference,$transform)
- Check (Test-Path -LiteralPath $transform -PathType Leaf) 'Could not generate the fault-injection transform'
- $db.CreateTransformSummaryInfo($reference,$transform,0,0)
-} finally {
- [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($db)
- [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($reference)
+# Exercise both file rollback and the advertised-product state after publication.
+$interruptions = if ($ProtectedIntegrations) { 6500 } else { 4050,6500 }
+foreach ($executeAt in $interruptions) {
+ $authoring = Join-Path $work "transform-$executeAt.msi"
+ $transform = Join-Path $work "rollback-$executeAt.mst"
+ Copy-Item -LiteralPath $msi -Destination $authoring
+ $reference = $windowsInstaller.OpenDatabase($msi,0)
+ $db = $windowsInstaller.OpenDatabase($authoring,1)
+ try {
+  $view = $db.OpenView("SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = 'ProductCode'")
+  $view.Execute()
+  $record = $view.Fetch()
+  $product = $record.StringData(1)
+  $view.Close()
+  [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($record)
+  [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view)
+  $failAt = $executeAt + 1
+  Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Sequence``) VALUES ('InstallExecute', $executeAt)"
+  Invoke-Sql $db "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Target``) VALUES ('FixtureFailure', 19, 'Intentional rollback fixture')"
+  Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('FixtureFailure', 'EMBER_FIXTURE_FAIL=1', $failAt)"
+  $db.Commit()
+  [void]$db.GenerateTransform($reference,$transform)
+  Check (Test-Path -LiteralPath $transform -PathType Leaf) 'Could not generate the fault-injection transform'
+  $db.CreateTransformSummaryInfo($reference,$transform,0,0)
+ } finally {
+  [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($db)
+  [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($reference)
+ }
 }
 # Only the original immutable media is installed. Faults are test-only MST actions.
 function Read-Registration {
@@ -279,14 +278,18 @@ $cache = Join-Path $data 'SetupCache'
 $repairMedia = Join-Path $cache ((Get-FileHash $msi -Algorithm SHA256).Hash+'.msi')
 if (!(Test-Path -LiteralPath $repairMedia)) { Copy-Item -LiteralPath $msi -Destination $repairMedia }
 Check ((Get-FileHash $repairMedia).Hash -eq (Get-FileHash $msi).Hash) 'Rollback fixture differs from shipped setup media'
-Write-Output "Product state before interrupted legacy migration: $(Read-Registration)"
-Run $msiexec ('/i "'+$repairMedia+'" TRANSFORMS="'+$transform+'" /qn /norestart EMBER_FIXTURE_FAIL=1 /l*v "'+$rollbackLog+'"') 1603
-Write-Output "Product state after interrupted legacy migration: $(Read-Registration)"
-$interrupted = Get-Content $rollbackLog -Raw
-Check ($interrupted -match 'FileCopy\([^\r\n]*DestName=EmberRGB\.exe[,)]') 'Fault fired before replacing the legacy executable'
-Check ($interrupted.Contains('Intentional rollback fixture')) 'MSI failed before the rollback fixture'
-Check ((Get-FileHash $exe).Hash -eq $oldHash -and (Get-FileHash $settings).Hash -eq $settingsHash -and (Get-FileHash $startup).Hash -eq $startupHash) 'Rollback lost previous files, preferences or startup'
-if ($oldCompanion) { Check ((Get-FileHash $companion).Hash -eq $oldCompanion) 'Rollback lost the older companion' }
+foreach ($executeAt in $interruptions) {
+ $transform = Join-Path $work "rollback-$executeAt.mst"
+ Write-Output "Interrupting migration at sequence $executeAt"
+ Write-Output "Product state before interrupted legacy migration: $(Read-Registration)"
+ Run $msiexec ('/i "'+$repairMedia+'" TRANSFORMS="'+$transform+'" /qn /norestart EMBER_FIXTURE_FAIL=1 /l*v "'+$rollbackLog+'"') 1603
+ Write-Output "Product state after interrupted legacy migration: $(Read-Registration)"
+ $interrupted = Get-Content $rollbackLog -Raw
+ Check ($interrupted -match 'FileCopy\([^\r\n]*DestName=EmberRGB\.exe[,)]') 'Fault fired before replacing the legacy executable'
+ Check ($interrupted.Contains('Intentional rollback fixture')) 'MSI failed before the rollback fixture'
+ Check ((Get-FileHash $exe).Hash -eq $oldHash -and (Get-FileHash $settings).Hash -eq $settingsHash -and (Get-FileHash $startup).Hash -eq $startupHash) 'Rollback lost previous files, preferences or startup'
+ if ($oldCompanion) { Check ((Get-FileHash $companion).Hash -eq $oldCompanion) 'Rollback lost the older companion' }
+}
 # A real older versioned file should be upgraded. whoami.exe has a higher
 # Windows version and is only a rollback sentinel, so remove it for this path.
 if (!$LegacyPackageDirectory) { Remove-Item -LiteralPath $exe }

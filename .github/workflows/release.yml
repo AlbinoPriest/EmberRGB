@@ -1,7 +1,7 @@
 name: Windows release
 on:
   push:
-    branches: [main, 'release/*']
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -9,6 +9,8 @@ permissions:
   contents: read
 jobs:
   release:
+    # Same-repository release PRs run the complete candidate job instead.
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release/') || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
