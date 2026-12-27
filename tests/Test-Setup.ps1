@@ -47,7 +47,10 @@ function Run([string]$File,[string]$Arguments,[int]$Expected=0) {
     if ($env:EMBER_SETUP_EVIDENCE) { Copy-Item -LiteralPath $operationLog -Destination (Join-Path $env:EMBER_SETUP_EVIDENCE 'failed-msi.log') -Force }
     $failure = Select-String -LiteralPath $operationLog -Pattern 'Return value 3' -Context 16,2 | Select-Object -First 1
     if ($failure) { $failure.Context.PreContext; $failure.Line; $failure.Context.PostContext }
-    else { Get-Content -LiteralPath $operationLog -Tail 20 }
+    else {
+     Select-String -LiteralPath $operationLog -Pattern 'SECUREREPAIR|Rejecting product|forbidden|disallowed|untrusted|not permitted|not allowed' | Select-Object -Last 8 | ForEach-Object { $_.Line }
+     Get-Content -LiteralPath $operationLog -Tail 20
+    }
    }
    throw "$File returned $exitCode, expected $Expected"
   }
@@ -92,10 +95,15 @@ try {
  $view.Close()
  [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($record)
  [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view)
- # Execute the MSI script, then fail before InstallFinalize commits. The shipped MSI has no fault hook.
- Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Sequence``) VALUES ('InstallExecute', 6500)"
+ # Interrupt legacy migration after InstallFiles but before product publication.
+ # Injecting the MST after PublishProduct left an advertised, transformed registration
+ # on Windows Server. Secure repair of that synthetic product can reject the original MSI.
+ # The protected uninstall fixture still exercises the late, pre-commit boundary.
+ $executeAt = if ($ProtectedIntegrations) { 6500 } else { 4050 }
+ $failAt = $executeAt + 1
+ Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Sequence``) VALUES ('InstallExecute', $executeAt)"
  Invoke-Sql $db "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Target``) VALUES ('FixtureFailure', 19, 'Intentional rollback fixture')"
- Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('FixtureFailure', 'EMBER_FIXTURE_FAIL=1', 6501)"
+ Invoke-Sql $db "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('FixtureFailure', 'EMBER_FIXTURE_FAIL=1', $failAt)"
  $db.Commit()
  [void]$db.GenerateTransform($reference,$transform)
  Check (Test-Path -LiteralPath $transform -PathType Leaf) 'Could not generate the fault-injection transform'
@@ -274,7 +282,9 @@ Check ((Get-FileHash $repairMedia).Hash -eq (Get-FileHash $msi).Hash) 'Rollback 
 Write-Output "Product state before interrupted legacy migration: $(Read-Registration)"
 Run $msiexec ('/i "'+$repairMedia+'" TRANSFORMS="'+$transform+'" /qn /norestart EMBER_FIXTURE_FAIL=1 /l*v "'+$rollbackLog+'"') 1603
 Write-Output "Product state after interrupted legacy migration: $(Read-Registration)"
-Check ((Get-Content $rollbackLog -Raw).Contains('Intentional rollback fixture')) 'MSI failed before the rollback fixture'
+$interrupted = Get-Content $rollbackLog -Raw
+Check ($interrupted -match 'FileCopy\([^\r\n]*DestName=EmberRGB\.exe[,)]') 'Fault fired before replacing the legacy executable'
+Check ($interrupted.Contains('Intentional rollback fixture')) 'MSI failed before the rollback fixture'
 Check ((Get-FileHash $exe).Hash -eq $oldHash -and (Get-FileHash $settings).Hash -eq $settingsHash -and (Get-FileHash $startup).Hash -eq $startupHash) 'Rollback lost previous files, preferences or startup'
 if ($oldCompanion) { Check ((Get-FileHash $companion).Hash -eq $oldCompanion) 'Rollback lost the older companion' }
 # A real older versioned file should be upgraded. whoami.exe has a higher
@@ -338,7 +348,7 @@ if ($PreviousSetupExe) {
  Save-MsiEvidence 'previous-rc-upgrade'
  Check ($windowsInstaller.ProductState($product) -eq 5 -and @(-1,2) -contains $windowsInstaller.ProductState($previousProduct)) 'Major upgrade left the old MSI registered or failed to register the successor'
  Check ((Get-FileHash $exe).Hash -eq $installedHash -and (Get-Item $exe).VersionInfo.FileVersion -eq '0.16.0.0') 'Major upgrade did not install the current host'
- foreach ($helper in @('EmberRGB.Network.exe','EmberRGB.Update.exe','EmberRGB.HomeAssistant.exe')) {
+ foreach ($helper in @('EmberRGB.Network.exe','EmberRGB.Update.exe','EmberRGB.HomeAssistant.exe','EmberRGB.CpuSensors.exe')) {
   Check ((Get-Item (Join-Path $app $helper)).VersionInfo.FileVersion -eq '0.16.0.0') "Major upgrade did not install the current $helper"
  }
  Check ((Get-Item $companion).VersionInfo.FileVersion -eq '0.4.1.1') 'Major upgrade lost the pinned companion revision'
