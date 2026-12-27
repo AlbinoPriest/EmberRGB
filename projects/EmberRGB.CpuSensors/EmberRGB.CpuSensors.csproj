@@ -1,0 +1,49 @@
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <ProjectGuid>{40FB3BE7-E7F9-43E5-B76A-1E8C29B2757C}</ProjectGuid>
+    <AssemblyName>EmberRGB.CpuSensors</AssemblyName>
+    <OutputType>WinExe</OutputType>
+    <StartupObject>EmberRGB.CpuSensorService</StartupObject>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+  </PropertyGroup>
+  <Import Project="..\EmberRGB.props" />
+  <ItemGroup>
+    <Compile Include="..\..\src\SensorReading.cs">
+      <Link>SensorReading.cs</Link>
+    </Compile>
+    <Compile Include="..\..\src\LibreHardwareSensorMapper.cs">
+      <Link>LibreHardwareSensorMapper.cs</Link>
+    </Compile>
+    <Compile Include="..\..\src\LibreCpuSource.cs">
+      <Link>LibreCpuSource.cs</Link>
+    </Compile>
+    <Compile Include="..\..\src\CpuSensorBroker.cs">
+      <Link>CpuSensorBroker.cs</Link>
+    </Compile>
+    <Compile Include="..\..\src\AsusBoardTelemetry.cs">
+      <Link>AsusBoardTelemetry.cs</Link>
+    </Compile>
+    <Compile Include="..\..\src\AsusNotebookTelemetry.cs">
+      <Link>AsusNotebookTelemetry.cs</Link>
+    </Compile>
+    <Compile Include="..\..\src\LibreBoardTelemetry.cs">
+      <Link>LibreBoardTelemetry.cs</Link>
+    </Compile>
+    <Compile Include="..\..\src\AssemblyInfo.cs">
+      <Link>AssemblyInfo.cs</Link>
+    </Compile>
+    <Compile Include="..\..\helpers\CpuSensorService.cs">
+      <Link>CpuSensorService.cs</Link>
+    </Compile>
+    <Compile Include="..\..\helpers\AsusBoardSource.cs">
+      <Link>AsusBoardSource.cs</Link>
+    </Compile>
+    <Compile Include="..\..\helpers\AsusNotebookFirmwareSource.cs">
+      <Link>AsusNotebookFirmwareSource.cs</Link>
+    </Compile>
+    <Compile Include="..\..\helpers\LibreBoardSource.cs">
+      <Link>LibreBoardSource.cs</Link>
+    </Compile>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

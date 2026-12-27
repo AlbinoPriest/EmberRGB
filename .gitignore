@@ -4,3 +4,6 @@
 *.log
 *.tmp
 *.bak
+/.vs/
+/projects/*/obj/
+__pycache__/
