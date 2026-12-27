@@ -585,27 +585,103 @@ namespace EmberRGB
             };
         }
 
-        static string NewStage()
+        internal static string ReleaseUrl(UpdateOffer offer)
         {
-            UpdateFiles.NoLinks(UpdateFiles.CacheRoot);
-            string folder = Path.Combine(UpdateFiles.CacheRoot, Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(folder);
-            return folder;
+            if (
+                offer == null
+                || offer.Repository != "AlbinoPriest/EmberRGB"
+                || !Regex.IsMatch(offer.Tag ?? "", @"\Av?[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\z")
+            )
+                throw new InvalidDataException("Invalid desktop release.");
+            return "https://github.com/AlbinoPriest/EmberRGB/releases/tag/" + offer.Tag;
         }
 
         public static string Prepare(UpdateOffer offer)
         {
-            string folder = NewStage();
-            string archive = Path.Combine(folder, offer.Manifest.Archive);
-            Asset(offer.Repository, offer.Tag, offer.Manifest.Archive, archive);
-            UpdateFiles.Extract(archive, Path.Combine(folder, "payload"), offer.Manifest);
-            UpdateFiles.VerifyPayload(Path.Combine(folder, "payload"), offer.Manifest);
-            File.WriteAllBytes(Path.Combine(folder, "plan.json"), UpdateFiles.Encode(offer.Manifest));
-            File.Copy(
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "EmberRGB.Update.exe"),
-                Path.Combine(folder, "Updater.exe")
-            );
-            return Path.GetFileName(folder);
+            string folder = UpdateCache.Create(UpdateFiles.CacheRoot);
+            try
+            {
+                string archive = Path.Combine(folder, offer.Manifest.Archive);
+                Asset(offer.Repository, offer.Tag, offer.Manifest.Archive, archive);
+                UpdateFiles.Extract(archive, Path.Combine(folder, "payload"), offer.Manifest);
+                UpdateFiles.VerifyPayload(Path.Combine(folder, "payload"), offer.Manifest);
+                File.WriteAllBytes(Path.Combine(folder, "plan.json"), UpdateFiles.Encode(offer.Manifest));
+                File.Copy(
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "EmberRGB.Update.exe"),
+                    Path.Combine(folder, "Updater.exe")
+                );
+                return Path.GetFileName(folder);
+            }
+            catch
+            {
+                UpdateCache.Discard(folder);
+                throw;
+            }
+        }
+    }
+
+    // Only remove stages we created. A backup may be the user's last working install.
+    internal static class UpdateCache
+    {
+        const string Marker = ".ember-download";
+
+        internal static string Create(string root)
+        {
+            UpdateFiles.NoLinks(root);
+            string folder = Path.Combine(root, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, Marker), Path.GetFileName(folder));
+            return folder;
+        }
+
+        internal static void Prune(string root, DateTime now)
+        {
+            try
+            {
+                UpdateFiles.NoLinks(root);
+                if (!Directory.Exists(root))
+                    return;
+                foreach (string folder in Directory.EnumerateDirectories(root))
+                    Discard(folder, now.AddDays(-7));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        internal static void Discard(string folder, DateTime? cutoff = null)
+        {
+            try
+            {
+                Guid id;
+                if (!Guid.TryParseExact(Path.GetFileName(folder), "N", out id))
+                    return;
+                string marker = Path.Combine(folder, Marker);
+                UpdateFiles.NoLinks(marker);
+                var info = new FileInfo(marker);
+                if (
+                    !info.Exists
+                    || info.Length != 32
+                    || (cutoff.HasValue && info.LastWriteTimeUtc >= cutoff.Value)
+                    || File.ReadAllText(marker) != id.ToString("N")
+                    || Directory.Exists(Path.Combine(folder, "backup"))
+                )
+                    return;
+                // Inspect the complete tree before deleting anything. Never cross a junction.
+                var pending = new Stack<string>();
+                pending.Push(folder);
+                while (pending.Count != 0)
+                    foreach (string entry in Directory.EnumerateFileSystemEntries(pending.Pop()))
+                    {
+                        var attributes = File.GetAttributes(entry);
+                        if ((attributes & FileAttributes.ReparsePoint) != 0)
+                            return;
+                        if ((attributes & FileAttributes.Directory) != 0)
+                            pending.Push(entry);
+                    }
+                Directory.Delete(folder, true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 }

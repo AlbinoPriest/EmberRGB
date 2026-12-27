@@ -61,7 +61,11 @@ namespace EmberRGB
                 string notice = "";
                 try
                 {
-                    offer = await Task.Run(() => UpdateFeed.Find("EmberRGB", host, host));
+                    offer = await Task.Run(() =>
+                    {
+                        UpdateCache.Prune(UpdateFiles.CacheRoot, DateTime.UtcNow);
+                        return UpdateFeed.Find("EmberRGB", host, host);
+                    });
                 }
                 catch (Exception e)
                 {
@@ -133,10 +137,7 @@ namespace EmberRGB
                 try
                 {
                     Process.Start(
-                        new ProcessStartInfo("https://github.com/AlbinoPriest/EmberRGB/releases")
-                        {
-                            UseShellExecute = true,
-                        }
+                        new ProcessStartInfo(UpdateFeed.ReleaseUrl(updateOffer)) { UseShellExecute = true }
                     );
                 }
                 catch (Exception e)

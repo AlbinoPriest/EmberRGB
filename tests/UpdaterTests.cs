@@ -28,6 +28,25 @@ static class UpdaterTests
         Check(rejected, reason);
     }
 
+    static void CheckCache(string root)
+    {
+        var old = UpdateCache.Create(root);
+        var retained = UpdateCache.Create(root);
+        var unknown = Directory.CreateDirectory(Path.Combine(root, Guid.NewGuid().ToString("N"))).FullName;
+        Directory.CreateDirectory(Path.Combine(retained, "backup"));
+        File.WriteAllText(Path.Combine(old, "incomplete.zip"), "partial");
+        UpdateCache.Prune(root, DateTime.UtcNow);
+        Check(Directory.Exists(old), "Fresh download removed");
+        UpdateCache.Prune(root, DateTime.UtcNow.AddDays(8));
+        Check(
+            !Directory.Exists(old) && Directory.Exists(unknown) && Directory.Exists(retained),
+            "Download retention"
+        );
+        var failed = UpdateCache.Create(root);
+        UpdateCache.Discard(failed);
+        Check(!Directory.Exists(failed), "Failed download retained");
+    }
+
     static void CheckReleaseSelection(UpdateManifest manifest)
     {
         var host = new Version(0, 12, 0);
@@ -59,6 +78,14 @@ static class UpdaterTests
         Check(
             requests == 1 && offer.Manifest.Version == "0.12.0",
             "Expected just the latest stable manifest"
+        );
+        Check(
+            UpdateFeed.ReleaseUrl(offer) == "https://github.com/AlbinoPriest/EmberRGB/releases/tag/v0.12.0",
+            "Wrong release link"
+        );
+        Reject(
+            () => UpdateFeed.ReleaseUrl(new UpdateOffer { Repository = offer.Repository, Tag = "../bad" }),
+            "Unsafe release URL"
         );
         candidate.Archive = "missing.zip";
         Reject(
@@ -158,6 +185,7 @@ static class UpdaterTests
                 "EmberRGB.UpdateTests." + Guid.NewGuid().ToString("N")
             );
             Directory.CreateDirectory(root);
+            CheckCache(root);
             string payload = Path.Combine(root, "original"),
                 destination = Path.Combine(root, "installation");
             Directory.CreateDirectory(payload);
