@@ -198,7 +198,6 @@ namespace EmberRGB
                     return;
                 renderedInventory = inventory;
                 MonitorText(
-                    capabilities,
                     devices,
                     inventory == null
                         ? "Waiting for Windows inventory…"
