@@ -22,8 +22,9 @@ namespace EmberRGB
         internal static readonly object LibraryAccess = new object();
         Assembly library;
         object model,
-            manufacturer,
-            waterIn;
+            manufacturer;
+        object[] ecSources;
+        byte waterBank;
         bool initialized,
             ecRestoreFailed;
         readonly Stopwatch clock = Stopwatch.StartNew();
@@ -73,8 +74,8 @@ namespace EmberRGB
                 }
                 try
                 {
-                    if (waterIn != null && !ecRestoreFailed)
-                        WithMutex("Access_EC", () => ReadWaterIn(rows));
+                    if (ecSources != null && ecSources.Length > 0 && !ecRestoreFailed)
+                        WithMutex("Access_EC", () => ReadEcSources(rows));
                 }
                 catch (Exception e)
                 {
@@ -121,17 +122,18 @@ namespace EmberRGB
                 {
                     var sources = (IEnumerable)
                         ec.GetField("_sources", Hidden | BindingFlags.Instance).GetValue(controller);
-                    var candidates = sources
+                    ecSources = sources
                         .Cast<object>()
-                        .Where(source =>
-                            (string)Get(source, "Name") == "Water In"
-                            && Get(source, "Type").ToString() == "Temperature"
-                            && (byte)Get(source, "Size") == 1
-                        )
-                        .Take(2)
+                        .Where(IsSupportedDescriptor)
+                        .GroupBy(source => (string)Get(source, "Name"))
+                        .Where(group => group.Count() == 1)
+                        .Select(group => group.First())
                         .ToArray();
-                    if (candidates.Length == 1)
-                        waterIn = candidates[0];
+                    var inlet = ecSources.FirstOrDefault(source => (string)Get(source, "Name") == "Water In");
+                    // Do not add bank switches on systems that previously only
+                    // exposed sensors outside the selected bank.
+                    if (inlet != null)
+                        waterBank = (byte)((ushort)Get(inlet, "Register") >> 8);
                 }
             }
             initialized = true;
@@ -321,13 +323,20 @@ namespace EmberRGB
             }
         }
 
-        void ReadWaterIn(List<SensorReading> rows)
+        static bool IsSupportedDescriptor(object source)
         {
-            ushort register = (ushort)Get(waterIn, "Register");
-            byte bank = (byte)(register >> 8),
-                index = (byte)register;
-            if (index == 0xff)
-                return;
+            string type = Get(source, "Type").ToString();
+            byte size = (byte)Get(source, "Size");
+            bool thermal = type == "Temperature" && size == 1;
+            return (thermal || (type == "Fan" && size == 2))
+                && (byte)(ushort)Get(source, "Register") <= 0xff - size
+                && LibreBoardTelemetry.EcChannel((string)Get(source, "Name"), thermal) != null;
+        }
+
+        // Read the default bank and the existing Water In bank in one transaction.
+        // No new bank is selected merely to discover an additional sensor.
+        void ReadEcSources(List<SensorReading> rows)
+        {
             using (var io = (IDisposable)Activator.CreateInstance(Type(Ec + "WindowsEmbeddedControllerIO")))
             {
                 var flags = Hidden | BindingFlags.Instance;
@@ -337,26 +346,23 @@ namespace EmberRGB
                 byte before;
                 if (!ReadEc(read, io, select, out before) || before != 0)
                     return;
-                byte current,
-                    value;
-                bool selected = false;
-                try
+                var samples = new List<SensorReading>();
+                if (!ReadBank(read, io, before, samples))
+                    return;
+                if (waterBank != 0)
                 {
-                    selected = bank != before;
-                    if (selected && !(bool)write.Invoke(io, new object[] { select, bank }))
-                        return;
-                    if (
-                        !ReadEc(read, io, select, out current)
-                        || current != bank
-                        || !ReadEc(read, io, index, out value)
-                        || !ReadEc(read, io, select, out current)
-                        || current != bank
-                    )
-                        return;
-                }
-                finally
-                {
-                    if (selected)
+                    byte current;
+                    try
+                    {
+                        if (
+                            !(bool)write.Invoke(io, new object[] { select, waterBank })
+                            || !ReadEc(read, io, select, out current)
+                            || current != waterBank
+                            || !ReadBank(read, io, waterBank, samples)
+                        )
+                            return;
+                    }
+                    finally
                     {
                         ecRestoreFailed = true;
                         if (
@@ -367,21 +373,51 @@ namespace EmberRGB
                             ecRestoreFailed = false;
                     }
                 }
-                if (ecRestoreFailed)
-                    return;
-                int temperature = unchecked((sbyte)value);
-                if (temperature == (int)Get(waterIn, "Blank"))
-                    return;
-                var result = LibreBoardTelemetry.Map(
+                if (!ecRestoreFailed)
+                    rows.AddRange(samples);
+            }
+        }
+
+        bool ReadBank(MethodInfo read, object io, byte bank, List<SensorReading> samples)
+        {
+            foreach (var source in ecSources)
+            {
+                ushort register = (ushort)Get(source, "Register");
+                if ((register >> 8) != bank)
+                    continue;
+                byte index = (byte)register;
+                bool thermal = (byte)Get(source, "Size") == 1;
+                byte first,
+                    second = 0,
+                    repeat;
+                if (!ReadEc(read, io, index, out first))
+                    continue;
+                bool little = (bool)Get(source, "IsLittleEndian");
+                if (
+                    !thermal
+                    && (
+                        !ReadEc(read, io, (byte)(index + 1), out second)
+                        || !ReadEc(read, io, little ? (byte)(index + 1) : index, out repeat)
+                        || repeat != (little ? second : first)
+                    )
+                )
+                    continue;
+                var result = LibreBoardTelemetry.MapEc(
                     board,
-                    "ec/water-in",
-                    "Water In",
-                    temperature * (float)Get(waterIn, "Factor") + (float)Get(waterIn, "Offset"),
-                    true
+                    (string)Get(source, "Name"),
+                    thermal,
+                    first,
+                    second,
+                    little,
+                    (int)Get(source, "Blank"),
+                    (float)Get(source, "Factor"),
+                    (float)Get(source, "Offset")
                 );
                 if (result != null)
-                    rows.Add(result);
+                    samples.Add(result);
             }
+            byte current;
+            return ReadEc(read, io, 0xff, out current) && current == bank;
         }
 
         static bool ReadEc(MethodInfo read, object io, byte register, out byte value)

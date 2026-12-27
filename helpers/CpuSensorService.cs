@@ -117,19 +117,14 @@ namespace EmberRGB
                     }
                     if (!boardTrial && AsusNotebookTelemetry.Supports(board))
                         return AsusNotebookFirmwareSource.Read(board);
-                    var direct = source.Read();
-                    if (
-                        boardTrial
-                        || !AsusBoardTelemetry.Supports(board)
-                        || (
-                            direct.Any(row => row.Metric == SensorMetric.CpuHeaderFan)
-                            && direct.Any(row => row.Metric == SensorMetric.WaterIn)
-                        )
-                    )
-                        return direct;
-                    return LibreBoardTelemetry.PreferDirect(direct, AsusBoardSource.Read(board));
+                    return source.Read();
                 },
-                minimumIntervalMs: 1500
+                minimumIntervalMs: 1500,
+                optionalFallback: boardTrial
+                    ? null
+                    : new Func<IList<SensorReading>, IList<SensorReading>>(direct =>
+                        LibreBoardTelemetry.WithOptionalAsus(board, direct, AsusBoardSource.Read)
+                    )
             );
         }
 
@@ -146,46 +141,81 @@ namespace EmberRGB
             catch (UnauthorizedAccessException) { }
         }
 
-        void Serve(string name, Func<IList<SensorReading>> read, int minimumIntervalMs = 0)
+        static NamedPipeServerStream Listener(string name)
+        {
+            return new NamedPipeServerStream(
+                name,
+                PipeDirection.Out,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous,
+                0,
+                16384,
+                CpuSensorBroker.ServerSecurity()
+            );
+        }
+
+        void Serve(
+            string name,
+            Func<IList<SensorReading>> read,
+            int minimumIntervalMs = 0,
+            Func<IList<SensorReading>, IList<SensorReading>> optionalFallback = null
+        )
         {
             using (var identity = WindowsIdentity.GetCurrent())
                 if (!identity.IsSystem)
                     return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             long lastPoll = -minimumIntervalMs;
-            byte[] frame = null;
+            // One worker and one direct sample cache for both endpoints. A v3
+            // client can never receive an enriched frame cached for a v2 client.
+            byte[] frame = null,
+                enriched = null;
+            IList<SensorReading> readings = null;
+            DateTime started = default(DateTime);
             while (!stopping.WaitOne(0))
             {
                 try
                 {
+                    using (var direct = Listener(name))
                     using (
-                        var pipe = new NamedPipeServerStream(
-                            name,
-                            PipeDirection.Out,
-                            1,
-                            PipeTransmissionMode.Byte,
-                            PipeOptions.Asynchronous,
-                            0,
-                            16384,
-                            CpuSensorBroker.ServerSecurity()
-                        )
+                        var legacy =
+                            optionalFallback == null ? null : Listener(CpuSensorBroker.LegacyBoardPipe)
                     )
                     {
-                        var pending = pipe.BeginWaitForConnection(null, null);
-                        if (WaitHandle.WaitAny(new WaitHandle[] { stopping, pending.AsyncWaitHandle }) == 0)
+                        var first = direct.BeginWaitForConnection(null, null);
+                        var second = legacy == null ? null : legacy.BeginWaitForConnection(null, null);
+                        int selected = WaitHandle.WaitAny(
+                            second == null
+                                ? new WaitHandle[] { stopping, first.AsyncWaitHandle }
+                                : new WaitHandle[] { stopping, first.AsyncWaitHandle, second.AsyncWaitHandle }
+                        );
+                        if (selected == 0)
                             return;
-                        pipe.EndWaitForConnection(pending);
+                        var pipe = selected == 1 ? direct : legacy;
+                        pipe.EndWaitForConnection(selected == 1 ? first : second);
                         if (frame == null || clock.ElapsedMilliseconds - lastPoll >= minimumIntervalMs)
                         {
                             lastPoll = clock.ElapsedMilliseconds;
-                            var started = DateTime.UtcNow;
+                            started = DateTime.UtcNow;
                             frame = null;
-                            var readings = read();
+                            enriched = null;
+                            readings = read();
                             if (DateTime.UtcNow - started > TimeSpan.FromMilliseconds(600))
                                 readings = new List<SensorReading>();
                             frame = CpuSensorBroker.Encode(readings, started);
                         }
-                        var write = pipe.BeginWrite(frame, 0, frame.Length, null, null);
+                        if (selected == 2 && enriched == null)
+                        {
+                            var before = clock.ElapsedMilliseconds;
+                            var combined = optionalFallback(readings);
+                            enriched =
+                                clock.ElapsedMilliseconds - before > 600
+                                    ? frame
+                                    : CpuSensorBroker.Encode(combined, started);
+                        }
+                        var reply = selected == 1 ? frame : enriched;
+                        var write = pipe.BeginWrite(reply, 0, reply.Length, null, null);
                         if (
                             WaitHandle.WaitAny(new WaitHandle[] { stopping, write.AsyncWaitHandle }, 650) == 1
                         )

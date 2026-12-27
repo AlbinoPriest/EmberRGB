@@ -404,6 +404,7 @@ namespace EmberRGB
         readonly WindowsCoolingSensors firmwareCooling = new WindowsCoolingSensors();
         double nextBoardRead;
         internal bool DirectBoardOnly;
+        internal volatile bool AllowLegacyAsusSensors;
         DateTime? processSampleAt;
         readonly Dictionary<string, Tuple<long, long>> network = new Dictionary<string, Tuple<long, long>>();
         ProcessCounters counters;
@@ -585,7 +586,10 @@ namespace EmberRGB
             double now = clock.Elapsed.TotalSeconds;
             if (!String.IsNullOrWhiteSpace(board) && now >= nextBoardRead)
             {
-                var boardReadings = CpuSensorBroker.TryReadBoard(board, !DirectBoardOnly);
+                var boardReadings = CpuSensorBroker.TryReadBoard(
+                    board,
+                    AllowLegacyAsusSensors && !DirectBoardOnly
+                );
                 if (boardReadings.Count > 0)
                 {
                     result.Sensors.AddRange(boardReadings);

@@ -12,7 +12,11 @@ namespace EmberRGB
     internal static class CpuSensorBroker
     {
         internal const string Name = "EmberRGB.CpuSensors.v1";
-        internal const string BoardPipe = "EmberRGB.BoardSensors.v2";
+
+        // Older helpers automatically contact ASUS COM on v2. Never probe that
+        // endpoint for a direct-only request, even if the new one is offline.
+        internal const string BoardPipe = "EmberRGB.BoardSensors.v3";
+        internal const string LegacyBoardPipe = "EmberRGB.BoardSensors.v2";
         internal const string Service = "EmberRGBCpuSensors";
         const int MaxFrame = 16384;
         const int MaxRows = 192;
@@ -175,16 +179,27 @@ namespace EmberRGB
             return Read(Name, model, packages, null);
         }
 
-        internal static List<SensorReading> TryReadBoard(string board, bool allowLegacy = true)
+        internal static List<SensorReading> TryReadBoard(string board, bool allowLegacy = false)
         {
-            var readings = Read(BoardPipe, null, 0, board);
-            if (
-                allowLegacy
-                && readings.Count == 0
-                && (AsusBoardTelemetry.Supports(board) || AsusNotebookTelemetry.Supports(board))
-            )
-                return Read(AsusBoardTelemetry.PipeName, null, 0, board);
-            return readings;
+            return SelectBoardPipe(board, allowLegacy, name => Read(name, null, 0, board));
+        }
+
+        internal static List<SensorReading> SelectBoardPipe(
+            string board,
+            bool allowLegacy,
+            Func<string, List<SensorReading>> read
+        )
+        {
+            if (allowLegacy && AsusBoardTelemetry.Supports(board))
+            {
+                var compatible = read(LegacyBoardPipe);
+                if (compatible.Count != 0)
+                    return compatible;
+                return read(AsusBoardTelemetry.PipeName);
+            }
+            var direct = read(BoardPipe);
+            direct.RemoveAll(row => row.Provider == AsusBoardTelemetry.Provider);
+            return direct;
         }
 
         static List<SensorReading> Read(string pipeName, string model, int packages, string board)

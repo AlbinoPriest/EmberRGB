@@ -565,6 +565,106 @@ internal static class SensorSourcesTests
                 && !LibreBoardTelemetry.MatchesSavedKey(pump, oldFan.Key),
             "Provider precedence and saved choices"
         );
+        var outlet = LibreBoardTelemetry.MapEc(board, "Water Out", true, 24, 0, false, -40, 1, 0);
+        var probe = LibreBoardTelemetry.MapEc(board, "T Sensor", true, 21, 0, false, -40, 1, 0);
+        var optional = LibreBoardTelemetry.MapEc(
+            board,
+            "CPU Optional Fan",
+            false,
+            3,
+            232,
+            false,
+            int.MaxValue,
+            1,
+            0
+        );
+        Check(
+            outlet != null
+                && outlet.Metric == SensorMetric.Unknown
+                && probe != null
+                && probe.Metric == SensorMetric.Unknown
+                && optional.Metric == SensorMetric.Fan
+                && optional.Value == 1000
+                && LibreBoardTelemetry
+                    .MapEc(board, "Water Pump", false, 232, 3, true, int.MaxValue, 1, 0)
+                    .Value == 1000
+                && LibreBoardTelemetry.MapEc(board, "Water In", true, 216, 0, false, -40, 1, 0) == null
+                && LibreBoardTelemetry.MapEc(board, "Water Out", true, 127, 0, false, 127, 1, 0) == null
+                && LibreBoardTelemetry.MapEc(board, "CPU", true, 22, 0, false, -40, 1, 0) == null
+                && LibreBoardTelemetry.MapEc(board, "Water Flow", false, 0, 45, false, -1, 1, 0) == null
+                && LibreBoardTelemetry.MapEc(board, "CPU Optional Fan", false, 255, 255, false, -1, 1, 0)
+                    == null
+                && LibreBoardTelemetry.Map(board, "ec/water-in", "Water Out", 25, true) == null,
+            "EC descriptor units, byte order, sentinels, and distinct physical sensors"
+        );
+        var combined = CpuSensorBroker.Decode(
+            CpuSensorBroker.Encode(new[] { outlet, probe, optional }, now),
+            null,
+            0,
+            now,
+            board
+        );
+        var cooling = new MonitorSnapshot { Sensors = combined };
+        MonitoringSampler.FillSensors(cooling, null, null);
+        Check(
+            combined.Count == 3 && !cooling.CoolantTemperature.HasValue && !cooling.CpuFan.HasValue,
+            "Outlet, external temperature and CPU OPT must never replace inlet or CPU fan"
+        );
+        var requests = new List<string>();
+        Func<string, List<SensorReading>> receive = name =>
+        {
+            requests.Add(name);
+            return new List<SensorReading> { water, oldFan };
+        };
+        Check(
+            CpuSensorBroker.SelectBoardPipe(board, false, receive).Single() == water
+                && requests.Single() == CpuSensorBroker.BoardPipe,
+            "Direct-only mode must never request or return an ASUS COM reading"
+        );
+        requests.Clear();
+        Check(
+            CpuSensorBroker
+                .SelectBoardPipe(
+                    board,
+                    false,
+                    name =>
+                    {
+                        requests.Add(name);
+                        return new List<SensorReading>();
+                    }
+                )
+                .Count == 0
+                && requests.Single() == CpuSensorBroker.BoardPipe,
+            "Unavailable helper must not silently activate legacy readings"
+        );
+        requests.Clear();
+        Check(
+            CpuSensorBroker.SelectBoardPipe(board, true, receive).Contains(oldFan)
+                && requests.Single() == CpuSensorBroker.LegacyBoardPipe,
+            "Opt-in works with existing bundled helpers"
+        );
+        int calls = 0;
+        var oldOutlet = AsusBoardTelemetry.Map(board, 100859963, "Water Out T Sensor", 240);
+        Func<string, IList<SensorReading>> fallback = device =>
+        {
+            calls++;
+            return new[] { oldFan, oldOutlet, oldWater };
+        };
+        Check(
+            LibreBoardTelemetry.WithOptionalAsus(board, new[] { fan, water }, fallback).Count == 2
+                && LibreBoardTelemetry.WithOptionalAsus("Another board", new[] { water }, fallback).Count == 1
+                && calls == 0,
+            "Complete or unsupported boards skip ASUS COM"
+        );
+        var supplemented = LibreBoardTelemetry.WithOptionalAsus(board, new[] { water, outlet }, fallback);
+        Check(
+            calls == 1
+                && supplemented.Count == 3
+                && supplemented.Contains(oldFan)
+                && supplemented.Contains(outlet)
+                && supplemented.Contains(water),
+            "Only missing channels should come from the opt-in source"
+        );
         var recovered = LibreBoardTelemetry.PreferDirect(new[] { fan, fan }, new[] { oldFan });
         Check(
             recovered.Single() == oldFan
