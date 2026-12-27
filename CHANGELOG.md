@@ -2,10 +2,17 @@
 
 ## 0.16.0
 
+### Monitoring and devices
+
+- Added a first-launch welcome card and **Hardware diagnostics** in Preferences. Review device inventory, sensor sources and missing readings without a second polling loop.
+- The bundled helper reads supported board sensors directly. The optional ASUS compatibility setting is off by default. Refresh the sensor helper during upgrade.
+- Lighting recovery groups USB events, pauses during suspend and retries managed connections with backoff.
+
 ### Updates
 
 - Manual update checks use the public GitHub release feed without a GitHub account. The desktop app skips preview releases and avoids downloading manifests for older builds.
 - Upgrading from 0.15.0 requires the [Windows installer](https://github.com/AlbinoPriest/EmberRGB/releases/latest). Quit EmberRGB first. Your existing preferences and scenes stay in your Windows profile.
+- Setup retries interrupted installations without forcing an MSI recache for advertised features. The updater links to the selected release and removes abandoned downloads while preserving backups.
 
 ### Development
 

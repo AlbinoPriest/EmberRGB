@@ -6,6 +6,8 @@ If an update is available, **Download update** stages and validates it. **Restar
 
 The 0.15.0 binary still checks the original development repository. Install updates manually from [public releases](https://github.com/AlbinoPriest/EmberRGB/releases). Version 0.16.0 and later use public GitHub HTTPS endpoints for both the app and companion. No GitHub account or CLI is required.
 
+Setup-managed installs open the exact GitHub release selected by the update check. ZIP-based updates remove failed downloads immediately when possible. A manual check also clears marked download folders older than seven days. Unknown folders, redirected directories and stages with rollback backups are preserved.
+
 ## Independent AmbientLite releases
 
 AmbientLite remains its own repository and standalone app. Its package.ps1 additionally creates `AmbientLite-<version>-companion.zip` and `AmbientLite-companion-update.json`. Publish both on the matching GitHub release. EmberRGB can install that compatible companion directly, without a new EmberRGB bundle or manual file copying.

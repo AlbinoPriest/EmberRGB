@@ -8,11 +8,23 @@
 | **RGB RAM access** | Setup installs the signed PawnIO driver when it is missing. Driver installation requires Windows approval. |
 | **Keyboard** | The tested GMMK Pro uses its existing compatible VIA RGB Matrix firmware. Close the VIA configurator before connecting EmberRGB. |
 | **Ambient strip** | Open Ambient lighting to connect the bundled companion and choose a physical monitor and strip layout. New profiles start the companion on demand. Upgrades keep saved launch choices. |
-| **Hardware sensors** | Windows supplies inventory and basic activity. The bundled LibreHardwareMonitor library and helper discover supported Intel and AMD CPU sensors. GPU telemetry uses supported Windows and vendor-driver interfaces. Board coverage varies by firmware. On the Z690 Hero, ASUS Com Service provides fallback coolant and tachometer readings. |
+| **Hardware sensors** | Windows supplies inventory and basic activity. The bundled LibreHardwareMonitor library and helper discover supported Intel and AMD CPU sensors. GPU telemetry uses supported Windows and vendor-driver interfaces. Board coverage varies by firmware. On the Z690 Hero, an optional ASUS Com Service fallback can fill missing coolant and tachometer readings. It is disabled by default. |
 | **Per-app network traffic** | Optional one-time helper setup in Preferences. It then runs on demand without repeated elevation prompts. See [app traffic setup](APP-NETWORK.md). |
 | **Razer mouse** | Uses the existing Windows HID interface. No separate mouse driver, input hook or Synapse SDK is added. |
 
 Use one configuration app per controller at a time. EmberRGB reports fan and pump readings. Cooling control stays with the existing controller.
+
+## System coverage
+
+Open **Preferences → Monitoring & sensors → Hardware diagnostics** to check inventory, available controls and the source of each reading. When upgrading, refresh the bundled sensor helper through hardware setup to enable the direct board endpoint.
+
+| Configuration | Hardware validation | Limits |
+| --- | --- | --- |
+| Intel Core i7-13700K, ROG Maximus Z690 Hero, GeForce RTX 4080 | Owner tested startup, telemetry, RGB restoration and resource usage on the desktop. | A locked fan controller can prevent direct RPM reads. The bundled library describes Water In, Water Out and T Sensor. Physical availability depends on the probes and firmware. |
+| ASUS ROG Zephyrus G14 GA402RK | Owner tested startup, telemetry, RGB restoration and resource usage on the laptop. | Firmware sensors vary by BIOS. Desktop header mappings do not apply. |
+| Other PCs | Windows inventory, supported GPU driver interfaces and device-specific providers are detected at runtime. | Only the capabilities reported on the machine are available. |
+
+These reports cover prior hands-on checks. Newly added recovery logic and direct board channels have fixture coverage and still need physical confirmation. [Sensor implementation](INDEPENDENT-SENSORS.md)
 
 ## Tested hardware
 

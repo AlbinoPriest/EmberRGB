@@ -89,7 +89,7 @@ EmberRGB uses native Windows components and samples hardware on demand. I measur
 
 **Test system** · Intel Core i7-13700K · RTX 4080 · 32 GB DDR5 · Windows 11 · EmberRGB 0.14.5
 
-[Reproduce a five-minute measurement](benchmarks/README.md) · [Measurement methodology](docs/PERFORMANCE.md)
+[Matched Windows trials](docs/PERFORMANCE.md#matched-windows-trials) · [Reproduce a five-minute measurement](benchmarks/README.md)
 
 <details>
 <summary><strong>How does it compare?</strong> Published figures from other setups</summary>
@@ -133,7 +133,7 @@ Open a temperature graph to inspect a spike, see which app is using the GPU, the
 1. On Windows 10 or 11 x64 with .NET Framework 4.8, download **EmberRGB-&lt;version&gt;-Setup.exe** from [the latest stable release](https://github.com/AlbinoPriest/EmberRGB/releases/latest). If you're upgrading from 0.15.0, use Setup for this upgrade. [How updates work](docs/UPDATES.md)
 2. Quit any running copy before upgrading. Setup preserves your preferences and scenes. The installer is unsigned. Check its SHA-256 against the release checksums before running it.
 3. Approve Windows hardware setup for the sensor helper, signed PawnIO driver and OpenRGB backend. Setup may download the Microsoft Visual C++ runtime if missing.
-4. Open **Monitoring** and choose the readings you want. In **Device lighting**, select the devices you want EmberRGB to manage. Use one lighting controller per device.
+4. Open **Hardware diagnostics** from the welcome card or Preferences to check devices and sensor sources. Choose your dashboard readings in **Monitoring**. In **Device lighting**, select the devices you want EmberRGB to manage. Use one lighting controller per device.
 
 Windows supplies basic readings. The bundled LibreHardwareMonitor library and GPU drivers expose additional sensors on supported hardware. Board-specific readings can require vendor software, including ASUS Com Service for coolant and fan readings on the tested Z690 Hero. This release reports RPM and leaves fan and pump control to your existing controller.
 
