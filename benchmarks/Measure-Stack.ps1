@@ -22,7 +22,8 @@ if (!(Test-Path -LiteralPath (Split-Path -Parent $outputFile) -PathType Containe
 }
 
 $groups = [ordered]@{
-    EmberRGB = '^(EmberRGB(\.(Network|HomeAssistant|CpuSensors|Update))?|OpenRGB|AmbientLite|HWiNFO64)$'
+    EmberRGB = '^(EmberRGB(\.(Network|HomeAssistant|CpuSensors|Update))?|OpenRGB|AmbientLite)$'
+    HWiNFO = '^HWiNFO(32|64)$'
     AsusComService = '^(atkexComSvc)$'
     CAM = '^(NZXT CAM|cam_helper|CAMService)$'
     SignalRGB = '^(SignalRgb.*|Signal-x64|Signal)$'

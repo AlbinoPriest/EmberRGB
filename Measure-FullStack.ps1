@@ -14,7 +14,9 @@ $remoteServices=@($services | Where-Object Name -in @('RustDesk','TeamViewer') |
 function StackInventory($processes) {
  foreach($p in $processes){
  $group=switch -Regex ($p.Name){
-  '^(EmberRGB(\.(Network|HomeAssistant))?|AmbientLite|OpenRGB|HWiNFO64)\.exe$' {'Ember complete core';break}
+  '^(EmberRGB(\.(Network|HomeAssistant|CpuSensors|Update))?|AmbientLite|OpenRGB)\.exe$' {'Ember complete core';break}
+  '^HWiNFO(32|64)\.exe$' {'HWiNFO';break}
+  '^atkexComSvc\.exe$' {'ASUS Com Service';break}
   '^(NZXT CAM|cam_helper)\.exe$' {'CAM';break}
   '^(hwinfo|hwinfo-plugin)\.exe$' {'Stream Deck sensor helpers';break}
   '^StreamDeck\.exe$' {'Shared Stream Deck platform';break}
