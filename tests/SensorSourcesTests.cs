@@ -519,6 +519,55 @@ internal static class SensorSourcesTests
                 && Math.Abs(LibreBoardTelemetry.FanRpm(42, 6).Value - 1000) < 0.001,
             "Tachometer scale, valid stopped fan and invalid counter"
         );
+        byte access = 0x12;
+        int writes = 0, reads = 0;
+        bool failed = false;
+        Action<byte> set = v => { writes++; access = v; };
+        Check(!LibreBoardTelemetry.WithMonitorAccess(false, () => access, set, () => reads++, () => failed = true)
+            && reads == 0 && writes == 0, "Locked by default");
+        Check(LibreBoardTelemetry.WithMonitorAccess(true, () => access, set, () => reads++, () => failed = true)
+            && access == 0x12 && reads == 1 && writes == 2, "Scoped tachometer access");
+        try
+        {
+            LibreBoardTelemetry.WithMonitorAccess(true, () => access, set,
+                () => { access = 3; throw new InvalidOperationException(); }, () => failed = true);
+        }
+        catch (InvalidOperationException) { }
+        Check(!failed && access == 0x13, "Restore after exceptions preserves unrelated bits");
+        Check(!LibreBoardTelemetry.WithMonitorAccess(true, () => access, v => access = 3,
+            () => reads++, () => failed = true) && failed, "Failed restoration rejects sample");
+        Check(BoardFanChip.Identify(0xd42b, "Unknown") == "NCT6798D"
+            && BoardFanChip.Identify(0xd802, "Unknown") == null
+            && BoardFanChip.Identify(0xd802, "X870E_NOVA_WIFI") == "NCT6796DS"
+            && BoardFanChip.Identify(0xd802, "Other") == "NCT6799D"
+            && BoardFanChip.Identify(0xffff, "Unknown") == null, "Controller identity and ambiguous IDs");
+        var registers = new byte[256];
+        registers[0xa0] = 5;
+        registers[0xa1] = 220;
+        registers[0x0d] = 163;
+        registers[0x18] = 2;
+        Check(BoardFanChip.ReadCounter("F71882", 0, 0, r => registers[r]) == 1000
+            && BoardFanChip.ReadCounter("IT8686E", 0, 7, r => registers[r]) == 1000
+            && BoardFanChip.ReadCounter("IT8686E", 3, 0, r => 1) == null
+            && BoardFanChip.ReadCounter("IT8625E", 5, 4, r => r == 0x94 ? (byte)2 : r == 0x93 ? (byte)163 : (byte)0) == 1000
+            && BoardFanChip.ReadCounter("F71882", 0, 0, r => registers[r]++) == null
+            && BoardFanChip.Fintek(65535) == null && BoardFanChip.Ite(0) == null
+            && BoardFanChip.Ite(65535) == 0, "Coherent counters, mode bits and alternate ITE register");
+        foreach (int id in new [] { 0x8686, 0x0541, 0xc803, 0xd423 })
+        {
+            string key = BoardFanChip.Channel(BoardFanChip.Identify(id, "Unknown"), 0);
+            var unlabelled = LibreBoardTelemetry.Map("Other desktop", key, "Fan 1", 900, false);
+            var instant = DateTime.UtcNow;
+            var rawFrame = CpuSensorBroker.Encode(new[] { unlabelled }, instant);
+            var sample = new MonitorSnapshot { Sensors = CpuSensorBroker.Decode(rawFrame, null, 0, instant, "Other desktop") };
+            MonitoringSampler.FillSensors(sample, null, null);
+            Check(!sample.CpuFan.HasValue && sample.Sensors.Count == 1, "Do not guess generic header");
+            MonitoringSampler.FillSensors(sample, unlabelled.Key, null);
+            Check(sample.CpuFan == 900 && sample.CpuFanSource.Contains("LibreHardwareMonitor"),
+                "Explicit fan assignment across board families");
+        }
+        Check(!BoardFanChip.ValidChannel("unknown/fan/1") && !BoardFanChip.ValidChannel("it8686e/fan/9")
+            && !BoardFanChip.ValidChannel("f71882/fan/1/2"), "Reject malformed and unknown board channels");
         var fan = LibreBoardTelemetry.Map(board, "nct6798d/fan/1", "CPU Fan", 0, false);
         var pump = LibreBoardTelemetry.Map(board, "nct6798d/fan/5", "Waterpump", 283, false);
         var water = LibreBoardTelemetry.Map(board, "ec/water-in", "Water In", 25, true);
@@ -673,9 +722,77 @@ internal static class SensorSourcesTests
         );
     }
 
+    static void CheckLibreGraphics()
+    {
+        Func<string, string, string, double, SensorReading> map = (kind, type, label, value) =>
+            LibreHardwareSensorMapper.Map(new LibreHardwareSensorRecord
+            {
+                HardwareType = kind, HardwareIdentifier = "/gpu/0",
+                Identifier = "/gpu/0/" + type + "/" + label,
+                HardwareName = "Fixture graphics", SensorType = type, Name = label, Value = value,
+                AdapterLuid = "adapter-a"
+            });
+        var core = map("GpuNvidia", "Temperature", "GPU Core", 38);
+        var hotspot = map("GpuAmd", "Temperature", "GPU Hot Spot", 52);
+        var power = map("GpuNvidia", "Power", "GPU Package", 25);
+        var fan = map("GpuAmd", "Fan", "GPU Fan 2", 0);
+        Check(core.Metric == SensorMetric.GpuTemperature && core.Unit == "°C"
+            && hotspot.Metric == SensorMetric.GpuHotspot && power.Metric == SensorMetric.GpuPower
+            && fan.Metric == SensorMetric.Fan && fan.Value == 0,
+            "Physical graphics readings retain units, roles and a real stopped fan");
+        Check(map("GpuNvidia", "Temperature", "GPU Hot Spot", 0) == null
+            && !LibreHardwareSensorMapper.AcceptsGraphicsValue("Temperature", "GPU Hot Spot", 0)
+            && map("GpuAmd", "Power", "GPU PPT", 65) == null
+            && map("GpuNvidia", "Temperature", "GPU Memory Junction", 52) == null,
+            "Unavailable or distinct measurements cannot substitute for a headline reading");
+        var extra = new SensorReading
+        {
+            Provider = LibreHardwareSensorMapper.Provider, Device = "adapter-a", IsLuidBound = true,
+            Metric = SensorMetric.Unknown, Unit = "°C", Value = 50, Label = "GPU Memory Junction"
+        };
+        core.Device = power.Device = fan.Device = "adapter-a";
+        core.IsLuidBound = power.IsLuidBound = fan.IsLuidBound = true;
+        hotspot.Device = "adapter-b";
+        hotspot.IsLuidBound = true;
+        var request = new GpuSensorRequest { Luid = "adapter-a", Missing = GpuFields.All };
+        var accepted = SensorSources.SelectLibreReadings(
+            new List<SensorReading> {core, hotspot, power, fan, extra}, ref request);
+        Check(accepted.Count == 4 && accepted.Contains(extra) && !accepted.Contains(hotspot)
+            && (request.Missing & GpuFields.Temperature) == 0
+            && (request.Missing & GpuFields.Power) == 0
+            && (request.Missing & GpuFields.Hotspot) != 0
+            && (request.Missing & GpuFields.MemoryAllocated) != 0,
+            "Matched LHM physical readings satisfy only their own field and retain driver fallbacks");
+        request.Missing = GpuFields.All;
+        Check(SensorSources.SelectLibreReadings(new List<SensorReading> {core, core}, ref request).Count == 0,
+            "Duplicate measurements cannot displace the native fallback");
+        var used = map("GpuNvidia", "SmallData", "GPU Memory Used", 4000);
+        var free = map("GpuNvidia", "SmallData", "GPU Memory Free", 12000);
+        var total = new SensorReading { Device = "adapter-a", IsLuidBound = true, Label = "GPU Memory Total",
+            Unit = "MiB", Value = 16000 };
+        used.Device = free.Device = "adapter-a";
+        used.IsLuidBound = free.IsLuidBound = true;
+        request.Missing = GpuFields.All;
+        var pair = SensorSources.SelectLibreReadings(new List<SensorReading> { used, free, total }, ref request);
+        Check(pair.Contains(used) && pair.Contains(free)
+            && (request.Missing & (GpuFields.MemoryAllocated | GpuFields.MemoryAvailable)) == 0,
+            "VRAM pair comes from one adapter and agrees with capacity");
+        request.Missing = GpuFields.All;
+        total.Device = "adapter-b";
+        Check(SensorSources.SelectLibreReadings(new List<SensorReading> { used, free, total }, ref request).Count == 0
+            && (request.Missing & (GpuFields.MemoryAllocated | GpuFields.MemoryAvailable))
+                == (GpuFields.MemoryAllocated | GpuFields.MemoryAvailable),
+            "A different adapter cannot validate a VRAM pair");
+        request.ModelAmbiguous = true;
+        Check(SensorSources.SelectLibreReadings(new List<SensorReading> {core, extra}, ref request).Count == 0,
+            "Ambiguous GPU identities keep all native fallbacks");
+        Console.WriteLine("PASS: LibreHardwareMonitor graphics mapping, per-field fallback and adapter attribution.");
+    }
+
     static void Main(string[] args)
     {
         CheckLibreBoard();
+        CheckLibreGraphics();
         if (args.Length == 2 && args[0] == "--live-board-baseline")
         {
             var rows = CpuSensorBroker.TryReadBoard(AsusBoardTelemetry.Board);

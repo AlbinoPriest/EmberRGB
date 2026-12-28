@@ -161,6 +161,8 @@ namespace EmberRGB
             renderedAscending;
         List<ProcessUsage> renderedProcesses;
         List<DiskUsage> renderedDisks;
+        StackPanel monitorSingleDrive;
+        TextBlock monitorSingleDriveName, monitorSingleDriveCapacity, monitorSingleDriveFree, monitorNoDrives;
         bool renderedMemorySort;
 
         static void MonitorText(TextBlock text, string value)
@@ -188,6 +190,51 @@ namespace EmberRGB
             monitorSync;
         int monitorGeneration;
         string monitorFanInventory;
+        Expander fanNamesPanel;
+        StackPanel fanNameRows;
+
+        void RenderFanNames(MonitorSnapshot sample)
+        {
+            if (fanNamesPanel == null || fanNameRows.IsKeyboardFocusWithin)
+                return;
+            fanNameRows.Children.Clear();
+            foreach (var sensor in sample.Sensors.Where(r => r.Unit == "RPM" && IsCoolingDetailReading(r)))
+            {
+                string key = sensor.Key;
+                if (String.IsNullOrEmpty(key))
+                    continue;
+                var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+                var label = new TextBlock { Text = sensor.Label, ToolTip = sensor.Sensor + " · " + sensor.Provider,
+                    Width = 145, TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center, Foreground = window.Foreground };
+                var box = new TextBox { MaxLength = 32, Text = settings.FanName(key, ""),
+                    ToolTip = "Leave blank to use the detected name" };
+                AutomationProperties.SetName(box, "Display name for " + sensor.Label);
+                box.LostKeyboardFocus += (sender, args) =>
+                {
+                    string name = box.Text.Trim();
+                    if (name == settings.FanName(key, ""))
+                        return;
+                    if (settings.FanNames == null)
+                        settings.FanNames = new Dictionary<string, string>();
+                    if (name.Length == 0)
+                        settings.FanNames.Remove(key);
+                    else
+                        settings.FanNames[key] = name;
+                    monitorFanInventory = null;
+                    SaveSettings();
+                };
+                box.KeyDown += (sender, args) =>
+                {
+                    if (args.Key == Key.Enter)
+                        box.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+                };
+                row.Children.Add(label);
+                row.Children.Add(box);
+                fanNameRows.Children.Add(row);
+            }
+            fanNamesPanel.Visibility = fanNameRows.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
         MonitorSnapshot monitorLast;
         bool monitorSortMemory;
         Brush MonitorMuted
@@ -282,7 +329,7 @@ namespace EmberRGB
             };
             monitorGaugeLabels[key] = label;
             gauge.Children.Add(label);
-            if (key != "Memory")
+            if (key == "Cpu" || key == "Gpu")
                 AddEditorialLoadGraph(key, gauge);
             return gauge;
         }
@@ -326,11 +373,11 @@ namespace EmberRGB
             };
             string[] labels =
                 key == "Cpu"
-                    ? new[] { "Temperature", "Fastest P-core", "Fastest E-core", "CPU header fan" }
+                    ? new[] { "Temperature", "Fastest P-core", "Fastest E-core", "Average core clock", "CPU header fan" }
                     : new[] { "Temperature", "Hotspot", "Core clock", "Memory clock", "Cooling fan" };
             string[] suffix =
                 key == "Cpu"
-                    ? new[] { "Temperature", "Clock", "EClock", "Fan" }
+                    ? new[] { "Temperature", "Clock", "EClock", "AverageClock", "Fan" }
                     : new[] { "Temperature", "Hotspot", "Clock", "MemoryClock", "Fan" };
             for (int i = 0; i < suffix.Length; i++)
             {
@@ -382,6 +429,10 @@ namespace EmberRGB
             AddMonitoringDividers(middle, 2);
             root.Children.Add(secondaryPanel = WrapMonitoringGroup(middle));
             AddProcessCard(root);
+            var hardware = HardwareReviewButton(false);
+            hardware.HorizontalAlignment = HorizontalAlignment.Right;
+            hardware.Margin = new Thickness(0, 8, 0, 0);
+            root.Children.Add(hardware);
             ConfigureSensorPreferences();
             monitoringPage = new ScrollViewer
             {
@@ -511,6 +562,22 @@ namespace EmberRGB
         {
             var storage = new StackPanel();
             storage.Children.Add(MonitorSectionTitle("Storage"));
+            monitorSingleDrive = new StackPanel { Visibility = Visibility.Collapsed };
+            monitorSingleDrive.Children.Add(MonitorGauge("StorageUsed", 90));
+            monitorSingleDriveCapacity = StorageGaugeCaption();
+            monitorSingleDriveFree = StorageGaugeCaption();
+            monitorSingleDriveName = StorageGaugeCaption();
+            monitorSingleDriveName.Foreground = window.Foreground;
+            monitorSingleDriveName.Margin = new Thickness(0, 5, 0, 0);
+            monitorSingleDrive.Children.Add(monitorSingleDriveCapacity);
+            monitorSingleDrive.Children.Add(monitorSingleDriveFree);
+            monitorSingleDrive.Children.Add(monitorSingleDriveName);
+            storage.Children.Add(monitorSingleDrive);
+            monitorNoDrives = StorageGaugeCaption();
+            monitorNoDrives.Text = "No volumes reported";
+            monitorNoDrives.Margin = new Thickness(0, 10, 0, 0);
+            monitorNoDrives.Visibility = Visibility.Collapsed;
+            storage.Children.Add(monitorNoDrives);
             monitorDrives = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
             storage.Children.Add(monitorDrives);
             var storageCard = MonitorCard(storage);
@@ -518,6 +585,14 @@ namespace EmberRGB
             WireMonitorDetails(storageCard, "Storage");
             Grid.SetColumn(storageCard, 4);
             middle.Children.Add(storageCard);
+        }
+
+        TextBlock StorageGaugeCaption()
+        {
+            var text = MonitorLabel("", 11);
+            text.Foreground = MonitorMuted;
+            text.TextAlignment = TextAlignment.Center;
+            return text;
         }
 
         void AddProcessCard(StackPanel root)
@@ -690,7 +765,7 @@ namespace EmberRGB
             setup.Children.Add(legacyAsus);
             var sharePsu = new CheckBox
             {
-                Content = "Allow shared USB readings for Corsair RM1000i",
+                Content = "Allow shared USB readings for supported Corsair PSUs",
                 IsChecked = settings.AllowSharedCorsairPsu,
                 ToolTip =
                     "Use when exclusive USB access fails. Close other utilities that read the Corsair PSU first.",
@@ -712,6 +787,10 @@ namespace EmberRGB
             );
             cpuFanChoice = FanChoice("CPU header", setup, true);
             gpuFanChoice = FanChoice("GPU / waterblock", setup, false);
+            fanNameRows = new StackPanel();
+            fanNamesPanel = new Expander { Header = "Rename cooling sensors", Content = fanNameRows,
+                Visibility = Visibility.Collapsed, Foreground = window.Foreground, Margin = new Thickness(0, 8, 0, 0) };
+            setup.Children.Add(fanNamesPanel);
             var note = new TextBlock
             {
                 Text =
@@ -1065,11 +1144,15 @@ namespace EmberRGB
             var sampler = monitorSampler;
             bool monitoringDashboardRead = MonitoringVisible;
             var inventory = systemSpecsInventory;
+            int hardwareGeneration = inventoryGeneration;
             int intervalMs = (int)monitorTimer.Interval.TotalMilliseconds;
             bool windowsClock =
                 (monitoringDetailPage != null && monitoringDetailKey == "Cpu")
                 || (savedMetrics[0] != null && savedMetrics[0].Id == "WindowsCpuClock")
                 || (savedMetrics[1] != null && savedMetrics[1].Id == "WindowsCpuClock");
+            bool psuDetails = (monitoringDetailPage != null && monitoringDetailKey == "Power") || savedMetrics.Any(m =>
+                m != null && m.Id.StartsWith("Sensor:" + CorsairPsuSource.Provider + ":", StringComparison.Ordinal)
+                && !m.Id.EndsWith(":output", StringComparison.Ordinal));
             bool libreCatalog = settings.LibreSensorCatalog,
                 legacyAsus = settings.EnableLegacyAsusSensors,
                 sharePsu = settings.AllowSharedCorsairPsu;
@@ -1078,6 +1161,7 @@ namespace EmberRGB
                 {
                     sampler.LibreSensorCatalog = libreCatalog;
                     sampler.AllowSharedCorsairPsu = sharePsu;
+                    sampler.PsuDetails = psuDetails;
                     sampler.AllowLegacyAsusSensors = legacyAsus;
                     return MonitoringRead(
                         sampler,
@@ -1105,6 +1189,7 @@ namespace EmberRGB
                                 {
                                     SensorStatus = reason,
                                     ProcessStatus = reason,
+                                    HardwareInventoryPending = systemSpecsInventory == null && !inventoryReadCompleted,
                                 };
                                 ApplyHardwareInventory(missing);
                                 RenderMonitoring(missing);
@@ -1114,6 +1199,9 @@ namespace EmberRGB
                         {
                             if (monitoringDashboardRead)
                             {
+                                sample.HardwareInventoryPending = hardwareGeneration != inventoryGeneration
+                                    || !Object.ReferenceEquals(inventory, systemSpecsInventory)
+                                    || (inventory == null && !inventoryReadCompleted);
                                 ApplyHardwareInventory(sample);
                                 RenderMonitoring(sample);
                             }
@@ -1192,6 +1280,7 @@ namespace EmberRGB
         void RenderMonitoring(MonitorSnapshot sample)
         {
             monitorLast = sample;
+            RememberPsuChoices(sample);
             PublishMonitoringDetails(sample);
             RefreshEditorialLoadGraphs();
             RenderEnvironment(sample);
@@ -1208,10 +1297,12 @@ namespace EmberRGB
             monitorCaptions["GpuHotspot"].ToolTip =
                 sample.GpuHotspotSource ?? SensorExplanation("GpuHotspot");
             monitorCaptions["CpuFan"].ToolTip = sample.CpuFanSource;
+            MonitorText(monitorCaptions["CpuFan"], settings.FanName(settings.CpuFanSensor,
+                String.IsNullOrEmpty(settings.CpuFanSensor) ? "CPU header fan" : "Assigned fan"));
             monitorCaptions["GpuFan"].ToolTip = sample.GpuFanSource;
             MonitorText(
                 monitorCaptions["GpuFan"],
-                String.IsNullOrEmpty(settings.GpuFanSensor) ? "GPU fan" : "Assigned fan"
+                settings.FanName(settings.GpuFanSensor, String.IsNullOrEmpty(settings.GpuFanSensor) ? "GPU fan" : "Assigned fan")
             );
             UpdateOptionalMonitorRows();
             SetMonitor("Cpu", sample.Cpu, "%", 100);
@@ -1221,6 +1312,7 @@ namespace EmberRGB
             SetMonitor("CpuClock", sample.CpuClock ?? sample.WindowsCpuClock, " MHz", 6000);
             SetMonitor("GpuClock", sample.GpuClock, " MHz", 3000);
             SetMonitor("CpuEClock", sample.CpuEClock, " MHz", 5000);
+            SetMonitor("CpuAverageClock", sample.CpuAverageClock, " MHz", 6000);
             SetMonitor("GpuHotspot", sample.GpuHotspot, "°C", 110);
             SetMonitor("GpuMemoryClock", sample.GpuMemoryClock, " MHz", 1600);
             SetMonitor("CpuFan", sample.CpuFan, " RPM", 2500);
@@ -1321,6 +1413,7 @@ namespace EmberRGB
             if (inventory != monitorFanInventory)
             {
                 monitorFanInventory = inventory;
+                RenderFanNames(sample);
                 monitorSync = true;
                 foreach (var combo in new[] { cpuFanChoice, gpuFanChoice })
                 {
@@ -1340,7 +1433,7 @@ namespace EmberRGB
                         combo.Items.Add(
                             new ComboBoxItem
                             {
-                                Content = sensor.Label + " · " + sensor.Sensor,
+                                Content = settings.FanName(sensor.Key, sensor.Label) + " · " + sensor.Sensor,
                                 Tag = sensor.Key,
                             }
                         );
@@ -1360,6 +1453,26 @@ namespace EmberRGB
             if (Object.ReferenceEquals(renderedDisks, sample.Disks))
                 return;
             renderedDisks = sample.Disks;
+            var single = sample.Disks.Count == 1 && sample.Disks[0].Total > 0
+                && sample.Disks[0].Free >= 0 && sample.Disks[0].Free <= sample.Disks[0].Total
+                ? sample.Disks[0] : null;
+            monitorSingleDrive.Visibility = single == null ? Visibility.Collapsed : Visibility.Visible;
+            monitorDrives.Visibility = single == null ? Visibility.Visible : Visibility.Collapsed;
+            monitorNoDrives.Visibility = sample.Disks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (single != null)
+            {
+                double used = single.Total - single.Free;
+                SetMonitor("StorageUsed", 100.0 * used / single.Total, "%", 100);
+                MonitorText(monitorSingleDriveCapacity, MonitorBytes(used) + " / " + MonitorBytes(single.Total));
+                MonitorText(monitorSingleDriveFree, MonitorBytes(single.Free) + " free");
+                string identity = VolumeCaption(single.Name);
+                MonitorText(monitorSingleDriveName, identity);
+                monitorSingleDriveName.ToolTip = identity;
+                foreach (var row in driveRows)
+                    row.Root.Visibility = Visibility.Collapsed;
+                return;
+            }
+
             while (driveRows.Count < sample.Disks.Count)
             {
                 var name = MonitorLabel("", 12);
@@ -1401,6 +1514,8 @@ namespace EmberRGB
                 if (i >= sample.Disks.Count)
                     continue;
                 var disk = sample.Disks[i];
+                row.Root.Margin = sample.Disks.Count == 2
+                    ? new Thickness(0, i == 0 ? 2 : 10, 0, 0) : new Thickness(0);
                 string identity = VolumeCaption(disk.Name);
                 MonitorText(row.Name, identity);
                 row.Name.ToolTip = identity;

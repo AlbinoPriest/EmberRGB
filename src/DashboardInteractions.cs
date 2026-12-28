@@ -173,8 +173,7 @@ namespace EmberRGB
                 sample.GpuPower.HasValue ? "· " + sample.GpuPower.Value.ToString("0") + " W" : "—"
             );
 
-            RenderMetricSlot(0, sample);
-            RenderMetricSlot(1, sample);
+            RenderDashboardSlots(sample);
         }
     }
 }

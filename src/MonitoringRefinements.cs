@@ -11,6 +11,8 @@ namespace EmberRGB
         public string Name,
             Type;
         public long BitsPerSecond;
+        internal string WifiBand;
+        internal int? WifiSignalQuality;
     }
 
     public sealed partial class App
@@ -60,8 +62,26 @@ namespace EmberRGB
             if (links == null || links.Count == 0)
                 return "No active Ethernet / Wi-Fi link";
             if (links.Count > 1)
-                return links.Count + " active links · combined traffic";
-            return links[0].Type + " · " + LinkSpeed(links[0].BitsPerSecond) + " link";
+            {
+                var bands = links.Where(l => l.Type == "Wi-Fi" && !String.IsNullOrEmpty(l.WifiBand))
+                    .Select(l => l.WifiBand).Distinct().ToArray();
+                return links.Count + (bands.Length == 0 ? " active links · combined traffic"
+                    : " links · Wi-Fi " + String.Join(" / ", bands));
+            }
+            return DescribeLink(links[0], false);
+        }
+
+        internal static string DescribeLink(MonitorLink link, bool detailed)
+        {
+            string caption = link.Type;
+            if (link.Type == "Wi-Fi" && !String.IsNullOrEmpty(link.WifiBand))
+                caption += " · " + link.WifiBand;
+            caption += " · " + (link.BitsPerSecond > 0 ? LinkSpeed(link.BitsPerSecond) + " link" : "Link speed unavailable");
+            if (detailed && link.Type == "Wi-Fi" && link.WifiSignalQuality.HasValue)
+                caption += " · " + link.WifiSignalQuality.Value + "% signal quality";
+            if (detailed && !String.IsNullOrEmpty(link.Name) && !String.Equals(link.Name, link.Type, StringComparison.OrdinalIgnoreCase))
+                caption = link.Name + " · " + caption;
+            return caption;
         }
 
         void RenderMonitoringRefinements(MonitorSnapshot sample)
@@ -118,7 +138,7 @@ namespace EmberRGB
                     ? "Only active physical Ethernet and Wi-Fi adapters contribute to these totals."
                     : String.Join(
                         "\n",
-                        sample.Links.Select(l => l.Name + " · " + l.Type + " · " + LinkSpeed(l.BitsPerSecond))
+                        sample.Links.Select(l => DescribeLink(l, true))
                     )
                         + "\nNegotiated link speed is not your internet plan or current transfer rate. Traffic below is combined across these links.";
         }
@@ -129,6 +149,8 @@ namespace EmberRGB
             {
                 case "CpuClock":
                     return "Highest measured regular core clock in this sample. Hybrid CPUs can report P-core and E-core clocks separately.";
+                case "CpuAverageClock":
+                    return "Average of the measured core clocks in this sample.";
                 case "CpuEClock":
                     return "Fastest regular E-core clock in this sample; separate from P-core frequency.";
                 case "GpuHotspot":

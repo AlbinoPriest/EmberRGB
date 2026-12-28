@@ -28,6 +28,25 @@ namespace EmberRGB
             app.ConfigureHomeAssistant();
             app.ConfigureScenes();
             app.ConfigureShell();
+            var controls = new[] { "LightingNav", "AmbientNav", "MouseNav", "ScenesNav" };
+            foreach (string id in controls)
+                app.Find<Button>(id).Visibility = Visibility.Collapsed;
+            app.UpdateSidebarGroups(false);
+            if (app.Find<TextBlock>("SidebarControlsLabel").Visibility != Visibility.Collapsed
+                || app.Find<Border>("SidebarDivider").Visibility != Visibility.Collapsed
+                || app.Find<Border>("SidebarConnectionsDivider").Visibility != Visibility.Visible)
+                throw new Exception("Empty controls group left its separator or hid the next group separator.");
+            app.Find<Button>("HomeAssistantNav").Visibility = Visibility.Collapsed;
+            app.UpdateSidebarGroups(true);
+            if (app.Find<Border>("SidebarConnectionsDivider").Visibility != Visibility.Collapsed)
+                throw new Exception("Empty connections group left a collapsed-sidebar separator.");
+            app.Find<Button>("HomeAssistantNav").Visibility = Visibility.Visible;
+            foreach (string id in controls)
+                app.Find<Button>(id).Visibility = Visibility.Visible;
+            app.UpdateSidebarGroups(false);
+            if (app.Find<TextBlock>("SidebarControlsLabel").Visibility != Visibility.Visible
+                || app.Find<Border>("SidebarDivider").Visibility != Visibility.Visible)
+                throw new Exception("Re-enabled sidebar groups did not restore their headings.");
             if (app.haRemote.IsEnabled || app.haShutdown.IsEnabled)
                 throw new Exception("Permission controls must wait for an authoritative helper snapshot");
             app.haLast = new HomeAssistantStatus

@@ -29,13 +29,26 @@ namespace EmberRGB
             ecRestoreFailed;
         readonly Stopwatch clock = Stopwatch.StartNew();
         long nextFanProbe;
+        bool monitorRestoreFailed;
+        int failedFanProbes;
+        Dictionary<int, string> fanLabels;
+        ushort[] fanCounters;
+        string mappedChip;
+        int mappedPort;
+        readonly bool desktop;
+        // Only a local administrator can opt in, once per service installation.
+        readonly bool allowScopedAccess = object.Equals(
+            Microsoft.Win32.Registry.GetValue(
+                @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\EmberRGBCpuSensors",
+                "ScopedMonitorAccess", 0), 1);
         readonly string board;
         readonly string vendor;
         readonly Action<string> diagnostic;
 
-        internal LibreBoardSource(string board, string vendor, Action<string> diagnostic = null)
+        internal LibreBoardSource(string board, string vendor, Action<string> diagnostic = null, bool desktop = false)
         {
             this.board = board;
+            this.desktop = desktop;
             this.vendor = vendor;
             this.diagnostic = diagnostic;
         }
@@ -55,9 +68,10 @@ namespace EmberRGB
                         throw;
                     return rows;
                 }
-                if (model == null || model.ToString() == "Unknown")
+                if (model == null)
                     return rows;
-                if (clock.ElapsedMilliseconds >= nextFanProbe)
+                if ((desktop || (allowScopedAccess && model.ToString() == "ROG_MAXIMUS_Z690_HERO"))
+                    && !monitorRestoreFailed && clock.ElapsedMilliseconds >= nextFanProbe)
                 {
                     try
                     {
@@ -70,7 +84,9 @@ namespace EmberRGB
                         Report(e.GetBaseException().Message);
                     }
                     if (rows.Count == 0)
-                        nextFanProbe = clock.ElapsedMilliseconds + 30000;
+                        nextFanProbe = clock.ElapsedMilliseconds + (failedFanProbes++ < 2 ? 1500 : 30000);
+                    else
+                        failedFanProbes = 0;
                 }
                 try
                 {
@@ -88,7 +104,8 @@ namespace EmberRGB
 
         static bool Unavailable(Exception e)
         {
-            return e is IOException
+            return e is NullReferenceException
+                || e is IOException
                 || e is UnauthorizedAccessException
                 || e is TargetInvocationException
                 || e is TypeLoadException
@@ -175,49 +192,93 @@ namespace EmberRGB
                 object port = Activator.CreateInstance(Type(Lpc + "LpcPort"), slot, (ushort)(slot + 1));
                 try
                 {
-                    ushort address = DiscoverNuvoton(port, slot);
+                    ushort address = DiscoverMonitor(port, slot, channels);
                     if (address == 0)
                         continue;
                     devices++;
-                    ReadNuvoton(port, address, channels);
                 }
                 finally
                 {
                     Call(port, "Close");
                 }
             }
-            if (devices == 1)
+            if (devices == 1 && !monitorRestoreFailed)
                 rows.AddRange(channels);
         }
 
-        ushort DiscoverNuvoton(object port, ushort slot)
+        ushort DiscoverMonitor(object port, ushort slot, List<SensorReading> channels)
         {
-            Call(port, "WinbondNuvotonFintekEnter");
+            ushort id;
+            ushort address = Probe(port, slot, channels, false, out id);
+            if (address != 0 || !desktop || slot != 0x2e || (id != 0xffff && id != 0
+                && (id >> 8) != 0x86 && (id >> 8) != 0x87))
+                return address;
+            // Do not enter IT87 mode on secondary ports. Some leave it latched.
+            return Probe(port, slot, channels, true, out id);
+        }
+
+        ushort Probe(object port, ushort slot, List<SensorReading> channels, bool ite, out ushort identity)
+        {
+            Call(port, ite ? "IT87Enter" : "WinbondNuvotonFintekEnter");
             try
             {
-                ushort identity = (ushort)Call(port, "ReadWord", (byte)0x20);
+                identity = (ushort)Call(port, "ReadWord", (byte)0x20);
                 Report("Configuration port " + slot.ToString("X") + " chip ID " + identity.ToString("X4"));
-                if (identity != 0xd42b)
+                string chip = BoardFanChip.Identify(identity, model.ToString());
+                if (chip == null || (chip[0] == 'I') != ite
+                    || identity != (ushort)Call(port, "ReadWord", (byte)0x20))
+                    return 0;
+                bool fintek = chip[0] == 'F';
+                if (fintek && (ushort)Call(port, "ReadWord", (byte)0x23) != 0x1934)
                     return 0;
                 byte previous = (byte)Call(port, "ReadByte", (byte)0x07);
                 try
                 {
-                    Call(port, "Select", (byte)0x0b);
-                    byte access = (byte)Call(port, "ReadByte", (byte)0x28);
-                    if ((access & 0x10) != 0)
-                    {
-                        Report("Nuvoton monitor I/O is locked; leaving register 0x28 unchanged.");
-                        return 0;
-                    }
+                    // PawnIO FindBars changes the selected logical device.
                     Call(port, "FindBars");
-                    ushort address = (ushort)Call(port, "ReadWord", (byte)0x60);
+                    byte logical = (byte)(chip[0] == 'N' ? 11 : chip == "F71858" ? 2 : 4);
+                    Call(port, "Select", logical);
+                    if ((byte)Call(port, "ReadByte", (byte)0x07) != logical)
+                        return 0;
+                    ushort raw = (ushort)Call(port, "ReadWord", (byte)0x60);
+                    ushort address = fintek && (raw & 7) == 5 ? (ushort)(raw & 0xfff8) : raw;
                     Report("Monitor address " + address.ToString("X4"));
                     if (
                         address >= 0x100
                         && (address & 0xf007) == 0
-                        && address == (ushort)Call(port, "ReadWord", (byte)0x60)
+                        && raw == (ushort)Call(port, "ReadWord", (byte)0x60)
                     )
+                    {
+                        int location = (slot << 16) | address;
+                        if (mappedChip != chip || mappedPort != location)
+                        {
+                            fanLabels = null;
+                            fanCounters = null;
+                            mappedChip = chip;
+                            mappedPort = location;
+                        }
+                        if (ite || fintek)
+                        {
+                            ReadFlat(port, address, channels);
+                            return address;
+                        }
+                        if (chip == "NCT6779D")
+                        {
+                            ReadNuvoton(port, address, channels);
+                            return address;
+                        }
+                        Func<byte> access = () => (byte)Call(port, "ReadByte", (byte)0x28);
+                        bool approved = allowScopedAccess && chip == "NCT6798D" && slot == 0x2e && address == 0x290
+                            && model.ToString() == "ROG_MAXIMUS_Z690_HERO"
+                            && String.Equals(vendor, "ASUSTeK COMPUTER INC.", StringComparison.OrdinalIgnoreCase);
+                        bool sampled = LibreBoardTelemetry.WithMonitorAccess(
+                            approved, access, value => Call(port, "WriteByte", (byte)0x28, value),
+                            () => ReadNuvoton(port, address, channels),
+                            () => monitorRestoreFailed = true);
+                        if (!sampled)
+                            Report("Monitor locked or access verification failed.");
                         return address;
+                    }
                     return 0;
                 }
                 finally
@@ -227,8 +288,117 @@ namespace EmberRGB
             }
             finally
             {
-                Call(port, "WinbondNuvotonFintekExit");
+                Call(port, ite ? "IT87Exit" : "WinbondNuvotonFintekExit");
             }
+        }
+
+        bool TryMapFans(object port, ushort address)
+        {
+            object chip = Enum.Parse(Type(Lpc + "Chip"), mappedChip);
+            object device;
+            ushort[] counters = null;
+            if (mappedChip[0] == 'N')
+            {
+                device = Activator.CreateInstance(Type(Lpc + "Nct677X"), port, chip,
+                    (byte)Call(port, "ReadByte", (byte)0x21), address);
+                counters = (ushort[])device.GetType().GetField("_fanCountRegister",
+                    Hidden | BindingFlags.Instance).GetValue(device);
+                if (counters == null || counters.Length == 0)
+                    return false;
+            }
+            else if (mappedChip[0] == 'F')
+                device = Activator.CreateInstance(Type(Lpc + "F718XX"), port, chip, address);
+            else
+                device = Activator.CreateInstance(Type(Lpc + "IT87XX"), port, chip, address,
+                    (ushort)0, (byte)((byte)Call(port, "ReadByte", (byte)0x22) & 15), null, null);
+            int count = ((Array)Get(device, "Fans")).Length;
+            if (count < 1 || count > 7 || (counters != null && count > counters.Length))
+                return false;
+            var configuration = Type(Board + "SuperIOHardware")
+                .GetMethod("GetBoardSpecificConfiguration", Hidden | BindingFlags.Static);
+            var args = new object[]
+            {
+                device,
+                manufacturer,
+                model,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+            };
+            configuration.Invoke(null, args);
+            var labels = new Dictionary<int, string>();
+            var fans = args[6] as IEnumerable;
+            if (fans == null)
+                return false;
+            foreach (object fan in fans)
+            {
+                if (fan == null)
+                    return false;
+                int channel = (int)fan.GetType().GetField("Index").GetValue(fan);
+                string label = (string)fan.GetType().GetField("Name").GetValue(fan);
+                if (channel < 0 || channel >= count || labels.ContainsKey(channel))
+                    return false;
+                labels.Add(channel, label);
+            }
+            // Unknown board layouts cannot identify a CPU header by channel order.
+            if (model.ToString() == "Unknown" || manufacturer.ToString() == "Unknown" || labels.Count == 0)
+            {
+                labels.Clear();
+                for (int i = 0; i < count; i++)
+                    labels.Add(i, "Fan " + (i + 1).ToString(CultureInfo.InvariantCulture));
+            }
+            // Keep only board metadata, never a port, chip instance or sample.
+            fanCounters = counters;
+            fanLabels = labels;
+            return true;
+        }
+
+        // F718xx and 16-bit IT87 have flat tachometer registers. Do not call
+        // Update, SetControl, GPIO hooks or force bank zero on banked devices.
+        void ReadFlat(object port, ushort address, List<SensorReading> channels)
+        {
+            bool ite = mappedChip[0] == 'I';
+            ushort index = (ushort)(address + 5), data = (ushort)(address + 6);
+            Func<byte, byte> read = reg =>
+            {
+                Call(port, "WriteIoPort", index, reg);
+                byte value = (byte)Call(port, "ReadIoPort", data);
+                if (ite && mappedChip != "IT8688E" && (byte)Call(port, "ReadIoPort", index) != reg)
+                    throw new IOException("ITE register selection changed.");
+                return value;
+            };
+            Func<bool> valid = () =>
+            {
+                if (!ite)
+                    return (ushort)Call(port, "ReadWord", (byte)0x23) == 0x1934;
+                byte vendorId = read(0x58);
+                return (vendorId == 0x90 || vendorId == 0x7f) && (read(0) & 16) != 0
+                    && (mappedChip != "IT8689E" || (read(6) & 0x60) == 0);
+            };
+            if (!valid() || (fanLabels == null && !TryMapFans(port, address)))
+                return;
+            int modes = ite ? read(0x0c) : 0;
+            var samples = new List<SensorReading>();
+            foreach (var header in fanLabels)
+            {
+                double? rpm = BoardFanChip.ReadCounter(mappedChip, header.Key, modes, read);
+                if (!rpm.HasValue)
+                    continue;
+                var row = LibreBoardTelemetry.Map(board, BoardFanChip.Channel(mappedChip, header.Key),
+                    header.Value, rpm.Value, false);
+                if (row != null)
+                    samples.Add(row);
+            }
+            if (valid() && (!ite || modes == read(0x0c)))
+                channels.AddRange(samples);
         }
 
         void ReadNuvoton(object port, ushort address, List<SensorReading> rows)
@@ -239,6 +409,8 @@ namespace EmberRGB
             Func<ushort, byte> read = target => (byte)Call(port, "ReadIoPort", target);
             write(index, 0x4e);
             byte bank = read(data);
+            if (bank == 0xff)
+                return;
             Func<ushort, byte> register = offset =>
             {
                 write(index, 0x4e);
@@ -253,46 +425,13 @@ namespace EmberRGB
                 Report("Monitor vendor " + vendorHigh.ToString("X2") + vendorLow.ToString("X2"));
                 if (vendorHigh != 0x5c || vendorLow != 0xa3)
                     return;
-                object chip = Enum.Parse(Type(Lpc + "Chip"), "NCT6798D");
-                object device = Activator.CreateInstance(
-                    Type(Lpc + "Nct677X"),
-                    port,
-                    chip,
-                    (byte)0x2b,
-                    address
-                );
-                var configuration = Type(Board + "SuperIOHardware")
-                    .GetMethod("GetBoardSpecificConfiguration", Hidden | BindingFlags.Static);
-                var args = new object[]
+                if (fanLabels == null && !TryMapFans(port, address))
+                    return;
+                foreach (var header in fanLabels)
                 {
-                    device,
-                    manufacturer,
-                    model,
-                    0,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                };
-                configuration.Invoke(null, args);
-                var counters = (ushort[])
-                    device
-                        .GetType()
-                        .GetField("_fanCountRegister", Hidden | BindingFlags.Instance)
-                        .GetValue(device);
-                foreach (object fan in (IEnumerable)args[6])
-                {
-                    int channel = (int)fan.GetType().GetField("Index").GetValue(fan);
-                    string label = (string)fan.GetType().GetField("Name").GetValue(fan);
-                    if (channel < 0 || channel >= counters.Length)
-                        continue;
-                    ushort counter = counters[channel];
+                    int channel = header.Key;
+                    string label = header.Value;
+                    ushort counter = fanCounters[channel];
                     byte high = register(counter),
                         low = register((ushort)(counter + 1));
                     if (high != register(counter))
@@ -302,7 +441,7 @@ namespace EmberRGB
                     {
                         var row = LibreBoardTelemetry.Map(
                             board,
-                            "nct6798d/fan/" + channel.ToString(CultureInfo.InvariantCulture),
+                            BoardFanChip.Channel(mappedChip, channel),
                             label,
                             rpm.Value,
                             false

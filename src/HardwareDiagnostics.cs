@@ -14,7 +14,7 @@ namespace EmberRGB
         {
             var button = new Button
             {
-                Content = "Hardware diagnostics  ›",
+                Content = "Detected hardware  ›",
                 ToolTip = "Review detected devices, available readings and sensor sources.",
                 Padding = new Thickness(10, 5, 10, 5),
                 FontSize = 12,
@@ -81,9 +81,10 @@ namespace EmberRGB
             Find<Grid>("ContentRoot").Children.Add(monitoringDetailPage);
             monitoringPage.Visibility = Visibility.Collapsed;
             Find<ScrollViewer>("SettingsPage").Visibility = Visibility.Collapsed;
-            Find<TextBlock>("PageHeading").Text = "Hardware diagnostics";
+            Find<TextBlock>("PageHeading").Text = "Detected hardware";
             Find<TextBlock>("PageTitle").Text = "Detected devices and sensor availability.";
             MonitoringVisibility();
+            diagnosticView.RefreshPointers();
         }
 
         sealed class HardwareDiagnostics
@@ -96,10 +97,16 @@ namespace EmberRGB
                 board,
                 power,
                 capabilities,
+                pointers,
                 devices,
                 readings;
             SystemSpecInventory renderedInventory;
             readonly Expander catalogue;
+            readonly Button copyReport;
+            int pointerRequest;
+            PointingInventory pointerInventory;
+            MonitorSnapshot current;
+            DateTime renderedAt;
             readonly App app;
             readonly StackPanel results = new StackPanel();
 
@@ -118,16 +125,27 @@ namespace EmberRGB
                 };
                 back.Click += (s, e) => app.ReturnFromMonitoringDetails();
                 Body.Children.Add(back);
-                Body.Children.Add(app.MonitorLabel("Hardware diagnostics", 20));
+                var title = new DockPanel();
+                copyReport = new Button
+                {
+                    Content = "Copy compatibility report", IsEnabled = false,
+                    Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(8, 0, 0, 4)
+                };
+                copyReport.Click += (s, e) => CopyReport();
+                DockPanel.SetDock(copyReport, Dock.Right);
+                title.Children.Add(copyReport);
+                title.Children.Add(app.MonitorLabel("Detected hardware", 20));
+                Body.Children.Add(title);
                 status = Description();
                 Body.Children.Add(status);
                 Body.Children.Add(results);
                 processor = Section("Processor");
                 graphics = Section("Graphics");
                 board = Section("Motherboard & cooling");
-                power = Section("Power supply");
-                capabilities = Section("Device controls");
-                devices = Section("Device inventory");
+                power = Section("Power supply", "Sensor settings", "SettingsNav");
+                capabilities = Section("Lighting & cooling", "Device lighting", "LightingNav");
+                pointers = Section("Mice & touchpads", "Mouse settings", "MouseNav");
+                pointers.Text = "Reading Windows pointing-device inventory…";
                 readings = Description();
                 catalogue = new Expander
                 {
@@ -136,13 +154,24 @@ namespace EmberRGB
                     Foreground = app.window.Foreground,
                 };
                 results.Children.Add(catalogue);
+                devices = Section("Windows inventory");
                 Clear();
             }
 
             internal void Clear()
             {
+                current = null;
+                copyReport.IsEnabled = false;
+                copyReport.Content = "Copy compatibility report";
+                copyReport.ToolTip = null;
                 results.Visibility = Visibility.Collapsed;
                 status.Text = "Waiting for a fresh sample…";
+            }
+
+            internal void WaitForInventory()
+            {
+                Clear();
+                MonitorText(status, "Reading Windows hardware inventory and waiting for a matching sensor sample…");
             }
 
             TextBlock Description()
@@ -154,12 +183,30 @@ namespace EmberRGB
                 return text;
             }
 
-            TextBlock Section(string title)
+            TextBlock Section(string title, string action = null, string nav = null)
             {
                 var body = new StackPanel();
                 body.Children.Add(app.MonitorLabel(title, 15));
                 var text = Description();
                 body.Children.Add(text);
+                if (action != null)
+                {
+                    var open = new Button
+                    {
+                        Content = action + "  ›", HorizontalAlignment = HorizontalAlignment.Left,
+                        Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 0, 6)
+                    };
+                    open.Click += (s, e) =>
+                    {
+                        app.Find<Button>(nav).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        if (nav == "SettingsNav")
+                        {
+                            app.sensorExpander.IsExpanded = true;
+                            app.sensorExpander.BringIntoView();
+                        }
+                    };
+                    body.Children.Add(open);
+                }
                 // Detail cards are temporary. Keep them out of the dashboard's persistent layout list.
                 results.Children.Add(
                     new Border
@@ -172,6 +219,104 @@ namespace EmberRGB
                     }
                 );
                 return text;
+            }
+
+            internal async void RefreshPointers()
+            {
+                int request = ++pointerRequest;
+                try
+                {
+                    var inventory = await System.Threading.Tasks.Task.Run((Func<PointingInventory>)WindowsPointingDevices.Read);
+                    if (app.diagnosticView != this || request != pointerRequest)
+                        return;
+                    pointerInventory = inventory;
+                    RenderPointers();
+                }
+                catch (Exception)
+                {
+                    if (app.diagnosticView == this && request == pointerRequest)
+                    {
+                        pointerInventory = null;
+                        pointers.Text = "Windows pointing-device inventory unavailable. Refresh in Mouse settings.";
+                    }
+                }
+            }
+
+            void RenderPointers()
+            {
+                if (pointerInventory == null)
+                    return;
+                var lines = pointerInventory.Devices.Select(d => d.Caption + "  ·  "
+                    + (d.ViperReceiver ? (app.mouseState == null
+                        ? "Receiver detected. Wake the mouse and open Mouse settings." : "Onboard settings available")
+                    : d.Touchpad ? "Windows touchpad"
+                    : (d.Instance ?? "").IndexOf("VID_046D&PID_", StringComparison.OrdinalIgnoreCase) >= 0
+                        ? "Open Mouse settings to check HID++ readings."
+                        : d.WindowsBattery.HasValue ? "Battery available" : "Windows pointer settings"));
+                MonitorText(pointers, String.Join("\n", lines.DefaultIfEmpty(
+                    pointerInventory.Error == null ? "Windows reported no pointing devices." : "Windows pointer inventory unavailable.")));
+            }
+
+            void CopyReport()
+            {
+                var report = CompatibilityReport();
+                if (report == null)
+                    return;
+                try
+                {
+                    Clipboard.SetText(report);
+                    copyReport.Content = "Report copied";
+                    copyReport.ToolTip = "Copied hardware models, USB product IDs and available readings.";
+                }
+                catch (System.Runtime.InteropServices.ExternalException)
+                {
+                    copyReport.ToolTip = "Clipboard busy. Try again.";
+                }
+            }
+
+            internal string CompatibilityReport()
+            {
+                var s = current;
+                if (s == null || s.HardwareInventoryPending)
+                    return null;
+                var text = new System.Collections.Generic.List<string>
+                {
+                    "EmberRGB " + typeof(App).Assembly.GetName().Version + " hardware report",
+                    "Sample time " + renderedAt.ToString("yyyy-MM-dd HH:mm:ss zzz"),
+                    "CPU " + (renderedInventory != null && !String.IsNullOrEmpty(renderedInventory.CpuModel)
+                        ? renderedInventory.CpuModel : DeviceName(s.CpuName, "Processor")),
+                    "GPU " + DeviceName(s.GpuName, "Graphics"),
+                    "Board " + (renderedInventory == null ? "Unavailable from Windows inventory"
+                        : renderedInventory.BoardModel ?? "Unavailable from Windows inventory"),
+                    "CPU temperature " + Reading(s.CpuTemperature, "°C", s.CpuTemperatureSource, "Unavailable"),
+                    "CPU power " + Power(s, SensorMetric.CpuPower, s.CpuPower),
+                    "CPU fan " + Reading(s.CpuFan, "RPM", s.CpuFanSource, "Unavailable"),
+                    "GPU temperature " + Reading(s.GpuTemperature, "°C", s.GpuTemperatureSource, "Unavailable"),
+                    "GPU hotspot " + Reading(s.GpuHotspot, "°C", s.GpuHotspotSource, "Unavailable"),
+                    "GPU power " + Power(s, SensorMetric.GpuPower, s.GpuPower),
+                    "GPU core clock " + Reading(s.GpuClock, "MHz", s.GpuClockSource, "Unavailable"),
+                    "GPU fan " + Reading(s.GpuFan, "RPM", s.GpuFanSource, "Unavailable"),
+                    "Coolant input " + Reading(s.CoolantTemperature, "°C", s.CoolantSource, "Unavailable"),
+                    "PSU DC output " + Reading(s.PsuPowerOut, "W DC", s.PsuOutputSource,
+                        "Unavailable" + (String.IsNullOrEmpty(s.PsuDiagnostic) ? "" : " · " + s.PsuDiagnostic)),
+                };
+                var sources = s.Sensors.Where(r => r.HasValidValue && !String.IsNullOrWhiteSpace(r.Provider))
+                    .GroupBy(r => r.Provider, StringComparer.OrdinalIgnoreCase);
+                foreach (var group in sources)
+                    text.Add(group.Key + " · " + group.Count() + " available readings");
+                if (pointerInventory != null)
+                    foreach (var id in pointerInventory.Devices
+                        .Select(d => System.Text.RegularExpressions.Regex.Match(d.Instance ?? "",
+                            @"VID_[0-9A-F]{4}&PID_[0-9A-F]{4}", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Value)
+                        .Where(id => id.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+                        text.Add("Pointer USB ID " + id.ToUpperInvariant());
+                return String.Join(Environment.NewLine, text);
+            }
+
+            static string DeviceName(string name, string placeholder)
+            {
+                return String.IsNullOrWhiteSpace(name) || name == placeholder
+                    ? "Unavailable from Windows inventory" : name;
             }
 
             static string Reading(double? value, string unit, string source, string absent)
@@ -214,10 +359,18 @@ namespace EmberRGB
 
             internal void Render(MonitorSnapshot sample, SystemSpecInventory inventory, Settings settings)
             {
+                current = sample;
+                renderedAt = DateTime.Now;
+                if (sample.HardwareInventoryPending)
+                {
+                    WaitForInventory();
+                    return;
+                }
+                copyReport.IsEnabled = true;
                 results.Visibility = Visibility.Visible;
                 MonitorText(
                     status,
-                    DateTime.Now.ToString("HH:mm:ss")
+                    renderedAt.ToString("HH:mm:ss")
                         + "  ·  "
                         + (sample.SensorStatus ?? "No provider status reported")
                 );
@@ -229,12 +382,7 @@ namespace EmberRGB
                             ? "RGB  ·  No active devices. Refresh in Device lighting."
                             : "RGB  ·  " + app.deviceChecks.Count + " devices listed in Device lighting"
                     )
-                        + "\nMouse  ·  "
-                        + (
-                            app.mouseState == null
-                                ? "Windows pointer settings. Open Mouse to check device-specific support."
-                                : "DPI and polling settings available."
-                        )
+
                         + "\nCooling  ·  Readings only. Fan and pump control stays with your current controller."
                 );
                 var cpu = Reading(
@@ -288,11 +436,15 @@ namespace EmberRGB
                 MonitorText(board, (model ?? "Board model unavailable") + "\n" + fan + "\n" + coolant + help);
                 MonitorText(
                     power,
-                    Reading(
+                    (sample.PsuName == null ? "" : sample.PsuName + "\n")
+                    + Reading(
                         sample.PsuPowerOut,
                         "W DC",
                         sample.PsuOutputSource,
-                        "No DC output reported. A supported digital PSU and an available monitoring connection are required."
+                        String.IsNullOrEmpty(sample.PsuDiagnostic)
+                            ? "No DC output reported. Check that the PSU supports USB telemetry."
+                            : sample.PsuDiagnostic + (sample.PsuDiagnostic.StartsWith("No supported", StringComparison.Ordinal)
+                                ? ". If your PSU supports USB telemetry, check its USB cable." : ".")
                     )
                 );
                 RenderInventory(inventory);

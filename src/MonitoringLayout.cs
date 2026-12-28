@@ -228,8 +228,9 @@ namespace EmberRGB
                 monitorText[key].FontFamily = editorial ? monitoringSerif : window.FontFamily;
             foreach (var pair in editorialLoadGraphs)
                 pair.Value.Visibility = editorial ? Visibility.Visible : Visibility.Collapsed;
-            foreach (var key in new[] { "Cpu", "Gpu", "Memory" })
+            foreach (var key in new[] { "Cpu", "Gpu", "Memory", "StorageUsed" })
                 monitorMeters[key].Visibility = editorial ? Visibility.Collapsed : Visibility.Visible;
+            monitorText["StorageUsed"].FontFamily = editorial ? monitoringSerif : window.FontFamily;
             foreach (var key in new[] { "Cpu", "Gpu", "Memory" })
             {
                 monitorGaugeHosts[key].HorizontalAlignment = editorial
@@ -255,6 +256,8 @@ namespace EmberRGB
                 "Fastest core",
                 "CpuEClock",
                 "Fastest E-core",
+                "CpuAverageClock",
+                "Average core clock",
                 "CpuFan",
                 "Fan",
                 "CpuPower",
@@ -354,30 +357,42 @@ namespace EmberRGB
                 visible && !IsEditorialMonitoring ? Visibility.Visible : Visibility.Collapsed;
         }
 
+        readonly Dictionary<string, int> processorReadingSeenAt = new Dictionary<string, int>();
+
+        void ShowAvailableReading(string key, double? value, bool pinned = false)
+        {
+            int now = Environment.TickCount;
+            if (value.HasValue)
+                processorReadingSeenAt[key] = now;
+            int lastSeen;
+            OptionalReading(key, pinned || value.HasValue
+                || (processorReadingSeenAt.TryGetValue(key, out lastSeen) && WithinSensorGrace(now, lastSeen)));
+        }
+
         void UpdateOptionalMonitorRows()
         {
             var sample = monitorLast;
-            foreach (
-                string key in new[]
-                {
-                    "CpuTemperature",
-                    "CpuClock",
-                    "GpuTemperature",
-                    "GpuClock",
-                    "GpuMemoryClock",
-                }
-            )
-                OptionalReading(key, true);
-            OptionalReading("CpuEClock", sample != null && sample.CpuEClock.HasValue);
-            OptionalReading(
-                "CpuFan",
-                !String.IsNullOrEmpty(settings.CpuFanSensor) || (sample != null && sample.CpuFan.HasValue)
-            );
-            OptionalReading(
-                "GpuFan",
-                !String.IsNullOrEmpty(settings.GpuFanSensor) || (sample != null && sample.GpuFan.HasValue)
-            );
-            OptionalReading("GpuHotspot", true);
+            ShowAvailableReading("CpuTemperature", sample == null ? null : sample.CpuTemperature);
+            ShowAvailableReading("CpuClock", sample == null ? null : sample.CpuClock ?? sample.WindowsCpuClock);
+            ShowAvailableReading("CpuEClock", sample == null ? null : sample.CpuEClock);
+            int lastEfficiencyReading;
+            bool efficiencyMeasured = sample != null && sample.CpuEClock.HasValue
+                || (processorReadingSeenAt.TryGetValue("CpuEClock", out lastEfficiencyReading)
+                    && WithinSensorGrace(Environment.TickCount, lastEfficiencyReading));
+            if (efficiencyMeasured)
+            {
+                processorReadingSeenAt.Remove("CpuAverageClock");
+                OptionalReading("CpuAverageClock", false);
+            }
+            else
+                ShowAvailableReading("CpuAverageClock", sample != null && sample.CpuCoreClocks.Count > 1
+                    ? sample.CpuAverageClock : null);
+            ShowAvailableReading("CpuFan", sample == null ? null : sample.CpuFan, !String.IsNullOrEmpty(settings.CpuFanSensor));
+            ShowAvailableReading("GpuTemperature", sample == null ? null : sample.GpuTemperature);
+            ShowAvailableReading("GpuClock", sample == null ? null : sample.GpuClock);
+            ShowAvailableReading("GpuMemoryClock", sample == null ? null : sample.GpuMemoryClock);
+            ShowAvailableReading("GpuFan", sample == null ? null : sample.GpuFan, !String.IsNullOrEmpty(settings.GpuFanSensor));
+            ShowAvailableReading("GpuHotspot", sample == null ? null : sample.GpuHotspot);
             foreach (string device in new[] { "Cpu", "Gpu" })
             {
                 bool load = ShowProcessorMetric(device + "Load");
@@ -409,9 +424,9 @@ namespace EmberRGB
                 if (card != monitorSensorSettingsCard)
                     card.Padding = new Thickness(13, 9, 13, 9);
 
-            foreach (string key in new[] { "Cpu", "Gpu", "Memory" })
+            foreach (string key in new[] { "Cpu", "Gpu", "Memory", "StorageUsed" })
             {
-                bool memory = key == "Memory";
+                bool memory = key == "Memory" || key == "StorageUsed";
                 var gauge = monitorGaugeHosts[key];
                 gauge.Height = memory ? 36 : 66;
                 monitorGaugeLabels[key].Width = gauge.Width;

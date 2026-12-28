@@ -50,6 +50,17 @@ namespace EmberRGB
                     return MonitorBytes(value.Value) + "/s";
                 if (Unit == "%")
                     return Percent(value.Value, false);
+                if (Id == "SystemUptime")
+                {
+                    var uptime = TimeSpan.FromSeconds(value.Value);
+                    if (uptime.TotalDays >= 1)
+                        return uptime.Days + " d " + uptime.Hours + " h";
+                    if (uptime.TotalHours >= 1)
+                        return uptime.Hours + " h " + uptime.Minutes + " min";
+                    return uptime.Minutes + " min";
+                }
+                if (Id == "SystemProcessCount")
+                    return value.Value.ToString("0");
                 return value.Value.ToString(Unit == "°C" || Unit == "W" ? "0.#" : "0") + " " + Unit;
             }
         }
@@ -161,6 +172,10 @@ namespace EmberRGB
                 s => s.PsuPowerOut
             ),
             SlotMetric.Create("PsuInput", "PSU input", "W", "Power", "Power and cooling", s => s.PsuPowerIn),
+            SlotMetric.Create("SystemBattery", "System battery", "%", "Specs", "System", s => s.SystemBattery),
+            SlotMetric.Create("SystemUptime", "System uptime", "s", "Specs", "System", s => s.SystemUptime),
+            SlotMetric.Create("MemoryCommitted", "Memory committed", "B", "Memory", "Memory", s => s.MemoryCommitted),
+            SlotMetric.Create("SystemProcessCount", "Running processes", "", "Specs", "System", s => s.SystemProcessCount),
             SlotMetric.Create(
                 "Coolant",
                 "Coolant · water in",
@@ -179,7 +194,13 @@ namespace EmberRGB
             slotValues = new TextBlock[2];
         readonly SlotMetric[] displayedMetrics = new SlotMetric[2],
             savedMetrics = new SlotMetric[2];
-        readonly bool[] preferredSeen = new bool[2];
+        readonly int[] automaticSeenAt = new int[2];
+        readonly SlotMetric[] automaticShown = new SlotMetric[2];
+
+        internal static bool WithinSensorGrace(int now, int lastSeen)
+        {
+            return unchecked((uint)(now - lastSeen)) < 8000;
+        }
 
         static SlotMetric DriveMetric(string id, string volume, bool free)
         {
@@ -223,7 +244,7 @@ namespace EmberRGB
                 id,
                 setting.Label,
                 setting.Unit,
-                "Specs",
+                key.StartsWith(CorsairPsuSource.Provider + ":", StringComparison.Ordinal) ? "Power" : "Specs",
                 key.StartsWith("LibreHardwareMonitor:", StringComparison.Ordinal)
                     ? "LibreHardwareMonitor"
                     : "Sensor readings",
@@ -246,12 +267,38 @@ namespace EmberRGB
             );
         }
 
+        // Persist only descriptors in memory. SavedMetric always resolves a live sample.
+        readonly Dictionary<string, SlotMetric> psuChoices = new Dictionary<string, SlotMetric>();
+        string psuChoiceDevice;
+
+        void RememberPsuChoices(MonitorSnapshot sample)
+        {
+            foreach (var row in sample.Sensors)
+            {
+                if (row.Provider != CorsairPsuSource.Provider || !row.HasValidValue)
+                    continue;
+                if (psuChoiceDevice != row.Device)
+                {
+                    psuChoiceDevice = row.Device;
+                    psuChoices.Clear();
+                }
+                if (row.Metric == SensorMetric.Unknown && !psuChoices.ContainsKey(row.Key))
+                    psuChoices[row.Key] = SavedMetric(new MetricSlotSetting
+                    {
+                        Id = "Sensor:" + row.Key, Label = row.Label + " · " + row.Sensor, Unit = row.Unit
+                    });
+            }
+        }
+
         IEnumerable<SlotMetric> MetricChoices(MonitorSnapshot sample)
         {
             foreach (var metric in SlotMetrics)
                 yield return metric;
             if (sample == null)
                 yield break;
+            if (psuChoices.Count > 0 && sample.Sensors.Any(r => r.Device == psuChoiceDevice && r.HasValidValue))
+                foreach (var choice in psuChoices.Values)
+                    yield return choice;
             foreach (var disk in sample.Disks)
             {
                 yield return DriveMetric("Free:" + disk.Name, disk.Name, true);
@@ -259,7 +306,7 @@ namespace EmberRGB
             }
             foreach (
                 var sensor in sample
-                    .Sensors.Where(r => !String.IsNullOrEmpty(r.Key) && r.HasValidValue)
+                    .Sensors.Where(r => !String.IsNullOrEmpty(r.Key) && r.HasValidValue && !psuChoices.ContainsKey(r.Key))
                     .GroupBy(r => r.Key, StringComparer.Ordinal)
                     .Where(group => group.Count() == 1)
                     .Select(group => group.First())
@@ -269,34 +316,48 @@ namespace EmberRGB
                     new MetricSlotSetting
                     {
                         Id = "Sensor:" + sensor.Key,
-                        Label = sensor.Label + " · " + sensor.Sensor,
+                        Label = settings.FanName(sensor.Key, sensor.Label) + " · " + sensor.Sensor,
                         Unit = sensor.Unit,
                     }
                 );
             }
         }
 
-        SlotMetric AutomaticSlot(int slot, MonitorSnapshot sample)
+        // Automatic candidates are intentionally separate from the complete manual picker.
+        // Common dashboard readings such as CPU package power and chassis RPM remain manual choices.
+        static readonly string[][] AutomaticCandidates =
         {
-            if (slot == 0)
-            {
-                if (sample.PsuPowerOut.HasValue || sample.PsuPowerIn.HasValue)
-                    preferredSeen[slot] = true;
-                if (preferredSeen[slot])
-                    return SlotById[
-                        !sample.PsuPowerOut.HasValue && sample.PsuPowerIn.HasValue ? "PsuInput" : "PsuOutput"
-                    ];
-                return SlotById[
-                    sample.CpuClock.HasValue ? "CpuClock"
-                    : sample.WindowsCpuClock.HasValue ? "WindowsCpuClock"
-                    : "Cpu"
-                ];
-            }
-            if (sample.CoolantTemperature.HasValue)
-                preferredSeen[slot] = true;
-            if (preferredSeen[slot])
-                return SlotById["Coolant"];
-            return SlotById[sample.GpuMemoryAllocated.HasValue ? "GpuMemoryAllocated" : "MemoryAvailable"];
+            new[] { "PsuOutput", "PsuInput", "SystemBattery", "SystemUptime", "MemoryCommitted", "SystemProcessCount" },
+            new[] { "Coolant", "SystemUptime", "MemoryCommitted", "SystemProcessCount", "SystemBattery" }
+        };
+
+        SlotMetric AutomaticSlot(int slot, MonitorSnapshot sample, SlotMetric reserved)
+        {
+            int now = Environment.TickCount;
+            SlotMetric next = null;
+            foreach (string id in AutomaticCandidates[slot])
+                if ((reserved == null || reserved.Id != id) && SlotById[id].Read(sample).HasValue)
+                {
+                    next = SlotById[id];
+                    break;
+                }
+
+            var previous = automaticShown[slot];
+            if (previous != null && previous != next && (reserved == null || reserved.Id != previous.Id)
+                && !previous.Read(sample).HasValue && WithinSensorGrace(now, automaticSeenAt[slot]))
+                return previous;
+            if (next != null)
+                automaticSeenAt[slot] = now;
+            automaticShown[slot] = next;
+            return next;
+        }
+
+        void RenderDashboardSlots(MonitorSnapshot sample)
+        {
+            var first = savedMetrics[0] ?? AutomaticSlot(0, sample, savedMetrics[1]);
+            var second = savedMetrics[1] ?? AutomaticSlot(1, sample, first);
+            RenderMetricSlot(0, sample, first);
+            RenderMetricSlot(1, sample, second);
         }
 
         void SelectSlot(int slot, SlotMetric metric, bool save)
@@ -315,8 +376,9 @@ namespace EmberRGB
             else
                 settings.SecondMetric = setting;
             savedMetrics[slot] = metric;
+            automaticShown[slot] = null;
             if (monitorLast != null)
-                RenderMetricSlot(slot, monitorLast);
+                RenderDashboardSlots(monitorLast);
             if (save)
                 SaveSettings();
         }
@@ -493,24 +555,26 @@ namespace EmberRGB
             return card;
         }
 
-        void RenderMetricSlot(int slot, MonitorSnapshot sample)
+        void RenderMetricSlot(int slot, MonitorSnapshot sample, SlotMetric metric)
         {
-            var metric = savedMetrics[slot] ?? AutomaticSlot(slot, sample);
             displayedMetrics[slot] = metric;
             string title =
-                metric.Id == "PsuInput" && sample.PsuPowerInEstimated ? "PSU input · est." : metric.Label;
-            if (metric.Id == "MemoryDataRate" && sample.MemoryDataRateSource == "Firmware configuration")
+                metric == null ? "Automatic"
+                : metric.Id == "PsuInput" && sample.PsuPowerInEstimated ? "PSU input · est." : metric.Label;
+            if (metric != null && metric.Id.StartsWith("Sensor:", StringComparison.Ordinal) && metric.Unit == "RPM")
+                title = settings.FanName(metric.Id.Substring(7), title);
+            if (metric != null && metric.Id == "MemoryDataRate" && sample.MemoryDataRateSource == "Firmware configuration")
                 title = "Configured RAM rate";
             MonitorText(slotLabels[slot], title);
             slotLabels[slot].ToolTip = title;
-            MonitorText(slotValues[slot], metric.Display(metric.Read(sample)));
+            MonitorText(slotValues[slot], metric == null ? "—" : metric.Display(metric.Read(sample)));
             var card = slot == 0 ? monitorPowerCard : monitorWaterCard;
             string detail = title + " · " + slotValues[slot].Text;
-            if (metric.Id == "PsuOutput" && !String.IsNullOrEmpty(sample.PsuOutputSource))
+            if (metric != null && metric.Id == "PsuOutput" && !String.IsNullOrEmpty(sample.PsuOutputSource))
                 detail += " · " + sample.PsuOutputSource;
             if (!Equals(card.ToolTip, detail))
                 card.ToolTip = detail;
-            string accessibility = title + " details";
+            string accessibility = metric == null ? "Automatic metric details" : title + " details";
             if (AutomationProperties.GetName(card) != accessibility)
                 AutomationProperties.SetName(card, accessibility);
         }
