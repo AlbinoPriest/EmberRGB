@@ -66,10 +66,11 @@ namespace EmberRGB
                 card.Padding = new Thickness(12, 7, 12, 7);
             foreach (var pair in monitorGaugeHosts)
             {
-                int size = pair.Key == "Memory" ? (dense ? 88 : 96) : (dense ? 100 : 112);
+                bool compactGauge = pair.Key == "Memory" || pair.Key == "StorageUsed";
+                int size = compactGauge ? (dense ? 88 : 96) : (dense ? 100 : 112);
                 pair.Value.Width = pair.Value.Height = size;
                 monitorMeters[pair.Key].Width = monitorMeters[pair.Key].Height = size;
-                monitorText[pair.Key].FontSize = pair.Key == "Memory" ? 22 : 24;
+                monitorText[pair.Key].FontSize = compactGauge ? 22 : 24;
                 monitorGaugeLabels[pair.Key].Width = monitorGaugeLabels[pair.Key].Height = size - 28;
                 monitorGaugeLabels[pair.Key].VerticalAlignment = VerticalAlignment.Center;
             }
@@ -77,7 +78,7 @@ namespace EmberRGB
             foreach (string key in new[] { "Cpu", "Gpu" })
             foreach (
                 string suffix in key == "Cpu"
-                    ? new[] { "Temperature", "Clock", "EClock", "Fan" }
+                    ? new[] { "Temperature", "Clock", "EClock", "AverageClock", "Fan" }
                     : new[] { "Temperature", "Hotspot", "Clock", "MemoryClock", "Fan" }
             )
             {

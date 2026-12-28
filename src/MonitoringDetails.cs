@@ -631,6 +631,22 @@ namespace EmberRGB
             detailExtra = new StackPanel();
             body.Children.Add(detailExtra);
             detailBoardReadings = null;
+            detailLibreReadings = null;
+            detailLibreSection = null;
+            if (key == "Cpu" || key == "Gpu")
+            {
+                detailLibreReadings = MonitorLabel("", 12);
+                detailLibreReadings.TextWrapping = TextWrapping.Wrap;
+                detailLibreSection = new Expander
+                {
+                    Header = "Additional LibreHardwareMonitor readings",
+                    Foreground = window.Foreground,
+                    Content = detailLibreReadings,
+                    Margin = new Thickness(0, 3, 0, 6),
+                    Visibility = Visibility.Collapsed
+                };
+                detailExtra.Children.Add(detailLibreSection);
+            }
             if (key == "Coolant")
             {
                 detailBoardReadings = MonitorLabel("", 13);
@@ -674,6 +690,25 @@ namespace EmberRGB
             if (monitorLast != null)
                 RenderMonitoringDetails(monitorLast);
             MonitoringVisibility();
+        }
+
+        Expander detailLibreSection;
+        TextBlock detailLibreReadings;
+
+        void RenderAdditionalLibreReadings(MonitorSnapshot sample, bool gpu)
+        {
+            if (detailLibreSection == null)
+                return;
+            var rows = sample.Sensors.Where(r => r.Provider == LibreHardwareSensorMapper.Provider
+                && (r.Metric == SensorMetric.Unknown || gpu && r.Metric == SensorMetric.Fan)
+                && r.HasValidValue
+                && (gpu ? r.IsLuidBound
+                    : r.Device != null && (r.Device.StartsWith("/intelcpu/", StringComparison.Ordinal)
+                        || r.Device.StartsWith("/amdcpu/", StringComparison.Ordinal))));
+            detailLibreSection.Visibility = rows.Any() ? Visibility.Visible : Visibility.Collapsed;
+            if (detailLibreSection.IsExpanded)
+                MonitorText(detailLibreReadings, String.Join("\n", rows.OrderBy(r => r.Unit).ThenBy(r => r.Label)
+                    .Select(r => r.Label + "   " + r.Value.ToString("0.##") + " " + r.Unit)));
         }
 
         void ReturnFromMonitoringDetails()
@@ -803,7 +838,10 @@ namespace EmberRGB
                                 + " W."
                             : "AC input is unavailable."
                     )
-                    + " This is not a wall-meter measurement.";
+                    + " This is not a wall-meter measurement."
+                    + String.Concat(sample.Sensors.Where(r => r.Provider == CorsairPsuSource.Provider
+                        && r.Metric == SensorMetric.Unknown && r.HasValidValue)
+                        .Select(r => "\n" + r.Label + "   " + r.Value.ToString("0.##") + " " + r.Unit));
             else if (monitoringDetailKey == "Coolant")
             {
                 bool coolingAvailable = sample.Sensors.Any(IsCoolingDetailReading);
@@ -825,6 +863,7 @@ namespace EmberRGB
                     )
                     + "\nCPU is whole-machine busy time. RAM is private resident memory. Traffic requires app network details. This view follows the selected PIDs; exited PIDs are retired and newly launched processes are not added. PID reuse by the same executable between samples remains a sampling limitation.";
             }
+            RenderAdditionalLibreReadings(sample, monitoringDetailKey == "Gpu");
             if (detailBoardReadings != null && monitoringDetailKey == "Coolant")
             {
                 var board = sample.Sensors.Where(IsCoolingDetailReading).ToArray();
@@ -835,7 +874,7 @@ namespace EmberRGB
                     String.Join(
                         "\n",
                         board.Select(r =>
-                            r.Label
+                            settings.FanName(r.Key, r.Label)
                             + "   "
                             + r.Value.ToString(r.Unit == "RPM" ? "0" : "0.#")
                             + " "
@@ -865,6 +904,10 @@ namespace EmberRGB
             }
             if (monitoringDetailKey == "Gpu" && sample.GpuFanSource != null)
                 summary += "\nFan · " + sample.GpuFanSource;
+            if (monitoringDetailKey == "Gpu" && sample.LibreGpuSampleAt.HasValue)
+                summary += "\nLibreHardwareMonitor · sampled "
+                    + sample.LibreGpuSampleAt.Value.ToLocalTime().ToString("HH:mm:ss")
+                    + " · " + LibreCpuSource.GpuIntervalSeconds + " second refresh";
             if (monitoringDetailKey == "Cpu" || monitoringDetailKey == "Gpu")
                 summary += "\n" + sample.SensorStatus;
             if (monitoringDetailKey == "Gpu" && !String.IsNullOrEmpty(sample.GpuDiagnostic))
@@ -943,7 +986,8 @@ namespace EmberRGB
             if (monitoringDetailKey == "Cpu")
                 overview = sample.CpuName + " · " + OverviewClockCaption(sample);
             else if (monitoringDetailKey == "Network")
-                overview = "Ethernet & Wi-Fi · Live adapter traffic";
+                overview = sample.Links.Count == 0 ? "Ethernet & Wi-Fi · Live adapter traffic"
+                    : String.Join("\n", sample.Links.Select(l => DescribeLink(l, true)));
             else if (monitoringDetailKey == "Storage")
                 overview = "Capacity and used space across your fixed drives.";
             else if (monitoringDetailKey == "Process")

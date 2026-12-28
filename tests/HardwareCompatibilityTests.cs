@@ -514,8 +514,95 @@ class HardwareCompatibilityTests
         }
     }
 
+    static void CheckPointers()
+    {
+        var hid = new HidInfo { Vid=0x046d, Pid=0xc123, UsagePage=0xff43, Usage=2, InputLength=20, OutputLength=20 };
+        Check(PointerTelemetry.Compatible(hid, "VID_046D&PID_C123"), "HID++ long collection");
+        Check(!PointerTelemetry.Compatible(hid, "VID_046D&PID_C124"), "Wrong PID");
+        hid.UsagePage = 1;
+        Check(!PointerTelemetry.Compatible(hid, "VID_046D&PID_C123"), "Standard collection");
+        byte kind = 3, percent = 0;
+        bool legacy = false, extended = false, malformedMotion = false;
+        Func<byte[],byte[]> exchange = q =>
+        {
+            Check(q.Length == 20 && q[0] == 17 && (q[3]&15) != 0, "Invalid HID++ request");
+            var r = new byte[20];
+            Array.Copy(q,r,4);
+            switch (q[2]*16 + (q[3]>>4))
+            {
+                case 1: r[4]=2; r[6]=q[6]; break;
+                case 0:
+                    switch(q[4]*256+q[5])
+                    {
+                        case 5: r[4]=1; break;
+                        case 0x1004: if(!legacy) r[4]=2; break;
+                        case 0x1000: r[4]=5; break;
+                        case 0x2201: r[4]=3; break;
+                        case 0x8060: r[4]=4; break;
+                        case 0x2202: if (extended) r[4]=6; break;
+                        case 0x8061: if (extended) r[4]=7; break;
+                        default: throw new Exception("Unexpected lookup");
+                    }
+                    break;
+                case 18: r[4]=kind; break;
+                case 16: r[4]=3; break;
+                case 17: Encoding.ASCII.GetBytes("G99").CopyTo(r,4); break;
+                case 32: r[5]=2; break;
+                case 33: case 80: r[4]=percent; r[6]=1; break;
+                case 50: r[5]=6; r[6]=64; break;
+                case 65: r[4]=2; break;
+                case 97: r[6]=1; break; // independent Y axis
+                case 101: // default X 1600, current Y 800
+                    r[4] = malformedMotion ? (byte)1 : (byte)0;
+                    r[7]=6; r[8]=64; r[9]=3; r[10]=32;
+                    break;
+                case 114: r[4]=malformedMotion ? (byte)0xff : (byte)6; break;
+                default: throw new Exception("Unexpected HID++ function");
+            }
+            return r;
+        };
+        var m = PointerTelemetry.Query(exchange,1,true);
+        Check(m.Name=="G99" && m.Percent==0 && m.Charging && m.Dpi==1600 && m.ReportHz==500, "Mouse readings");
+        extended = true;
+        m = PointerTelemetry.Query(exchange, 1, true);
+        Check(m.Dpi == 1600 && m.DpiY == 800 && m.ReportHz == 8000, "Extended DPI and polling rate");
+        Check(!PointerTelemetry.Query(exchange, 1, false).ReportHz.HasValue, "Header stays battery-only");
+        malformedMotion = true;
+        m = PointerTelemetry.Query(exchange, 1, true);
+        Check(m.Dpi == 1600 && !m.DpiY.HasValue && m.ReportHz == 500, "Extended telemetry falls back to legacy");
+        extended = false;
+        percent=101;
+        Check(!PointerTelemetry.Query(exchange,1,false).Percent.HasValue,"Invalid charge");
+        legacy=true; percent=74;
+        Check(PointerTelemetry.Query(exchange,1,false).Percent==74,"Legacy battery");
+        kind=0;
+        Check(PointerTelemetry.Query(exchange,1,false)==null,"Keyboard response");
+        Check(PointerTelemetry.Query(q=>new byte[7],1,false)==null,"Short response");
+        Check(PointerTelemetry.Query(q=>{var r=exchange(q);r[1]=2;return r;},1,false)==null,"Wrong receiver slot");
+        var receiver = PointerTelemetry.ReadSlots(q =>
+        {
+            if (q[1] == 0xff || q[1] == 2 || q[1] == 4)
+                return null;
+            kind = q[1] == 3 ? (byte)0 : (byte)3;
+            percent = (byte)(q[1] * 10);
+            return exchange(q);
+        }, true).ToArray();
+        Check(receiver.Select(p => p.Percent).SequenceEqual(new int?[] {10, 50, 60}),
+            "Receiver skipped sleeping devices, rejected keyboards and kept slots separate");
+        var bluetooth = new PointingInventory(new[] {
+            new PointingDevice { Name = "Mouse A", Instance = "BT-A", WindowsBattery = 61 },
+            new PointingDevice { Name = "Mouse B", Instance = "BT-B", WindowsBattery = 80 },
+            new PointingDevice { Name = "Touchpad", Instance = "PAD", Touchpad = true },
+        });
+        Check(PointerTelemetry.ReadAll(bluetooth, true).Count == 2
+            && PointerTelemetry.Read(bluetooth, false) == null, "Several pointers do not block individual batteries");
+        Check(!PointerTelemetry.SameContainer("00000000-0000-0000-ffff-ffffffffffff",
+            "00000000-0000-0000-ffff-ffffffffffff"), "System container cannot establish physical identity");
+    }
+
     static int Main()
     {
+        CheckPointers();
         string folder = Path.Combine(Path.GetTempPath(), "EmberRGB-Headers-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -575,7 +662,7 @@ class HardwareCompatibilityTests
                 "Only the official MSI service command is accepted"
             );
             Console.WriteLine(
-                "PASS: pointer inventory and speed, Bluetooth attribution, generic SDK discovery, explicit selection and readback, physical header persistence and ownership."
+                "PASS: Logitech HID++ telemetry, pointer inventory and speed, Bluetooth attribution, generic SDK discovery, explicit selection and readback, physical header persistence and ownership."
             );
             return 0;
         }

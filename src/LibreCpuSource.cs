@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -18,7 +19,16 @@ namespace EmberRGB
         Type hardwareInterface,
             sensorInterface;
         bool catalogMode,
-            cpuEnabled;
+            cpuEnabled, gpuEnabled;
+        string gpuIdentity, failedGpuIdentity;
+        DateTime retryGpuAt;
+        internal const int GpuIntervalSeconds = 3;
+        readonly Stopwatch sensorClock = Stopwatch.StartNew();
+        double nextGpuSample;
+        List<SensorReading> gpuSample;
+        DateTime? gpuSampleAt;
+
+        internal DateTime? GpuSampleAt { get { return gpuSampleAt; } }
         readonly bool cpuOnly;
 
         internal LibreCpuSource(bool cpuOnly = false)
@@ -91,17 +101,25 @@ namespace EmberRGB
             string expected,
             int packages,
             bool catalog,
-            bool includeCpu = true
+            bool includeCpu = true,
+            string gpuModel = null,
+            uint gpuVendor = 0,
+            string gpuLuid = null
         )
         {
             var found = new List<SensorReading>();
             string package = includeCpu ? PackagePath(expected, packages) : null;
             bool useCpu = package != null;
-            if (!catalog && !useCpu)
+            string gpuKind = GpuKind(gpuVendor);
+            bool useGpu = !cpuOnly && gpuKind != null
+                && !String.IsNullOrWhiteSpace(gpuModel) && !String.IsNullOrWhiteSpace(gpuLuid)
+                && (failedGpuIdentity != gpuLuid || DateTime.UtcNow >= retryGpuAt);
+            if (!catalog && !useCpu && !useGpu)
                 return found;
             try
             {
-                if (computer != null && (catalogMode != catalog || cpuEnabled != useCpu))
+                if (computer != null && (catalogMode != catalog || gpuEnabled != useGpu
+                    || (useGpu && gpuIdentity != gpuLuid)))
                     Dispose();
                 if (computer == null)
                 {
@@ -120,15 +138,32 @@ namespace EmberRGB
                         assembly.GetType("LibreHardwareMonitor.Hardware.Computer", true)
                     );
                     computer.IsCpuEnabled = useCpu;
+                    // The pinned parameterless Computer uses empty transient settings.
+                    // In this mode GPU fan controls stay Undefined throughout open and close.
+                    computer.IsGpuEnabled = useGpu;
                     computer.IsNetworkEnabled = catalog && !cpuOnly;
                     computer.IsStorageEnabled = catalog && !cpuOnly;
                     computer.IsBatteryEnabled = catalog && !cpuOnly;
                     computer.Open();
                     catalogMode = catalog;
                     cpuEnabled = useCpu;
+                    gpuEnabled = useGpu;
+                    gpuIdentity = gpuLuid;
+                }
+                else if (useCpu && !cpuEnabled)
+                {
+                    // A missed protected sample can enable local CPU discovery once.
+                    // A successful next sample skips local CPU updates without reopening other groups.
+                    computer.IsCpuEnabled = true;
+                    cpuEnabled = true;
                 }
                 var hardware = ((System.Collections.IEnumerable)computer.Hardware).Cast<object>().ToArray();
-                int cpuCount = hardware.Count(h => Kind(h) == "Cpu");
+                int cpuCount = useCpu ? hardware.Count(h => Kind(h) == "Cpu") : 0;
+                var matchingGpu = useGpu
+                    ? hardware.Where(h => Kind(h) == gpuKind
+                        && String.Equals((string)Get(hardwareInterface, h, "Name"), gpuModel,
+                            StringComparison.OrdinalIgnoreCase)).Take(2).ToArray()
+                    : new object[0];
                 foreach (var device in hardware)
                 {
                     string kind = Kind(device);
@@ -142,9 +177,21 @@ namespace EmberRGB
                         )
                     )
                         continue;
-                    if (kind != "Cpu" && !catalog)
-                        continue;
-                    Collect(device, kind, name, catalog, found);
+                    if (kind.StartsWith("Gpu", StringComparison.Ordinal))
+                    {
+                        if (matchingGpu.Length != 1 || !Object.ReferenceEquals(device, matchingGpu[0]))
+                            continue;
+                        if (gpuSample == null || sensorClock.Elapsed.TotalSeconds >= nextGpuSample)
+                        {
+                            gpuSample = new List<SensorReading>();
+                            Collect(device, kind, name, catalog, gpuSample, gpuLuid);
+                            gpuSampleAt = gpuSample.Count == 0 ? (DateTime?)null : DateTime.UtcNow;
+                            nextGpuSample = sensorClock.Elapsed.TotalSeconds + GpuIntervalSeconds;
+                        }
+                        found.AddRange(gpuSample);
+                    }
+                    else if (kind == "Cpu" || catalog)
+                        Collect(device, kind, name, catalog, found);
                 }
                 return found
                     .GroupBy(r => r.Key, StringComparer.Ordinal)
@@ -155,7 +202,25 @@ namespace EmberRGB
             catch (Exception e)
             {
                 Dispose();
+                if (useGpu)
+                {
+                    // A driver or group initialization failure must not take the other groups down.
+                    failedGpuIdentity = gpuLuid;
+                    retryGpuAt = DateTime.UtcNow.AddSeconds(30);
+                    return ReadSensors(expected, packages, catalog, includeCpu);
+                }
                 throw new IOException("LibreHardwareMonitor readings unavailable.", e);
+            }
+        }
+
+        internal static string GpuKind(uint vendor)
+        {
+            switch (vendor)
+            {
+                case 0x10de: return "GpuNvidia";
+                case 0x1002: return "GpuAmd";
+                case 0x8086: return "GpuIntel";
+                default: return null;
             }
         }
 
@@ -175,29 +240,22 @@ namespace EmberRGB
                 && (float)reported != (float)timestampClock;
         }
 
-        void Collect(object device, string kind, string name, bool catalog, List<SensorReading> results)
+        void Collect(object device, string kind, string name, bool catalog, List<SensorReading> results,
+            string gpuLuid = null)
         {
-            var readable = new List<object>();
-            foreach (
-                object sensor in (System.Collections.IEnumerable)Get(hardwareInterface, device, "Sensors")
-            )
+            var valueProperty = sensorInterface.GetProperty("Value");
+            var timeWindow = sensorInterface.GetProperty("ValuesTimeWindow");
+            var reset = new HashSet<object>();
+            foreach (object sensor in (System.Collections.IEnumerable)Get(hardwareInterface, device, "Sensors"))
             {
-                string type = Get(sensorInterface, sensor, "SensorType").ToString();
-                string label = (string)Get(sensorInterface, sensor, "Name");
-                if (!catalog && type != "Temperature")
-                    continue;
                 var value = sensor.GetType().GetProperty("Value");
-                if (
-                    value == null
-                    || value.PropertyType != typeof(float?)
-                    || value.GetSetMethod() == null
-                    || value.DeclaringType.FullName != "LibreHardwareMonitor.Hardware.Sensor"
-                )
+                if (value == null || value.PropertyType != typeof(float?) || value.GetSetMethod() == null
+                    || value.DeclaringType.FullName != "LibreHardwareMonitor.Hardware.Sensor")
                     continue;
-                // Reset only managed sample state. If Update skips the sensor, it stays null.
-                sensorInterface.GetProperty("ValuesTimeWindow").SetValue(sensor, TimeSpan.Zero, null);
+                // Clear managed sample state only. A sensor skipped by Update remains unavailable.
+                timeWindow.SetValue(sensor, TimeSpan.Zero, null);
                 value.SetValue(sensor, null, null);
-                readable.Add(sensor);
+                reset.Add(sensor);
             }
             try
             {
@@ -209,15 +267,23 @@ namespace EmberRGB
             }
             string deviceId = Get(hardwareInterface, device, "Identifier").ToString();
             double timestampClock = 0;
-            if (deviceId.StartsWith("/intelcpu/", StringComparison.Ordinal) && catalog)
+            if (deviceId.StartsWith("/intelcpu/", StringComparison.Ordinal))
             {
                 var frequency = device.GetType().GetProperty("TimeStampCounterFrequency");
                 if (frequency != null && frequency.PropertyType == typeof(double))
                     timestampClock = (double)frequency.GetValue(device, null);
             }
-            foreach (var sensor in readable)
+            foreach (object sensor in (System.Collections.IEnumerable)Get(hardwareInterface, device, "Sensors"))
             {
-                object sample = Get(sensorInterface, sensor, "Value");
+                if (!reset.Contains(sensor))
+                {
+                    // LHM activates some sensors for the first time during a successful update.
+                    // Only the pinned managed Sensor type can join the live sample.
+                    var property = sensor.GetType().GetProperty("Value");
+                    if (property == null || property.DeclaringType.FullName != "LibreHardwareMonitor.Hardware.Sensor")
+                        continue;
+                }
+                object sample = valueProperty.GetValue(sensor, null);
                 if (sample == null)
                     continue;
                 string type = Get(sensorInterface, sensor, "SensorType").ToString();
@@ -253,6 +319,7 @@ namespace EmberRGB
                         HardwareType = kind,
                         HardwareIdentifier = deviceId,
                         HardwareName = name,
+                        AdapterLuid = gpuLuid,
                         SensorType = type,
                         Identifier = id,
                         Name = label,
@@ -260,7 +327,8 @@ namespace EmberRGB
                     }
                 );
                 string unit;
-                if (row == null && catalog && Units.TryGetValue(type, out unit))
+                if (row == null && catalog && Units.TryGetValue(type, out unit)
+                    && (gpuLuid == null || LibreHardwareSensorMapper.AcceptsGraphicsValue(type, label, value)))
                     row = new SensorReading
                     {
                         Key = LibreHardwareSensorMapper.Provider + ":" + id,
@@ -272,7 +340,21 @@ namespace EmberRGB
                         Value = value,
                     };
                 if (row != null && row.HasValidValue)
+                {
+                    if (gpuLuid != null)
+                    {
+                        // Numbered LHM GPU identifiers can move after a hardware change.
+                        // Preserve the model in saved raw-sensor keys and the selected LUID in live rows.
+                        if (!id.StartsWith(deviceId + "/", StringComparison.Ordinal))
+                            continue;
+                        row.Key = LibreHardwareSensorMapper.Provider + ":gpu/" + kind
+                            + "/" + Normalize(name) + id.Substring(deviceId.Length);
+                        row.Device = gpuLuid;
+                        row.GpuModel = name;
+                        row.IsLuidBound = true;
+                    }
                     results.Add(row);
+                }
             }
         }
 
@@ -314,6 +396,8 @@ namespace EmberRGB
             finally
             {
                 computer = null;
+                gpuSample = null;
+                gpuSampleAt = null;
                 AppDomain.CurrentDomain.AssemblyResolve -= Resolve;
             }
         }

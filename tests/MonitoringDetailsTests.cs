@@ -262,6 +262,13 @@ namespace EmberRGB
             app.ConfigureMonitoringDetails();
             app.ConfigureSystemSpecs();
             app.ConfigureShell();
+            var hardware = new HardwareDiagnostics(app, false);
+            var sizingFixture = new MonitorSnapshot { CpuName = "Fixture processor", PsuPowerOut = 0 };
+            hardware.Render(sizingFixture, new SystemSpecInventory { BoardModel = "Fixture mainboard" }, app.settings);
+            hardware.Body.Measure(new Size(650, Double.PositiveInfinity));
+            DetailCheck(hardware.Body.DesiredSize.Width <= 650 && hardware.Body.DesiredSize.Height > 0,
+                "Detected hardware should fit a compact window and accept a stopped device reading.");
+            hardware.Clear();
             var fixture = new MonitorSnapshot
             {
                 Cpu = 12,

@@ -28,7 +28,7 @@ namespace EmberRGB
         CheckBox sceneSteam;
         Button sceneActivate,
             sceneRemoveLink;
-        WrapPanel quickScenes;
+        ComboBox quickScenes;
         Border quickSceneCard;
         SceneProfile selectedScene;
         string activeScene,
@@ -861,20 +861,67 @@ namespace EmberRGB
 
         void RefreshQuickScenes()
         {
-            if (quickScenes == null || settings.Scenes == null)
+            if (quickScenes == null)
                 return;
-            quickScenes.Children.Clear();
-            foreach (var scene in settings.Scenes.Where(SceneHasValues))
+            var available = (settings.Scenes ?? Enumerable.Empty<SceneProfile>()).Where(SceneHasValues).ToList();
+            quickScenes.Items.Clear();
+            quickSceneCard.Visibility = available.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (available.Count != 0)
             {
-                var chosen = scene;
-                SceneButton(
-                    quickScenes,
-                    scene.Name + (scene.Name == activeScene ? " ✓" : ""),
-                    async () => await ActivateManualScene(chosen)
-                );
+                var active = available.FirstOrDefault(scene => scene.Name == activeScene);
+                if (active == null)
+                {
+                    var prompt = new ComboBoxItem { Content = "Choose a scene", IsEnabled = false };
+                    quickScenes.Items.Add(prompt);
+                    quickScenes.SelectedItem = prompt;
+                }
+                foreach (var scene in available)
+                {
+                    bool current = Object.ReferenceEquals(scene, active);
+                    var item = new ComboBoxItem
+                    {
+                        Content = scene.Name + (current ? " ✓" : ""),
+                        Tag = scene,
+                        ToolTip = scene.Name,
+                    };
+                    quickScenes.Items.Add(item);
+                    if (current)
+                        quickScenes.SelectedItem = item;
+                }
             }
-            quickSceneCard.Visibility =
-                quickScenes.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            UpdateQuickSceneAction();
+        }
+
+        void UpdateQuickSceneAction()
+        {
+            var run = Quick<Button>("QuickSceneRun");
+            if (run == null)
+                return;
+            quickScenes.IsEnabled = !busy && !sceneOperating;
+            var selection = quickScenes.SelectedItem as ComboBoxItem;
+            run.IsEnabled = quickScenes.IsEnabled && selection != null && selection.Tag is SceneProfile;
+        }
+
+        async Task RunQuickScene()
+        {
+            var item = quickScenes.SelectedItem as ComboBoxItem;
+            var scene = item == null ? null : item.Tag as SceneProfile;
+            if (scene == null || busy || sceneOperating)
+                return;
+            quickScenes.IsEnabled = false;
+            Quick<Button>("QuickSceneRun").IsEnabled = false;
+            try
+            {
+                await ActivateManualScene(scene);
+            }
+            catch (Exception error)
+            {
+                State("Couldn't apply the scene", error.GetBaseException().Message);
+            }
+            finally
+            {
+                RefreshQuickScenes();
+            }
         }
     }
 }

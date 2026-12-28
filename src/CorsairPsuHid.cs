@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -13,37 +14,50 @@ namespace EmberRGB
     internal sealed class CorsairPsuHid : ICorsairPsuTransport
     {
         internal bool AllowShared { get; set; }
+        readonly Stopwatch discoveryClock = Stopwatch.StartNew();
+        readonly Func<ushort, IEnumerable<HidInfo>> enumerate;
+        HidInfo endpoint;
+        long discoverAfter;
+
+        public CorsairPsuHid() : this(vendor => Hid.Enumerate(vendor)) { }
+
+        internal CorsairPsuHid(Func<ushort, IEnumerable<HidInfo>> enumerate)
+        {
+            this.enumerate = enumerate;
+        }
 
         // A process check avoids interrupting known pollers between their HID opens.
         // The exclusive Windows handle is the second check, including unknown owners.
+        static readonly HashSet<string> owners = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "HWiNFO",
+            "HWiNFO32",
+            "HWiNFO64",
+            "iCUE",
+            "Corsair.Service",
+            "Corsair.Service.CpuIdRemote",
+            "CorsairLink4",
+            "CorsairLink4.Service",
+            "LibreHardwareMonitor",
+            "OpenHardwareMonitor",
+            "FanControl",
+            "AIDA64",
+            "AIDA64.Business",
+            "SIV64X",
+            "SIV32X",
+            "liquidctl",
+        };
+
         internal static bool KnownOwner(string name)
         {
-            return new[]
-            {
-                "HWiNFO",
-                "HWiNFO32",
-                "HWiNFO64",
-                "iCUE",
-                "Corsair.Service",
-                "Corsair.Service.CpuIdRemote",
-                "CorsairLink4",
-                "CorsairLink4.Service",
-                "LibreHardwareMonitor",
-                "OpenHardwareMonitor",
-                "FanControl",
-                "AIDA64",
-                "AIDA64.Business",
-                "SIV64X",
-                "SIV32X",
-                "liquidctl",
-            }.Any(n => String.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+            return owners.Contains(name);
         }
 
         internal static bool Matches(HidInfo info)
         {
             return info != null
                 && info.Vid == CorsairPsuSource.VendorId
-                && info.Pid == CorsairPsuSource.ProductId
+                && CorsairPsuSource.Identify(info.Pid) != null
                 && info.UsagePage == 0xff00
                 && info.Usage == 1
                 && info.InputLength == 65
@@ -70,9 +84,29 @@ namespace EmberRGB
             }
         }
 
-        public ICorsairPsuLease TryAcquireUnique(ushort vendor, ushort product, TimeSpan timeout)
+        internal void ForgetEndpoint()
         {
-            if (vendor != CorsairPsuSource.VendorId || product != CorsairPsuSource.ProductId)
+            endpoint = null;
+        }
+
+        internal HidInfo FindEndpoint(ushort vendor, long now, bool force = false)
+        {
+            if (!force && endpoint != null && now < discoverAfter)
+                return endpoint;
+            ForgetEndpoint();
+            var devices = enumerate(vendor).Where(Matches).Take(2).ToArray();
+            if (devices.Length == 0)
+                throw new IOException("No supported Corsair PSU USB interface detected");
+            if (devices.Length > 1)
+                throw new IOException("Multiple Corsair PSU interfaces found. Connect one PSU for USB telemetry");
+            endpoint = devices[0];
+            discoverAfter = now + 5000;
+            return endpoint;
+        }
+
+        public ICorsairPsuLease TryAcquireUnique(ushort vendor, TimeSpan timeout)
+        {
+            if (vendor != CorsairPsuSource.VendorId)
                 return null;
             var clock = Stopwatch.StartNew();
             var processes = Process.GetProcesses();
@@ -93,18 +127,23 @@ namespace EmberRGB
                 foreach (var process in processes)
                     process.Dispose();
             }
-            var devices = Hid.Enumerate(vendor, product).Where(Matches).Take(2).ToArray();
-            if (devices.Length != 1 || clock.Elapsed >= timeout)
-                return null;
+            var device = FindEndpoint(vendor, discoveryClock.ElapsedMilliseconds);
+            if (clock.Elapsed >= timeout)
+                throw new TimeoutException();
             try
             {
-                return new Lease(devices[0], Hid.OpenExclusive(devices[0]), null);
+                return new Lease(device, Hid.OpenExclusive(device), null);
             }
             catch (Win32Exception e)
             {
+                ForgetEndpoint();
                 if (!AllowShared || e.NativeErrorCode != 32 || clock.Elapsed >= timeout)
                     throw;
             }
+            // Revalidate the unique interface before falling back to opt-in shared access.
+            var sharedDevice = FindEndpoint(vendor, discoveryClock.ElapsedMilliseconds, true);
+            if (!String.Equals(sharedDevice.Path, device.Path, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Corsair PSU changed during discovery; retrying on the next sample.");
             // Cooperative serialization for EmberRGB clients only. Other vendors may not use this mutex.
             var mutex = new Mutex(false, @"Global\EmberRGB-CorsairPsu-Telemetry-v1");
             bool locked = false,
@@ -119,9 +158,11 @@ namespace EmberRGB
                 {
                     locked = true;
                 }
-                if (!locked || clock.Elapsed >= timeout)
-                    return null;
-                var lease = new Lease(devices[0], Hid.OpenSharedMonitoring(devices[0]), mutex);
+                if (!locked)
+                    throw new IOException("Another EmberRGB session is reading the PSU");
+                if (clock.Elapsed >= timeout)
+                    throw new TimeoutException();
+                var lease = new Lease(sharedDevice, Hid.OpenSharedMonitoring(sharedDevice), mutex);
                 leased = true;
                 return lease;
             }
@@ -147,7 +188,7 @@ namespace EmberRGB
             }
             public ushort ProductId
             {
-                get { return CorsairPsuSource.ProductId; }
+                get { return product; }
             }
             public string DeviceKey { get; private set; }
 
@@ -157,8 +198,12 @@ namespace EmberRGB
             [DllImport("kernel32.dll", SetLastError = true)]
             static extern bool CancelIoEx(SafeFileHandle file, IntPtr request);
 
+            readonly ushort product;
+            bool initialized;
+
             internal Lease(HidInfo device, FileStream stream, Mutex mutex)
             {
+                product = device.Pid;
                 DeviceKey = Hid.InstanceFromPath(device.Path).ToUpperInvariant();
                 this.stream = stream;
                 this.mutex = mutex;
@@ -205,13 +250,15 @@ namespace EmberRGB
                     || request.Length != 65
                     || request[0] != 0
                     || request[1] != 3
-                    || request[2] != 0xee
+                    || !CorsairPsuSource.IsQuery(request[2])
                     || request.Skip(3).Any(b => b != 0)
                 )
                     throw new IOException("Unsupported Corsair PSU query.");
                 var clock = Stopwatch.StartNew();
                 if (!HidD_FlushQueue(handle))
                     throw new IOException("Cannot clear old Corsair PSU reports.");
+                if (initialized)
+                    return Report(request, clock, timeout);
                 // The pinned LibreHardwareMonitor protocol initializes telemetry with a
                 // swapped command/length report. No rail selector or control is sent.
                 var init = new byte[65];
@@ -220,6 +267,7 @@ namespace EmberRGB
                 var ack = Report(init, clock, timeout);
                 if (ack[0] != 0 || ack[1] != 0xfe || ack[2] != 3)
                     throw new IOException("Corsair PSU initialization was not acknowledged.");
+                initialized = true;
                 return Report(request, clock, timeout);
             }
 

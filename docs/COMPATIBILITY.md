@@ -8,15 +8,18 @@
 | **RGB RAM access** | Setup installs the signed PawnIO driver when it is missing. Driver installation requires Windows approval. |
 | **Keyboard** | The tested GMMK Pro uses its existing compatible VIA RGB Matrix firmware. Close the VIA configurator before connecting EmberRGB. |
 | **Ambient strip** | Open Ambient lighting to connect the bundled companion and choose a physical monitor and strip layout. New profiles start the companion on demand. Upgrades keep saved launch choices. |
+| **Desktop fan readings (0.17 candidate)** | Selected NCT67xx, IT86xx/87xx and F718xx chips. Board labels depend on the pinned library. Unknown layouts get numbered channels. |
 | **Hardware sensors** | Windows supplies inventory and basic activity. The bundled LibreHardwareMonitor library and helper discover supported Intel and AMD CPU sensors. GPU telemetry uses supported Windows and vendor-driver interfaces. Board coverage varies by firmware. On the Z690 Hero, an optional ASUS Com Service fallback can fill missing coolant and tachometer readings. It is disabled by default. |
 | **Per-app network traffic** | Optional one-time helper setup in Preferences. It then runs on demand without repeated elevation prompts. See [app traffic setup](APP-NETWORK.md). |
+| **Logitech mouse** | [HID++ read-only telemetry](PERIPHERALS.md) on eligible long-report devices. Protocol fixtures only. |
+| **Digital PSU** | [Selected Corsair RMi and HXi USB interfaces](PERIPHERALS.md). RM1000i tested on hardware. |
 | **Razer mouse** | Uses the existing Windows HID interface. No separate mouse driver, input hook or Synapse SDK is added. |
 
 Use one configuration app per controller at a time. EmberRGB reports fan and pump readings. Cooling control stays with the existing controller.
 
 ## System coverage
 
-Open **Preferences → Monitoring & sensors → Hardware diagnostics** to check inventory, available controls and the source of each reading. When upgrading, refresh the bundled sensor helper through hardware setup to enable the direct board endpoint.
+Open **Preferences → Monitoring & sensors → Detected hardware** to check inventory, available controls and the source of each reading. When upgrading, refresh the bundled sensor helper through hardware setup to enable the direct board endpoint.
 
 | Configuration | Hardware validation | Limits |
 | --- | --- | --- |

@@ -11,8 +11,8 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("EmberRGB Setup")]
-[assembly: AssemblyVersion("0.16.0.0")]
-[assembly: AssemblyFileVersion("0.16.0.0")]
+[assembly: AssemblyVersion("0.19.5.0")]
+[assembly: AssemblyFileVersion("0.19.5.0")]
 
 internal static class Setup
 {

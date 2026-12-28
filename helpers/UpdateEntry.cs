@@ -6,8 +6,8 @@ using System.Threading;
 using System.Windows.Forms;
 using EmberRGB;
 
-[assembly: System.Reflection.AssemblyVersion("0.16.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.16.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.19.5.0")]
 
 static class UpdateEntry
 {

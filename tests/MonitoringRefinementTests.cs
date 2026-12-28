@@ -259,11 +259,15 @@ namespace EmberRGB
                     Type = "Wi-Fi",
                     Name = "Wireless",
                     BitsPerSecond = 1200000000,
+                    WifiBand = "6 GHz",
+                    WifiSignalQuality = 76,
                 }
             );
             app.RenderMonitoring(sample);
-            if (app.monitorLinkIcon.Kind != NetworkLinkKind.Wifi)
-                throw new Exception("Wireless icon not selected");
+            if (app.monitorLinkIcon.Kind != NetworkLinkKind.Wifi
+                || !app.monitorNetworkNote.Text.Contains("6 GHz")
+                || !app.monitorNetworkNote.ToolTip.ToString().Contains("76% signal quality"))
+                throw new Exception("Wireless card lost its band, signal quality or icon.");
             sample.Links.Add(
                 new MonitorLink
                 {
@@ -405,6 +409,56 @@ namespace EmberRGB
 
 class MonitoringRefinementTests
 {
+    static void CheckWifiBand()
+    {
+        const int linkSize = 272;
+        var block = new byte[24 + 3 * linkSize];
+        BitConverter.GetBytes(76u).CopyTo(block, 4);
+        BitConverter.GetBytes(3u).CopyTo(block, 20);
+        BitConverter.GetBytes(2412000u).CopyTo(block, 28);
+        BitConverter.GetBytes(5745000u).CopyTo(block, 28 + linkSize);
+        BitConverter.GetBytes(6115000u).CopyTo(block, 28 + 2 * linkSize);
+        var info = WifiLinkReader.Decode(block);
+        if (info == null || info.Band != "2.4 + 5 + 6 GHz" || info.SignalQuality != 76)
+            throw new Exception("Wi-Fi band labels must follow the actual multi-link frequencies.");
+        if (WifiLinkReader.Decode(block.Take(block.Length - 1).ToArray()) != null)
+            throw new Exception("A truncated WLAN response produced a band.");
+        BitConverter.GetBytes(1u).CopyTo(block, 20);
+        BitConverter.GetBytes(0u).CopyTo(block, 28);
+        if (WifiLinkReader.Decode(block).Band != null)
+            throw new Exception("Unknown frequency must not be assigned a band.");
+        foreach (var pair in new[] {
+            Tuple.Create(2412000u, "2.4 GHz"), Tuple.Create(5180u, "5 GHz"), Tuple.Create(5935000u, "6 GHz"),
+        })
+        {
+            BitConverter.GetBytes(pair.Item1).CopyTo(block, 28);
+            var single = WifiLinkReader.Decode(block);
+            if (single.Band != pair.Item2)
+                throw new Exception("Wi-Fi band boundary failed.");
+        }
+        var link = new MonitorLink { Name = "Wi-Fi", Type = "Wi-Fi", BitsPerSecond = 216000000,
+            WifiBand = "5 GHz", WifiSignalQuality = 76 };
+        if (App.LinkCaption(new[] { link }) != "Wi-Fi · 5 GHz · 216 Mbps link"
+            || !App.DescribeLink(link, true).EndsWith("76% signal quality")
+            || !App.LinkCaption(new[] { link, new MonitorLink { Type = "Ethernet" } }).Contains("5 GHz"))
+            throw new Exception("The Wi-Fi card lost its band, speed or mixed-link label.");
+        link.WifiBand = null;
+        if (App.LinkCaption(new[] { link }) != "Wi-Fi · 216 Mbps link")
+            throw new Exception("The plain link caption must survive a missing channel.");
+
+        int calls = 0;
+        var reader = new WifiLinkReader(_ => ++calls == 1 ? info : null);
+        string adapter = Guid.NewGuid().ToString();
+        if (reader.Read(adapter, 0) != info || reader.Read(adapter, 1) != info || calls != 1
+            || reader.Read(adapter, 8) != null || reader.Read(adapter, 9) != null || calls != 2)
+            throw new Exception("WLAN refresh must be throttled and clear on failure.");
+        reader.RetainActive(new System.Collections.Generic.HashSet<string>());
+        reader.Read(adapter, 10);
+        if (calls != 3)
+            throw new Exception("A disconnected adapter must not retain an old band or retry delay.");
+        Console.WriteLine("PASS: Wi-Fi bands, multi-link telemetry, signal quality, truncated data and reconnect.");
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -441,6 +495,7 @@ class MonitoringRefinementTests
                 != "2 active links · combined traffic"
             )
                 throw new Exception("Multiple adapter totals imply one link.");
+            CheckWifiBand();
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             App.VerifyRefinements(args.Length > 0 ? args[0] : null);
             app.Shutdown();

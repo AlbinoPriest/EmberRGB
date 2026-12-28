@@ -105,6 +105,17 @@ namespace EmberRGB
         // Only a missing profile should show onboarding. Existing and unreadable files stay untouched.
         internal bool NewProfile;
 
+        [DataMember(EmitDefaultValue = false)]
+        public Dictionary<string, string> FanNames;
+
+        internal string FanName(string key, string fallback)
+        {
+            string name;
+            return !String.IsNullOrEmpty(key) && FanNames != null && FanNames.TryGetValue(key, out name)
+                && !String.IsNullOrWhiteSpace(name) && name.Length <= 32 && !Regex.IsMatch(name, @"[\x00-\x1f]")
+                ? name : fallback;
+        }
+
         [DataMember]
         public string CpuFanSensor,
             GpuFanSensor,

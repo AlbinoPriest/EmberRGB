@@ -312,6 +312,9 @@ namespace EmberRGB
         public string MemoryDataRateSource;
         public List<MonitorLink> Links = new List<MonitorLink>();
         public DateTime? ProcessSampleAt;
+        internal double? SystemBattery, SystemUptime, MemoryCommitted, SystemProcessCount;
+        internal DateTime? LibreGpuSampleAt;
+        internal bool HardwareInventoryPending;
         public double? WindowsCpuClock;
         public string CpuTemperatureSource,
             CpuFanSource,
@@ -323,6 +326,7 @@ namespace EmberRGB
         public string CpuClockLabel = "Fastest core",
             PsuName,
             PsuOutputSource,
+            PsuDiagnostic,
             CoolantSource;
         public bool PsuPowerInEstimated;
         public List<SensorReading> CpuCoreClocks = new List<SensorReading>();
@@ -369,6 +373,50 @@ namespace EmberRGB
         [DllImport("kernel32.dll")]
         static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
 
+        [StructLayout(LayoutKind.Sequential)]
+        struct SystemPowerStatus
+        {
+            public byte Ac, BatteryFlag, BatteryPercent, Saver;
+            public uint RemainingSeconds, FullSeconds;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct PerformanceInformation
+        {
+            public uint Size;
+            public UIntPtr CommitTotal, CommitLimit, CommitPeak, PhysicalTotal, PhysicalAvailable,
+                SystemCache, KernelTotal, KernelPaged, KernelNonPaged, PageSize;
+            public uint HandleCount, ProcessCount, ThreadCount;
+        }
+
+        [DllImport("kernel32.dll")]
+        static extern bool GetSystemPowerStatus(out SystemPowerStatus power);
+
+        [DllImport("kernel32.dll")]
+        static extern ulong GetTickCount64();
+
+        [DllImport("psapi.dll")]
+        static extern bool GetPerformanceInfo(ref PerformanceInformation info, uint size);
+
+        internal static double? BatteryPercentage(byte flags, byte percent)
+        {
+            return (flags & 128) == 0 && percent <= 100 ? (double?)percent : null;
+        }
+
+        static void ReadSystemMetrics(MonitorSnapshot result)
+        {
+            SystemPowerStatus power;
+            if (GetSystemPowerStatus(out power))
+                result.SystemBattery = BatteryPercentage(power.BatteryFlag, power.BatteryPercent);
+            result.SystemUptime = GetTickCount64() / 1000.0;
+            var performance = new PerformanceInformation { Size = (uint)Marshal.SizeOf(typeof(PerformanceInformation)) };
+            if (GetPerformanceInfo(ref performance, performance.Size))
+            {
+                result.MemoryCommitted = (double)performance.CommitTotal.ToUInt64() * performance.PageSize.ToUInt64();
+                result.SystemProcessCount = performance.ProcessCount;
+            }
+        }
+
         long lastIdle,
             lastTotal;
         double lastTime,
@@ -376,6 +424,7 @@ namespace EmberRGB
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly SensorSources sensorSources;
         readonly CorsairPsuHid psuHid = new CorsairPsuHid();
+        internal bool PsuDetails { set { sensorSources.PsuDetails = value; } }
         internal bool AllowSharedCorsairPsu
         {
             set
@@ -407,6 +456,7 @@ namespace EmberRGB
         internal volatile bool AllowLegacyAsusSensors;
         DateTime? processSampleAt;
         readonly Dictionary<string, Tuple<long, long>> network = new Dictionary<string, Tuple<long, long>>();
+        readonly WifiLinkReader wifiLinks = new WifiLinkReader();
         ProcessCounters counters;
         public ProcessNetworkClient Network;
         public string ProcessStatus;
@@ -445,6 +495,7 @@ namespace EmberRGB
                 result.MemoryTotal = memory.TotalPhysical;
                 result.MemoryAvailable = memory.AvailablePhysical;
             }
+            ReadSystemMetrics(result);
             if (requestWindowsClock || !result.CpuClock.HasValue)
                 result.WindowsCpuClock = osClock.Read();
             double received = 0,
@@ -469,17 +520,16 @@ namespace EmberRGB
                     try
                     {
                         var stats = adapter.GetIPStatistics();
-                        result.Links.Add(
-                            new MonitorLink
-                            {
-                                Name = adapter.Name,
-                                Type =
-                                    adapter.NetworkInterfaceType == NetworkInterfaceType.Wireless80211
-                                        ? "Wi-Fi"
-                                        : "Ethernet",
-                                BitsPerSecond = adapter.Speed,
-                            }
-                        );
+                        bool wireless = adapter.NetworkInterfaceType == NetworkInterfaceType.Wireless80211;
+                        var wifi = wireless ? wifiLinks.Read(adapter.Id, now) : null;
+                        result.Links.Add(new MonitorLink
+                        {
+                            Name = adapter.Name,
+                            Type = wireless ? "Wi-Fi" : "Ethernet",
+                            BitsPerSecond = adapter.Speed,
+                            WifiBand = wifi == null ? null : wifi.Band,
+                            WifiSignalQuality = wifi == null ? null : wifi.SignalQuality,
+                        });
                         Tuple<long, long> old;
                         active.Add(adapter.Id);
                         if (
@@ -502,6 +552,7 @@ namespace EmberRGB
             catch { }
             foreach (var key in network.Keys.Where(k => !active.Contains(k)).ToArray())
                 network.Remove(key);
+            wifiLinks.RetainActive(active);
             lastTime = now;
             if (hasNetwork)
             {

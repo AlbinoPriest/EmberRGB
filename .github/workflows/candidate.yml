@@ -49,11 +49,11 @@ jobs:
           ref: b93614800c0a164a97721d61eeb508bcd50ce4bf
           persist-credentials: false
           path: baseline
-      - name: Verify the shipped 0.15.0 installer for upgrade testing
+      - name: Verify the shipped 0.16.0 installer for upgrade testing
         run: |
-          $file = 'EmberRGB-0.15.0-Setup.exe'
-          Invoke-WebRequest "https://github.com/AlbinoPriest/EmberRGB/releases/download/v0.15.0/$file" -OutFile $file
-          if ((Get-FileHash $file).Hash -ne '4de7bcd89d94fe1f867bd573be528e75df498c4b99c73334350ecdd3241723ee') { throw 'Stable installer digest mismatch' }
+          $file = 'EmberRGB-0.16.0-Setup.exe'
+          Invoke-WebRequest "https://github.com/AlbinoPriest/EmberRGB/releases/download/v0.16.0/$file" -OutFile $file
+          if ((Get-FileHash $file).Hash -ne 'e2f0152d6e2f03e15d9d98ea1a4836acda30a3c771a0718feeebe9c038a425fe') { throw 'Stable installer digest mismatch' }
       - name: Build and validate the baseline package
         working-directory: baseline
         run: ./Package.ps1
@@ -94,7 +94,7 @@ jobs:
       - name: Exercise setup from a clean standard-user profile
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
-          .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.16.0-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview) -PreviousSetupExe (Resolve-Path .\EmberRGB-0.15.0-Setup.exe)
+          .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.19.5-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview) -PreviousSetupExe (Resolve-Path .\EmberRGB-0.16.0-Setup.exe)
       - name: Exercise protected registrations on the disposable runner
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
@@ -102,18 +102,27 @@ jobs:
           $backup = Join-Path $env:RUNNER_TEMP ('before-uninstall-test-' + [guid]::NewGuid())
           if (Test-Path $fixtureState) { Move-Item -LiteralPath $fixtureState -Destination $backup }
           try {
-            .\candidate\tests\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.16.0-Setup.exe) -ProtectedIntegrations
+            .\candidate\tests\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.19.5-Setup.exe) -ProtectedIntegrations
           } finally {
             if ((Test-Path $backup) -and !(Test-Path $fixtureState)) { Move-Item -LiteralPath $backup -Destination $fixtureState }
           }
       - name: Verify per-app traffic from a standard Windows account
         if: "!cancelled() && steps.package.outcome == 'success'"
-        run: .\candidate\tests\Test-StandardAppTraffic.ps1 -PackageDirectory .\candidate\bin\package -SetupExe .\EmberRGB-0.16.0-Setup.exe -Evidence .\evidence\account-traffic.txt
+        run: .\candidate\tests\Test-StandardAppTraffic.ps1 -PackageDirectory .\candidate\bin\package -SetupExe .\EmberRGB-0.19.5-Setup.exe -Evidence .\evidence\account-traffic.txt
       - name: Verify pinned optional hardware packages
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
           $ProgressPreference = 'SilentlyContinue'
           .\candidate\tests\Test-HardwarePackages.ps1 -Assembly .\candidate\bin\package\EmberRGB.exe -Report .\evidence\hardware-packages.json
+      - name: Upload validated candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: EmberRGB-0.19.5-candidate
+          if-no-files-found: error
+          path: |
+            EmberRGB-0.19.5-Setup.exe
+            EmberRGB-0.19.5.zip
+            EmberRGB-update.json
   profile:
     needs: changes
     if: needs.changes.outputs.profile == 'true'
@@ -137,7 +146,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 6a20f99f814757f2f11521beda675ce9d988a7d8
+          ref: aaf2a36eaffffd7989476f9829888a84aebc67fa
           path: baseline
           persist-credentials: false
       - name: Build both revisions on this runner
