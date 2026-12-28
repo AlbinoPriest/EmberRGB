@@ -7,8 +7,8 @@
   <a href="LICENSE"><img alt="GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0%2B-656a78"></a>
 </p>
 <p align="center">
-  <a href="https://albinopriest.github.io/EmberRGB/"><strong>▶ Try the interactive demo</strong></a> ·
-  <a href="https://github.com/AlbinoPriest/EmberRGB/releases/latest">Download for Windows x64</a> ·
+  <a href="https://github.com/AlbinoPriest/EmberRGB/releases/download/v0.19.5/EmberRGB-0.19.5-Setup.exe"><strong>Download 0.19.5 for Windows x64</strong></a> ·
+  <a href="https://albinopriest.github.io/EmberRGB/">▶ Try the interactive demo</a> ·
   <a href="docs/COMPATIBILITY.md">Hardware support</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="#build-and-test">Build and test</a>
@@ -21,6 +21,14 @@
   </picture>
 </a>
 <p align="center"><sub>Simulated readings · Click the dashboard to try it in your browser. No installation or hardware access required.</sub></p>
+
+## What’s new in 0.19.5
+
+- **Quick Panel** puts lighting, scenes, mouse battery and display controls in the system tray.
+- **Adaptive Monitoring** uses available readings to fill the dashboard, gives a single drive a storage gauge and shows the Wi-Fi band when Windows reports it.
+- **Better hardware visibility** adds a copyable hardware report, more LibreHardwareMonitor readings and broader support for Logitech mouse telemetry and Corsair USB PSUs.
+
+[Full release notes](https://github.com/AlbinoPriest/EmberRGB/releases/tag/v0.19.5)
 
 ## Why I built EmberRGB
 
@@ -130,12 +138,12 @@ Open a temperature graph to inspect a spike, see which app is using the GPU, the
 
 ## Install
 
-1. On Windows 10 or 11 x64 with .NET Framework 4.8, download **EmberRGB-&lt;version&gt;-Setup.exe** from [the latest stable release](https://github.com/AlbinoPriest/EmberRGB/releases/latest). If you're upgrading from 0.15.0, use Setup for this upgrade. [How updates work](docs/UPDATES.md)
+1. Download [EmberRGB 0.19.5 Setup](https://github.com/AlbinoPriest/EmberRGB/releases/download/v0.19.5/EmberRGB-0.19.5-Setup.exe) for Windows 10 or 11 x64 with .NET Framework 4.8. [How updates work](docs/UPDATES.md)
 2. Quit any running copy before upgrading. Setup preserves your preferences and scenes. The installer is unsigned. Check its SHA-256 against the release checksums before running it.
-3. Approve Windows hardware setup for the sensor helper, signed PawnIO driver and OpenRGB backend. Setup may download the Microsoft Visual C++ runtime if missing.
+3. Setup includes AmbientLite, LibreHardwareMonitor and the hardware setup files for OpenRGB and the signed PawnIO driver. Approve the hardware setup prompt to enable those components. Setup may download the Microsoft Visual C++ runtime if missing.
 4. Open **Detected hardware** from the welcome card or Preferences to check devices and sensor sources. Choose your dashboard readings in **Monitoring**. In **Device lighting**, select the devices you want EmberRGB to manage. Use one lighting controller per device.
 
-Windows supplies basic readings. The bundled LibreHardwareMonitor library and GPU drivers expose additional sensors on supported hardware. Board-specific readings can require vendor software, including ASUS Com Service for coolant and fan readings on the tested Z690 Hero. This release reports RPM and leaves fan and pump control to your existing controller.
+Available sensors and lighting controls depend on your hardware. EmberRGB reports fan speeds and leaves fan and pump control to your existing controller.
 
 ## Engineering notes
 
