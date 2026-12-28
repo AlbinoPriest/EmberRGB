@@ -8,6 +8,54 @@ namespace EmberRGB
     {
         const string Prefix = "LibreHardwareMonitor:/board/";
 
+        // Under the ISA mutex. Only change bit 4 of a verified NCT6798D.
+        // Never overwrite another owner's changes to unrelated bits.
+        internal static bool WithMonitorAccess(bool approved, Func<byte> read, Action<byte> write,
+            Action sample, Action restoreFailed)
+        {
+            byte original = read();
+            if (original == 0xff || read() != original)
+                return false;
+            if ((original & 0x10) == 0)
+            {
+                sample();
+                return true;
+            }
+            if (!approved)
+                return false;
+            byte opened = (byte)(original & ~0x10);
+            bool restored = false;
+            try
+            {
+                write(opened);
+                if (read() != opened)
+                    return false;
+                sample();
+            }
+            finally
+            {
+                try
+                {
+                    for (int attempt = 0; attempt < 3 && !restored; attempt++)
+                    {
+                        byte current = read();
+                        if (current == 0xff)
+                            continue;
+                        if ((current & 0x10) == 0)
+                            write((byte)(current | 0x10));
+                        byte check = read();
+                        restored = check != 0xff && (check & 0x10) != 0;
+                    }
+                }
+                finally
+                {
+                    if (!restored)
+                        restoreFailed();
+                }
+            }
+            return restored;
+        }
+
         internal static double? FanRpm(byte high, byte low)
         {
             int count = (high << 5) | (low & 31);
@@ -71,7 +119,7 @@ namespace EmberRGB
                     && row.Value >= -30
                     && row.Value <= (water || channel == "ec/water-out" ? 100 : 125);
             }
-            return row.Key.StartsWith(BoardPrefix(board) + "nct6798d/fan/", StringComparison.Ordinal)
+            return BoardFanChip.ValidChannel(row.Key.Substring(BoardPrefix(board).Length))
                 && row.Unit == "RPM"
                 && row.Value <= 20000
                 && row.Metric == (row.Label == "CPU Fan" ? SensorMetric.CpuHeaderFan : SensorMetric.Fan);

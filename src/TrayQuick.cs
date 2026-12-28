@@ -22,6 +22,7 @@ namespace EmberRGB
             quickBuilt;
         System.Drawing.Point quickAnchor;
         QuickMouseState quickMouse;
+        PointerTelemetry quickPointer;
         string quickMouseError;
         readonly Dictionary<string, Button> quickDeviceColours = new Dictionary<string, Button>(),
             quickAmbientColours = new Dictionary<string, Button>();
@@ -60,7 +61,7 @@ namespace EmberRGB
                 {
                     FontSize = 11,
                     Foreground = ThemeBrush("MutedBrush"),
-                    Margin = new Thickness(0, 5, 0, 10),
+                    Margin = new Thickness(0, 3, 0, 5),
                     TextWrapping = TextWrapping.Wrap,
                 },
                 name
@@ -73,7 +74,8 @@ namespace EmberRGB
                 new Button
                 {
                     Content = text,
-                    Padding = new Thickness(12, 8, 12, 8),
+                    Padding = new Thickness(10, 5, 10, 5),
+                    MinHeight = 28,
                     FontSize = 12,
                     Background = Brushes.Transparent,
                 },
@@ -88,9 +90,9 @@ namespace EmberRGB
             return new Border
             {
                 Background = ThemeBrush("SurfaceBrush"),
-                CornerRadius = new CornerRadius(14),
-                Padding = new Thickness(14),
-                Margin = new Thickness(0, 0, 0, 10),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(0, 0, 0, 6),
                 Child = child,
             };
         }
@@ -118,8 +120,8 @@ namespace EmberRGB
         {
             var b = QuickButton(name, glyph, action);
             b.FontFamily = new FontFamily("Segoe MDL2 Assets");
-            b.Width = 30;
-            b.Height = 30;
+            b.Width = 28;
+            b.Height = 28;
             b.Padding = new Thickness(0);
             b.ToolTip = label;
             System.Windows.Automation.AutomationProperties.SetName(b, label);
@@ -133,35 +135,36 @@ namespace EmberRGB
             bool isAmbient
         )
         {
-            var row = QuickName(new WrapPanel { Margin = new Thickness(0, 0, 0, 9) }, name);
+            var row = QuickName(new WrapPanel { Margin = new Thickness(0, 3, 0, 3) }, name);
+            var swatchStyle = (Style)
+                System.Windows.Markup.XamlReader.Parse(
+                    @"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'><Setter Property='BorderThickness' Value='1'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'><Border x:Name='Ring' CornerRadius='6' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Background='{TemplateBinding Background}'><ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border><ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Ring' Property='BorderBrush' Value='{DynamicResource TextBrush}'/></Trigger><Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Ring' Property='BorderBrush' Value='{DynamicResource TextBrush}'/><Setter TargetName='Ring' Property='BorderThickness' Value='2'/></Trigger><Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.5'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>"
+                );
             for (int i = 0; i < QuickColourNames.Length; i++)
             {
                 string hex = QuickColourHex[i],
                     label = QuickColourNames[i];
                 var dot = new System.Windows.Shapes.Ellipse
                 {
-                    Width = 23,
-                    Height = 23,
+                    Width = 12,
+                    Height = 12,
                     Fill = (Brush)new BrushConverter().ConvertFromString(hex),
                 };
                 var button = new Button
                 {
                     Content = dot,
-                    Width = 34,
-                    Height = 34,
+                    Width = 30,
+                    Height = 28,
                     Padding = new Thickness(0),
-                    Margin = new Thickness(0, 0, 7, 0),
+                    Margin = new Thickness(0, 0, 5, 0),
                     Background = Brushes.Transparent,
+                    Style = swatchStyle,
                     ToolTip =
                         label
                         + " · "
                         + hex
                         + (isAmbient ? "\nApply in static mode" : "\nApply to selected devices"),
                 };
-                button.Style = (Style)
-                    System.Windows.Markup.XamlReader.Parse(
-                        @"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'><Setter Property='BorderThickness' Value='1'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'><Border x:Name='Ring' CornerRadius='17' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Background='Transparent'><ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border><ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Ring' Property='BorderBrush' Value='{DynamicResource TextBrush}'/></Trigger><Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Ring' Property='BorderBrush' Value='{DynamicResource TextBrush}'/><Setter TargetName='Ring' Property='BorderThickness' Value='2'/></Trigger><Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.5'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>"
-                    );
                 System.Windows.Automation.AutomationProperties.SetName(
                     button,
                     "Apply " + label + (isAmbient ? " to ambient lighting" : " to selected devices")
@@ -243,7 +246,7 @@ namespace EmberRGB
             quickWindow = new Window
             {
                 Title = "EmberRGB quick access",
-                Width = 374,
+                Width = 364,
                 SizeToContent = SizeToContent.Height,
                 WindowStyle = WindowStyle.None,
                 ResizeMode = ResizeMode.NoResize,
@@ -277,8 +280,8 @@ namespace EmberRGB
             var brand = QuickRow(
                 new Image
                 {
-                    Width = 27,
-                    Height = 27,
+                    Width = 20,
+                    Height = 20,
                     Source = AppIcon.Mark(ThemeBrush("AccentBrush")),
                     Margin = new Thickness(0, 0, 9, 0),
                 },
@@ -291,11 +294,9 @@ namespace EmberRGB
                     VerticalAlignment = VerticalAlignment.Center,
                 }
             );
-            var heading = QuickHeader(
-                brand,
-                QuickIcon("QuickClose", "\uE8BB", "Close quick access", HideTrayQuick)
-            );
-            heading.Margin = new Thickness(0, 0, 0, 16);
+            var headerActions = QuickRow();
+            var heading = QuickHeader(brand, headerActions);
+            heading.Margin = new Thickness(0, 0, 0, 8);
             grid.Children.Add(heading);
             var body = new StackPanel();
             var scroll = QuickName(
@@ -312,11 +313,26 @@ namespace EmberRGB
             Grid.SetRow(scroll, 1);
             grid.Children.Add(scroll);
 
+            var sceneLabel = QuickText("Scene", 13);
+            sceneLabel.VerticalAlignment = VerticalAlignment.Center;
+            quickScenes = QuickName(new ComboBox { Width = 157, MaxDropDownHeight = 225 }, "QuickScenes");
+            System.Windows.Automation.AutomationProperties.SetName(quickScenes, "Scene");
+            var runScene = QuickButton("QuickSceneRun", "Run", async () => await RunQuickScene());
+            runScene.Margin = new Thickness(5, 0, 0, 0);
+            System.Windows.Automation.AutomationProperties.SetName(runScene, "Run selected scene");
+            quickScenes.SelectionChanged += (s, e) => UpdateQuickSceneAction();
+            quickSceneCard = QuickName(
+                QuickCard(QuickHeader(sceneLabel, QuickRow(quickScenes, runScene))),
+                "QuickSceneCard"
+            );
+            body.Children.Add(quickSceneCard);
+            RefreshQuickScenes();
+
             var lighting = new StackPanel();
             lighting.Children.Add(
                 QuickHeader(
-                    QuickText("Device lighting", 14),
-                    QuickIcon("QuickOff", "\uE7E8", "Turn off selected devices", async () => await ApplyOff())
+                    QuickText("Device lighting", 13),
+                    QuickButton("QuickOff", "Off", async () => await ApplyOff())
                 )
             );
             lighting.Children.Add(QuickNote("QuickTargets"));
@@ -337,28 +353,8 @@ namespace EmberRGB
                 )
             );
             body.Children.Add(QuickName(QuickCard(lighting), "QuickDeviceCard"));
-            var sceneControls = new StackPanel();
-            sceneControls.Children.Add(QuickText("Scenes", 14));
-            quickScenes = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-            sceneControls.Children.Add(quickScenes);
-            quickSceneCard = QuickCard(sceneControls);
-            body.Children.Add(quickSceneCard);
-            RefreshQuickScenes();
-            if (quickScenes.Children.Count == 0)
-                quickSceneCard.Visibility = Visibility.Collapsed;
             var ambientPanel = new StackPanel();
-            ambientPanel.Children.Add(
-                QuickHeader(
-                    QuickText("Ambient lighting", 14),
-                    QuickIcon(
-                        "QuickAmbientToggle",
-                        "\uE7E8",
-                        "Pause ambient lighting",
-                        async () => await QuickAmbientPlayback()
-                    )
-                )
-            );
-            ambientPanel.Children.Add(QuickNote("QuickAmbientStatus"));
+            ambientPanel.Children.Add(QuickText("Ambient lighting", 13));
             var solid = QuickButton(
                 "QuickAmbientStatic",
                 "Static",
@@ -369,13 +365,10 @@ namespace EmberRGB
                 "Screen sync",
                 async () => await QuickAmbientChange("screen", null)
             );
-            var modes = new Grid { Margin = new Thickness(0, 0, 0, 12) };
-            modes.ColumnDefinitions.Add(new ColumnDefinition());
-            modes.ColumnDefinitions.Add(new ColumnDefinition());
-            solid.Margin = new Thickness(5, 0, 0, 0);
-            Grid.SetColumn(solid, 1);
-            modes.Children.Add(screen);
-            modes.Children.Add(solid);
+            var playback = QuickButton("QuickAmbientToggle", "Pause", async () => await QuickAmbientPlayback());
+            solid.Margin = playback.Margin = new Thickness(5, 0, 0, 0);
+            var modes = QuickRow(screen, solid, playback);
+            modes.Margin = new Thickness(0, 5, 0, 0);
             ambientPanel.Children.Add(modes);
             ambientPanel.Children.Add(
                 QuickColours(
@@ -385,14 +378,13 @@ namespace EmberRGB
                     true
                 )
             );
+            ambientPanel.Children.Add(QuickNote("QuickAmbientStatus"));
             body.Children.Add(QuickCard(ambientPanel));
             var mousePanel = new StackPanel();
-            var mouseHeader = new Grid();
-            mouseHeader.ColumnDefinitions.Add(new ColumnDefinition());
-            mouseHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var mouseTitle = QuickName(QuickText("Pointing devices", 14), "QuickMouseModel");
+            var mouseTitle = QuickName(QuickText("Pointing devices", 13), "QuickMouseModel");
+            mouseTitle.TextWrapping = TextWrapping.NoWrap;
             mouseTitle.TextTrimming = TextTrimming.CharacterEllipsis;
-            mouseHeader.Children.Add(mouseTitle);
+            mouseTitle.VerticalAlignment = VerticalAlignment.Center;
             var battery = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -403,7 +395,7 @@ namespace EmberRGB
             {
                 Width = 28,
                 Height = 14,
-                Margin = new Thickness(0, 0, 7, 0),
+                Margin = new Thickness(0, 0, 5, 0),
             };
             icon.Children.Add(
                 new Border
@@ -444,11 +436,10 @@ namespace EmberRGB
             );
             battery.Children.Add(icon);
             battery.Children.Add(QuickName(QuickText("—", 12), "QuickMouseBattery"));
-            Grid.SetColumn(battery, 1);
-            mouseHeader.Children.Add(QuickName(battery, "QuickBatteryPanel"));
-            mousePanel.Children.Add(mouseHeader);
-            var mouseInfo = new StackPanel();
-            mouseInfo.Children.Add(QuickNote("QuickMouseStatus"));
+            headerActions.Children.Add(QuickName(battery, "QuickBatteryPanel"));
+            var close = QuickIcon("QuickClose", "\uE8BB", "Close quick access", HideTrayQuick);
+            close.Margin = new Thickness(8, 0, 0, 0);
+            headerActions.Children.Add(close);
             var polling = QuickName(
                 new ComboBox
                 {
@@ -459,10 +450,6 @@ namespace EmberRGB
                 },
                 "QuickMousePolling"
             );
-            polling.Style = (Style)
-                System.Windows.Markup.XamlReader.Parse(
-                    @"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ComboBox'><Setter Property='Foreground' Value='{DynamicResource TextBrush}'/><Setter Property='Background' Value='{DynamicResource TrayFieldBrush}'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBox'><Grid><ToggleButton Focusable='False' IsChecked='{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}'><ToggleButton.Template><ControlTemplate TargetType='ToggleButton'><Border Background='{DynamicResource TrayFieldBrush}' BorderBrush='{DynamicResource FieldOutlineBrush}' BorderThickness='1' CornerRadius='8'><TextBlock Text='⌄' Foreground='{DynamicResource TextBrush}' HorizontalAlignment='Right' VerticalAlignment='Center' Margin='0,0,9,0'/></Border></ControlTemplate></ToggleButton.Template></ToggleButton><ContentPresenter Content='{TemplateBinding SelectionBoxItem}' Margin='10,8,24,8' IsHitTestVisible='False'/><Popup Name='PART_Popup' IsOpen='{TemplateBinding IsDropDownOpen}' Placement='Bottom' AllowsTransparency='True' Focusable='False'><Border Background='{DynamicResource TrayFieldBrush}' BorderBrush='{DynamicResource FieldOutlineBrush}' BorderThickness='1' CornerRadius='8' Padding='4' MinWidth='106'><ItemsPresenter/></Border></Popup></Grid><ControlTemplate.Triggers><Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.5'/></Trigger><Trigger Property='IsKeyboardFocusWithin' Value='True'><Setter Property='Background' Value='{DynamicResource SelectionBrush}'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter><Setter Property='ItemContainerStyle'><Setter.Value><Style TargetType='ComboBoxItem'><Setter Property='Foreground' Value='{DynamicResource TextBrush}'/><Setter Property='Padding' Value='9,7'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBoxItem'><Border x:Name='Surface' Background='Transparent' CornerRadius='5' Padding='{TemplateBinding Padding}'><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property='IsHighlighted' Value='True'><Setter TargetName='Surface' Property='Background' Value='{DynamicResource SelectionBrush}'/></Trigger><Trigger Property='IsSelected' Value='True'><Setter TargetName='Surface' Property='Background' Value='{DynamicResource SelectionBrush}'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></Setter.Value></Setter></Style>"
-                );
             foreach (int rate in RazerProtocol.PollingRates)
                 polling.Items.Add(new ComboBoxItem { Content = rate + " Hz", Tag = rate });
             System.Windows.Automation.AutomationProperties.SetName(polling, "Mouse polling rate");
@@ -479,14 +466,15 @@ namespace EmberRGB
                 async () => await QuickRefreshMouse()
             );
             refresh.Margin = new Thickness(5, 0, 0, 0);
-            var mouseControls = QuickHeader(mouseInfo, QuickRow(polling, refresh));
-            mouseControls.Margin = new Thickness(0, 10, 0, 0);
-            mousePanel.Children.Add(mouseControls);
-            body.Children.Add(mousePanel);
+            mousePanel.Children.Add(QuickHeader(mouseTitle, QuickRow(polling, refresh)));
+            mousePanel.Children.Add(QuickNote("QuickMouseStatus"));
+            body.Children.Add(QuickCard(mousePanel));
 
             BuildDisplayQuick(body);
-            var footer = new Grid { Margin = new Thickness(0, 14, 0, 0) };
-            var openApp = QuickButton("QuickOpen", "Open EmberRGB", Show);
+            var footer = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+            var openApp = QuickButton("QuickOpen", "Open EmberRGB ↗", Show);
+            openApp.Background = ThemeBrush("SelectionBrush");
+            openApp.BorderBrush = ThemeBrush("QuietAccentBrush");
             openApp.HorizontalAlignment = HorizontalAlignment.Left;
             footer.Children.Add(openApp);
             var quit = QuickButton(
@@ -500,16 +488,22 @@ namespace EmberRGB
             );
             quit.HorizontalAlignment = HorizontalAlignment.Right;
             footer.Children.Add(quit);
-            Grid.SetRow(footer, 2);
-            grid.Children.Add(footer);
+            var footerDivider = new Border
+            {
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                BorderBrush = ThemeBrush("TrayOutlineBrush"),
+                Child = footer,
+            };
+            Grid.SetRow(footerDivider, 2);
+            grid.Children.Add(footerDivider);
             body.Children.Add(QuickNote("QuickLightingHint"));
             quickWindow.Content = new Border
             {
-                CornerRadius = new CornerRadius(18),
+                CornerRadius = new CornerRadius(14),
                 BorderThickness = new Thickness(1),
                 BorderBrush = ThemeBrush("TrayOutlineBrush"),
                 Background = ThemeBrush("CanvasBrush"),
-                Padding = new Thickness(18),
+                Padding = new Thickness(12),
                 Child = grid,
             };
             quickBuilt = true;
@@ -677,9 +671,13 @@ namespace EmberRGB
                 var inventory = await ReadPointing(generation);
                 if (!inventory.HasReceiver && inventory.Error == null)
                 {
+                    var telemetry = await Task.Run(() => PointerTelemetry.Read(inventory, false));
+                    if (generation != mouseGeneration)
+                        return;
                     quickMouse = null;
+                    quickPointer = telemetry;
                     quickMouseError = null;
-                    ForgetHeaderBattery();
+                    PublishPointerBattery(telemetry);
                     return;
                 }
                 var state = await Task.Run(() =>
@@ -690,6 +688,7 @@ namespace EmberRGB
                 if (generation != mouseGeneration)
                     return;
                 quickMouse = state;
+                quickPointer = null;
                 quickMouseError = null;
                 PublishHeaderBattery(state.BatteryRaw, state.ChargeKnown && state.Charging);
             }
@@ -698,6 +697,7 @@ namespace EmberRGB
                 if (generation == mouseGeneration)
                 {
                     quickMouse = null;
+                    quickPointer = null;
                     quickMouseError = e.GetBaseException().Message;
                     MarkHeaderBatteryUnavailable();
                 }
@@ -930,10 +930,10 @@ namespace EmberRGB
                 );
             Quick<Button>("QuickOff").IsEnabled = Find<Button>("OffButton").IsEnabled;
             Quick<WrapPanel>("QuickPresets").IsEnabled = !busy;
-            Quick<TextBlock>("QuickLightingHint").Text =
-                quickReading ? "Refreshing quick controls…"
-                : busy ? "Finishing your changes…"
-                : "Changes apply instantly · Current brightness is kept.";
+            UpdateQuickSceneAction();
+            var hint = Quick<TextBlock>("QuickLightingHint");
+            hint.Text = quickReading ? "Refreshing quick controls…" : "Finishing your changes…";
+            hint.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             Quick<TextBlock>("QuickAmbientStatus").Text =
                 ambient == null
                     ? "Open Ambient lighting in EmberRGB to connect."
@@ -962,9 +962,9 @@ namespace EmberRGB
                         )
                 );
             Quick<Button>("QuickAmbientToggle").IsEnabled = CanControlAmbient(ambient) && !busy;
-            QuickChoice(Quick<Button>("QuickAmbientToggle"), ambient != null && ambient.Running);
             string playback =
                 ambient != null && ambient.Running ? "Pause ambient lighting" : "Start ambient lighting";
+            Quick<Button>("QuickAmbientToggle").Content = ambient == null || ambient.Running ? "Pause" : "Start";
             Quick<Button>("QuickAmbientToggle").ToolTip = playback;
             System.Windows.Automation.AutomationProperties.SetName(
                 Quick<Button>("QuickAmbientToggle"),
@@ -973,26 +973,28 @@ namespace EmberRGB
             var mouseTitle = Quick<TextBlock>("QuickMouseModel");
             mouseTitle.Text =
                 quickMouse != null ? MouseAdapterModel.WirelessName
+                : quickPointer != null ? quickPointer.Name
                 : pointing == null ? "Pointing devices"
                 : pointing.Heading;
             mouseTitle.ToolTip = pointing == null ? null : pointing.Details;
-            int? osBattery =
-                pointing != null && pointing.Devices.Length == 1 ? pointing.Devices[0].WindowsBattery : null;
+            int? otherBattery = quickPointer == null ? null : quickPointer.Percent;
             Quick<StackPanel>("QuickBatteryPanel").Visibility =
-                quickMouse != null || osBattery.HasValue ? Visibility.Visible : Visibility.Collapsed;
+                quickMouse != null || otherBattery.HasValue ? Visibility.Visible : Visibility.Collapsed;
             bool knownBattery = quickMouse != null && quickMouse.BatteryRaw >= 0;
             Quick<TextBlock>("QuickMouseBattery").Text =
                 knownBattery
                     ? quickMouse.BatteryPercent
                         + "%"
                         + (quickMouse.ChargeKnown && quickMouse.Charging ? " · charging" : "")
-                : osBattery.HasValue ? osBattery.Value + "%"
+                : otherBattery.HasValue ? otherBattery.Value + "%" + (quickPointer.Charging ? " · charging" : "")
                 : "—";
             Quick<Border>("QuickMouseBatteryFill").Width =
                 knownBattery ? 19.0 * quickMouse.BatteryRaw / 255
-                : osBattery.HasValue ? 19.0 * osBattery.Value / 100
+                : otherBattery.HasValue ? 19.0 * otherBattery.Value / 100
                 : 0;
-            Quick<TextBlock>("QuickMouseStatus").Text =
+            var mouseStatus = Quick<TextBlock>("QuickMouseStatus");
+            mouseStatus.Visibility = quickReading || quickMouse == null ? Visibility.Visible : Visibility.Collapsed;
+            mouseStatus.Text =
                 quickReading ? "Reading mouse…"
                 : quickMouse == null
                     ? (

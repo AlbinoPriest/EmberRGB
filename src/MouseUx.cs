@@ -16,6 +16,18 @@ namespace EmberRGB
         Task<PointingInventory> pointingRead;
         PointingInventory pointing;
         int displayedSpeed;
+        List<PointerTelemetry> otherPointers = new List<PointerTelemetry>();
+
+        string OtherPointerDetails()
+        {
+            if (pointing == null)
+                return "";
+            return String.Join("\n", otherPointers
+                .Select(p => p.Name + " · " + p.Description
+                    + (p.Percent.HasValue ? " · " + p.Percent + "%" : ""))
+                .Concat(pointing.Devices.Where(d => !d.ViperReceiver && !otherPointers.Any(p => p.Device == d))
+                    .Select(d => d.Caption)));
+        }
 
         async Task<PointingInventory> ReadPointing(int generation)
         {
@@ -336,12 +348,9 @@ namespace EmberRGB
                     : state.Charging ? "Charging"
                     : "On battery"
                 );
-            string others =
-                pointing == null
-                    ? ""
-                    : String.Join(", ", pointing.Devices.Where(d => !d.ViperReceiver).Select(d => d.Name));
+            string others = OtherPointerDetails();
             if (others.Length != 0)
-                Find<TextBlock>("MouseConnection").Text += "\nAlso connected: " + others;
+                Find<TextBlock>("MouseConnection").Text += "\n\nAlso connected\n" + others;
             Find<TextBlock>("MouseStatus").Text =
                 state.Notes.Count == 0
                     ? "Read from your mouse at "
@@ -395,6 +404,7 @@ namespace EmberRGB
         {
             pointingRead = null;
             pointing = null;
+            otherPointers.Clear();
             mouseReconnect.Stop();
             if (rediscover && window.IsVisible && !quitting && !exitDraining)
                 headerBatteryTimer.Start();
@@ -412,6 +422,7 @@ namespace EmberRGB
             Find<TextBlock>("MouseModel").Text = "Pointing devices";
             ForgetHeaderBattery();
             quickMouse = null;
+            quickPointer = null;
             quickMouseError = "Devices changed. Refresh the mouse.";
             Find<TextBlock>("MouseBattery").Text = "—";
             Find<TextBlock>("MouseStatus").Text =
@@ -431,10 +442,29 @@ namespace EmberRGB
                 SelectionChanged();
                 MouseDraft();
                 Find<TextBlock>("MouseStatus").Text = "Reading your mouse…";
+                if (pointingRead != null && pointingRead.IsCompleted)
+                    pointingRead = null;
                 var inventory = await ReadPointing(generation);
+                var telemetry = await Task.Run(() => PointerTelemetry.ReadAll(inventory, true));
+                if (generation != mouseGeneration || quitting)
+                    return;
+                otherPointers = telemetry;
                 if (!inventory.HasReceiver && inventory.Error == null)
                 {
                     RenderWindowsPointers(inventory, null);
+                    var batteries = telemetry.Where(p => p.Percent.HasValue).Take(2).ToArray();
+                    PublishPointerBattery(batteries.Length == 1 ? batteries[0] : null);
+                    if (telemetry.Count > 0)
+                    {
+                        if (telemetry.Count == 1 && inventory.Devices.Count(d => !d.Touchpad) == 1)
+                        {
+                            Find<TextBlock>("MouseModel").Text = telemetry[0].Name;
+                            Find<TextBlock>("MouseBattery").Text = telemetry[0].Percent.HasValue
+                                ? telemetry[0].Percent + "%" : "";
+                        }
+                        Find<TextBlock>("MouseConnection").Text = OtherPointerDetails();
+                        Find<TextBlock>("MouseStatus").Text = "Device readings are read-only. Adjust Windows pointer speed below.";
+                    }
                     return;
                 }
                 var state = await Task.Run(() =>
@@ -454,6 +484,8 @@ namespace EmberRGB
                         pointing ?? new PointingInventory(new PointingDevice[0]),
                         e.GetBaseException().Message
                     );
+                    if (otherPointers.Count != 0)
+                        Find<TextBlock>("MouseConnection").Text = OtherPointerDetails();
                     MarkHeaderBatteryUnavailable();
                 }
             }

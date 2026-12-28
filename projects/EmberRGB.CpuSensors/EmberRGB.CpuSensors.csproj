@@ -29,6 +29,9 @@
     <Compile Include="..\..\src\LibreBoardTelemetry.cs">
       <Link>LibreBoardTelemetry.cs</Link>
     </Compile>
+    <Compile Include="..\..\src\BoardFanChip.cs">
+      <Link>BoardFanChip.cs</Link>
+    </Compile>
     <Compile Include="..\..\src\AssemblyInfo.cs">
       <Link>AssemblyInfo.cs</Link>
     </Compile>

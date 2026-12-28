@@ -49,6 +49,31 @@ namespace EmberRGB
                 boardWorker.Join(2000);
         }
 
+        static bool DesktopChassis()
+        {
+            try
+            {
+                using (var query = new ManagementObjectSearcher("SELECT ChassisTypes FROM Win32_SystemEnclosure"))
+                using (var results = query.Get())
+                {
+                    if (results.Count != 1)
+                        return false;
+                    foreach (ManagementObject item in results)
+                    using (item)
+                    {
+                        var ids = item["ChassisTypes"] as ushort[];
+                        if (ids == null || ids.Length != 1)
+                            return false;
+                        int id = ids[0];
+                        return (id >= 3 && id <= 7) || id == 13 || id == 15 || id == 16 || id == 35 || id == 36;
+                    }
+                }
+            }
+            catch (ManagementException) { }
+            catch (UnauthorizedAccessException) { }
+            return false;
+        }
+
         static string ReadSingleHardwareName(string query, string property)
         {
             using (var search = new ManagementObjectSearcher(query))
@@ -112,7 +137,8 @@ namespace EmberRGB
                         source = new LibreBoardSource(
                             board,
                             vendor,
-                            boardTrial ? (Action<string>)WriteBoardTrialDiagnostic : null
+                            boardTrial ? (Action<string>)WriteBoardTrialDiagnostic : null,
+                            DesktopChassis()
                         );
                     }
                     if (!boardTrial && AsusNotebookTelemetry.Supports(board))

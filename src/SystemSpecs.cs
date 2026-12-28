@@ -105,6 +105,7 @@ namespace EmberRGB
 
         bool monitoringSuspended;
         int inventoryGeneration;
+        bool inventoryReadCompleted;
         readonly DispatcherTimer inventoryDebounce = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(800),
@@ -118,6 +119,8 @@ namespace EmberRGB
             inventoryDebounce.Tick += async (s, e) =>
             {
                 inventoryDebounce.Stop();
+                if (diagnosticView != null)
+                    diagnosticView.RefreshPointers();
                 if (InventoryVisible)
                     await LoadSystemSpecs(false);
             };
@@ -165,7 +168,10 @@ namespace EmberRGB
             )
             {
                 inventoryGeneration++;
+                inventoryReadCompleted = false;
                 systemSpecsInventory = null;
+                if (diagnosticView != null)
+                    diagnosticView.WaitForInventory();
                 if (systemSpecsPage.Visibility == Visibility.Visible)
                 {
                     systemSpecsItems.Children.Clear();
@@ -189,7 +195,10 @@ namespace EmberRGB
             if (refresh)
             {
                 inventoryGeneration++;
+                inventoryReadCompleted = false;
                 systemSpecsInventory = null;
+                if (diagnosticView != null)
+                    diagnosticView.WaitForInventory();
                 systemSpecsItems.Children.Clear();
             }
             if (systemSpecsInventory != null)
@@ -226,6 +235,7 @@ namespace EmberRGB
                         EnsureVisibleInventory();
                     return;
                 }
+                inventoryReadCompleted = true;
                 if (acquired == null)
                 {
                     systemSpecsStatus.Text = "Windows hardware inventory is unavailable. Try Refresh specs.";

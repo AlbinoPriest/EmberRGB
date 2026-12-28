@@ -13,6 +13,7 @@ namespace EmberRGB
         };
         DateTime headerBatteryReadAt;
         int headerBatteryPercent = -1;
+        string headerBatteryName = MouseAdapterModel.WirelessName;
 
         void ConfigureHeaderBattery()
         {
@@ -43,20 +44,26 @@ namespace EmberRGB
             int generation = mouseGeneration;
             try
             {
+                PointerTelemetry telemetry = null;
                 int raw = await Task.Run(() =>
                 {
-                    using (var mouse = new RazerMouse())
-                        return mouse.Read(MouseQuery.Battery)[1];
+                    try
+                    {
+                        using (var mouse = new RazerMouse())
+                            return (int)mouse.Read(MouseQuery.Battery)[1];
+                    }
+                    catch (MouseReceiverMissingException)
+                    {
+                        telemetry = PointerTelemetry.Read(WindowsPointingDevices.Read(), false);
+                        return -1;
+                    }
                 });
                 if (generation == mouseGeneration && !quitting)
-                    PublishHeaderBattery(raw, false);
-            }
-            catch (MouseReceiverMissingException)
-            {
-                if (generation == mouseGeneration && !quitting)
                 {
-                    headerBatteryTimer.Stop();
-                    ForgetHeaderBattery();
+                    if (raw < 0)
+                        PublishPointerBattery(telemetry);
+                    else
+                        PublishHeaderBattery(raw, false);
                 }
             }
             catch (Exception)
@@ -77,7 +84,21 @@ namespace EmberRGB
                 MarkHeaderBatteryUnavailable();
                 return;
             }
-            headerBatteryPercent = (int)Math.Round(raw * 100.0 / 255);
+            PublishPercent(MouseAdapterModel.WirelessName, (int)Math.Round(raw * 100.0 / 255), charging);
+        }
+
+        void PublishPointerBattery(PointerTelemetry telemetry)
+        {
+            if (telemetry == null || !telemetry.Percent.HasValue)
+                ForgetHeaderBattery();
+            else
+                PublishPercent(telemetry.Name, telemetry.Percent.Value, telemetry.Charging);
+        }
+
+        void PublishPercent(string name, int percent, bool charging)
+        {
+            headerBatteryName = name;
+            headerBatteryPercent = percent;
             headerBatteryReadAt = DateTime.UtcNow;
             var label = Find<TextBlock>("HeaderMouseBattery");
             if (label == null)
@@ -85,16 +106,16 @@ namespace EmberRGB
             var percentage = Find<System.Windows.Documents.Run>("HeaderMousePercentage");
             label.Visibility = System.Windows.Visibility.Visible;
             Find<System.Windows.Documents.Run>("HeaderMouseName").Text =
-                MouseAdapterModel.WirelessName + " · ";
+                (name.Length > 24 ? name.Substring(0, 23) + "…" : name) + " · ";
             percentage.Text = headerBatteryPercent + "%";
             label.ToolTip =
-                "Viper V3 Pro battery"
+                headerBatteryName + " battery"
                 + (charging ? " · Charging" : "")
                 + " · Updated at "
                 + DateTime.Now.ToString("t");
             System.Windows.Automation.AutomationProperties.SetName(
                 label,
-                "Viper V3 Pro battery " + percentage.Text
+                headerBatteryName + " battery " + percentage.Text
             );
             System.Windows.Automation.AutomationProperties.SetHelpText(label, (string)label.ToolTip);
         }
@@ -113,8 +134,8 @@ namespace EmberRGB
                 return;
             var tip =
                 headerBatteryPercent < 0
-                    ? "Viper V3 Pro battery unavailable"
-                    : "Viper V3 Pro battery · Last read at "
+                    ? headerBatteryName + " battery unavailable"
+                    : headerBatteryName + " battery · Last read at "
                         + headerBatteryReadAt.ToLocalTime().ToString("t")
                         + " · Mouse asleep or unavailable";
             label.Visibility =

@@ -14,6 +14,9 @@ foreach ($test in @('SdkTests','ProtocolTests','ViaTests','MouseTests','TrayQuic
  & (Join-Path $buildOutput ($test+'.exe'))
  if ($LASTEXITCODE -ne 0) { throw "Validation failed: $test" }
 }
+# Exercise the compiled service against simulated ports in a separate process.
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tests\Test-BoardDiscovery.ps1') -PackageDirectory $buildOutput
+if ($LASTEXITCODE -ne 0) { throw 'Board discovery fixtures failed.' }
 $hostVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $buildOutput 'EmberRGB.exe')).Version
 foreach ($helper in @('EmberRGB.Network.exe','EmberRGB.Update.exe','EmberRGB.HomeAssistant.exe','EmberRGB.CpuSensors.exe')) {
  if ([Reflection.AssemblyName]::GetAssemblyName((Join-Path $buildOutput $helper)).Version -ne $hostVersion) { throw "Mismatched package version in $helper" }

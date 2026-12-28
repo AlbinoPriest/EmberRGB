@@ -289,6 +289,7 @@ namespace EmberRGB
         readonly WddmSensorSource wddm;
         readonly ICpuTemperatureSource libreCpu;
         readonly CorsairPsuSource corsairPsu;
+        internal bool PsuDetails;
         ISensorSource driver;
         string lastIdentity;
         double nextShared,
@@ -346,6 +347,57 @@ namespace EmberRGB
             return null;
         }
 
+        internal static List<SensorReading> SelectLibreReadings(List<SensorReading> extra, ref GpuSensorRequest request)
+        {
+            var accepted = new List<SensorReading>();
+            // An inventory match is required even for auxiliary GPU catalogue rows.
+            var selected = request;
+            var gpuRows = selected.ModelAmbiguous ? new List<SensorReading>()
+                : extra.Where(r => r.IsLuidBound && selected.AcceptsReading(r)).ToList();
+            var seen = GpuFields.None;
+            var ambiguous = GpuFields.None;
+            foreach (var row in gpuRows)
+            {
+                var field = GpuSensorRequest.Field(row.Metric);
+                if (field == GpuFields.None)
+                    continue;
+                if ((seen & field) != 0)
+                    ambiguous |= field;
+                seen |= field;
+            }
+            // Keep allocated/available memory from the same API and update.
+            if ((seen & MemoryFields) != MemoryFields || (ambiguous & MemoryFields) != 0
+                || (request.Missing & MemoryFields) != MemoryFields)
+                ambiguous |= MemoryFields;
+            else
+            {
+                var total = gpuRows.Where(r => r.Metric == SensorMetric.Unknown
+                    && r.Unit == "MiB" && r.Label == "GPU Memory Total")
+                    .Take(2).ToArray();
+                double sum = gpuRows.Where(r => (GpuSensorRequest.Field(r.Metric) & MemoryFields) != 0)
+                    .Sum(r => r.Value);
+                if (total.Length != 1 || sum <= 0 || Math.Abs(total[0].Value - sum) > 2)
+                    ambiguous |= MemoryFields;
+            }
+            foreach (var row in extra)
+            {
+                if (!row.HasValidValue)
+                    continue;
+                if ((row.IsLuidBound || row.IsGpuMetric)
+                    && (request.ModelAmbiguous || !row.IsLuidBound || !request.AcceptsReading(row)))
+                    continue;
+                var field = GpuSensorRequest.Field(row.Metric);
+                if (field != GpuFields.None)
+                {
+                    if ((ambiguous & field) != 0 || (request.Missing & field) == 0)
+                        continue;
+                    request.Missing &= ~field;
+                }
+                accepted.Add(row);
+            }
+            return accepted;
+        }
+
         internal void Read(
             MonitorSnapshot snapshot,
             double now,
@@ -385,14 +437,14 @@ namespace EmberRGB
             )
             {
                 var fresh = IndependentSensorSelection.Fresh(
-                    corsairPsu.Read(),
+                    corsairPsu.Read(PsuDetails, true),
                     DateTime.UtcNow,
                     TimeSpan.FromSeconds(1)
                 );
-                if (fresh.Count == 1)
+                if (fresh.Count > 0 && fresh[0].Metric == SensorMetric.PsuOutput)
                 {
                     snapshot.Sensors = new List<SensorReading>(snapshot.Sensors);
-                    snapshot.Sensors.Add(fresh[0]);
+                    snapshot.Sensors.AddRange(fresh);
                     hasPsu = true;
                 }
                 else
@@ -420,60 +472,59 @@ namespace EmberRGB
                 else
                     nextCpuBroker = now + 5;
             }
-            if (dashboard && libreCatalog && libreCpu is LibreCpuSource)
+            var libre = libreCpu as LibreCpuSource;
+            bool wantLibreGpu = dashboard && !request.ModelAmbiguous
+                && LibreCpuSource.GpuKind(vendor) != null && !String.IsNullOrEmpty(request.Model)
+                && !String.IsNullOrEmpty(luid);
+            if (libre != null && dashboard && (libreCatalog || wantLibreGpu || needsLibre && !hasProtectedCpu))
             {
                 if (now >= nextLibre)
                     try
                     {
-                        var extra = ((LibreCpuSource)libreCpu).ReadSensors(
-                            cpuModel,
-                            cpuPackages,
-                            true,
-                            includeCpu: needsLibre && !hasProtectedCpu
-                        );
-                        if (extra.Count > 0)
+                        var extra = libre.ReadSensors(cpuModel, cpuPackages, libreCatalog,
+                            includeCpu: needsLibre && !hasProtectedCpu,
+                            gpuModel: wantLibreGpu ? request.Model : null, gpuVendor: vendor, gpuLuid: luid);
+                        var accepted = SelectLibreReadings(extra, ref request);
+                        if (accepted.Count > 0)
                         {
                             snapshot.Sensors = new List<SensorReading>(snapshot.Sensors);
-                            snapshot.Sensors.AddRange(extra);
+                            snapshot.Sensors.AddRange(accepted);
+                            if (accepted.Any(r => r.IsLuidBound))
+                                snapshot.LibreGpuSampleAt = libre.GpuSampleAt;
                             hasLibre = true;
                         }
                         else
-                        {
-                            libreCpu.Dispose();
-                            nextLibre = now + 30;
-                        }
+                            nextLibre = now + 5;
                     }
                     catch (IOException)
                     {
-                        libreCpu.Dispose();
-                        nextLibre = now + 30;
+                        nextLibre = now + 15;
                     }
             }
-            else if (needsLibre && !hasProtectedCpu)
+            else if (needsLibre && !hasProtectedCpu && now >= nextLibre)
             {
-                if (now >= nextLibre)
-                    try
+                try
+                {
+                    var extra = libreCpu.Read(cpuModel, cpuPackages);
+                    if (extra != null)
                     {
-                        var extra = libreCpu.Read(cpuModel, cpuPackages);
-                        if (extra != null)
-                        {
-                            snapshot.Sensors = new List<SensorReading>(snapshot.Sensors);
-                            snapshot.Sensors.Add(extra);
-                            hasLibre = true;
-                        }
-                        else
-                        {
-                            libreCpu.Dispose();
-                            nextLibre = now + 30;
-                        }
+                        snapshot.Sensors = new List<SensorReading>(snapshot.Sensors);
+                        snapshot.Sensors.Add(extra);
+                        hasLibre = true;
                     }
-                    catch (IOException)
+                    else
                     {
                         libreCpu.Dispose();
                         nextLibre = now + 30;
                     }
+                }
+                catch (IOException)
+                {
+                    libreCpu.Dispose();
+                    nextLibre = now + 30;
+                }
             }
-            else if (libreCpu != null)
+            else if (!needsLibre && libreCpu != null)
             {
                 libreCpu.Dispose();
                 nextLibre = 0;
@@ -617,8 +668,8 @@ namespace EmberRGB
                 && !snapshot.Sensors.Any(r => r.Metric == SensorMetric.CpuTemperature && r.HasValidValue)
             )
                 snapshot.SensorStatus += " · Independent CPU temperature unavailable";
-            if (dashboard && corsairPsu != null && !String.IsNullOrEmpty(corsairPsu.Diagnostic))
-                snapshot.SensorStatus += " · " + corsairPsu.Diagnostic;
+            if (dashboard && corsairPsu != null && !hasPsu)
+                snapshot.PsuDiagnostic = corsairPsu.Diagnostic;
         }
 
         public void Dispose()

@@ -178,6 +178,35 @@ namespace EmberRGB
             Instance = new PropertyKey("78c34fc8-104a-4aca-9ea4-524d52996e57", 256),
             Container = new PropertyKey("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c", 2);
 
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        static extern int CM_Locate_DevNodeW(out uint node, string instance, uint flags);
+
+        internal static string HidContainer(HidInfo hid)
+        {
+            uint node;
+            return CM_Locate_DevNodeW(out node, Hid.InstanceFromPath(hid.Path), 0) == 0
+                ? Property(node, Container) : null;
+        }
+
+        internal static string UsbHardwareNode(string instance)
+        {
+            uint node;
+            if (CM_Locate_DevNodeW(out node, instance, 0) != 0)
+                return null;
+            for (int depth = 0; depth < 8; ++depth)
+            {
+                var id = Property(node, Instance);
+                if (id != null && id.StartsWith("USB\\VID_", StringComparison.OrdinalIgnoreCase)
+                    && id.IndexOf("&MI_", StringComparison.OrdinalIgnoreCase) < 0)
+                    return id;
+                uint parent;
+                if (CM_Get_Parent(out parent, node, 0) != 0)
+                    break;
+                node = parent;
+            }
+            return null;
+        }
+
         static string Property(uint node, PropertyKey key)
         {
             uint size = 0,

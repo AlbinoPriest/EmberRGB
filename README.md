@@ -124,7 +124,7 @@ Open a temperature graph to inspect a spike, see which app is using the GPU, the
 | Monitoring | Choose dashboard sensors, inspect historical samples and sort running apps by resource use. |
 | Lighting | Adjust colours and brightness live across selected devices or individual zones. Save combinations as presets. |
 | Ambient | Match a monitor strip to the screen through [AmbientLite](docs/AMBIENT-INTEGRATION.md), or switch to a static colour. |
-| Mouse | Adjust Windows pointer speed and check available battery readings. On a supported Viper V3 Pro, change DPI and polling rate. |
+| Mouse | Adjust Windows pointer speed and check available battery readings. See [mouse and PSU coverage](docs/PERIPHERALS.md). On a supported Viper V3 Pro, change DPI and polling rate. |
 
 [Display profiles](docs/DISPLAYS.md) and [Home Assistant integration](docs/HOME-ASSISTANT.md) are optional. Live display switching and remote power actions still need wider hardware testing.
 
@@ -133,7 +133,7 @@ Open a temperature graph to inspect a spike, see which app is using the GPU, the
 1. On Windows 10 or 11 x64 with .NET Framework 4.8, download **EmberRGB-&lt;version&gt;-Setup.exe** from [the latest stable release](https://github.com/AlbinoPriest/EmberRGB/releases/latest). If you're upgrading from 0.15.0, use Setup for this upgrade. [How updates work](docs/UPDATES.md)
 2. Quit any running copy before upgrading. Setup preserves your preferences and scenes. The installer is unsigned. Check its SHA-256 against the release checksums before running it.
 3. Approve Windows hardware setup for the sensor helper, signed PawnIO driver and OpenRGB backend. Setup may download the Microsoft Visual C++ runtime if missing.
-4. Open **Hardware diagnostics** from the welcome card or Preferences to check devices and sensor sources. Choose your dashboard readings in **Monitoring**. In **Device lighting**, select the devices you want EmberRGB to manage. Use one lighting controller per device.
+4. Open **Detected hardware** from the welcome card or Preferences to check devices and sensor sources. Choose your dashboard readings in **Monitoring**. In **Device lighting**, select the devices you want EmberRGB to manage. Use one lighting controller per device.
 
 Windows supplies basic readings. The bundled LibreHardwareMonitor library and GPU drivers expose additional sensors on supported hardware. Board-specific readings can require vendor software, including ASUS Com Service for coolant and fan readings on the tested Z690 Hero. This release reports RPM and leaves fan and pump control to your existing controller.
 

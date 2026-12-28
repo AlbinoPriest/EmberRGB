@@ -398,6 +398,10 @@ namespace EmberRGB
                 Cpu = 9,
                 Gpu = 0.14,
                 WindowsCpuClock = 3260,
+                CpuAverageClock = 2875,
+                SystemBattery = 81,
+                SystemUptime = 5020,
+                MemoryCommitted = 32000000000,
                 GpuTemperature = 41,
                 GpuClock = 502,
                 CpuFan = 0,
@@ -411,6 +415,8 @@ namespace EmberRGB
                 ProcessSampleAt = DateTime.UtcNow,
                 SensorStatus = "Laptop fixture",
             };
+            sample.CpuCoreClocks.Add(new SensorReading { Value = 2800 });
+            sample.CpuCoreClocks.Add(new SensorReading { Value = 2950 });
             sample.Disks.Add(
                 new DiskUsage
                 {
@@ -492,12 +498,18 @@ namespace EmberRGB
             );
             sample.Apps = AppUsageGroups.Group(sample.Processes);
             systemSpecsInventory = new SystemSpecInventory { MemoryModel = "DDR5 SODIMM" };
-            preferredSeen[0] = preferredSeen[1] = false;
+            automaticShown[0] = automaticShown[1] = null;
+            processorReadingSeenAt.Clear();
             monitorNetwork.Ready = false;
             RenderMonitoring(sample);
             if (
-                slotLabels[0].Text != "Windows CPU clock"
-                || slotLabels[1].Text != "Memory available"
+                slotLabels[0].Text != "System battery"
+                || slotLabels[1].Text != "System uptime"
+                || monitorOptionalRows["CpuAverageClockLine"].Visibility != Visibility.Visible
+                || monitorText["CpuAverageClock"].Text != "2875 MHz"
+                || monitorSingleDrive.Visibility != Visibility.Visible
+                || monitorDrives.Visibility != Visibility.Collapsed
+                || monitorText["StorageUsed"].Text != "55%"
                 || monitorText["Gpu"].Text != Percent(0.14, true)
                 || monitorText["Gpu"].Text == "0%"
                 || monitorText["CpuClock"].Text != "3260 MHz"
@@ -511,6 +523,40 @@ namespace EmberRGB
                 throw new Exception(
                     "Laptop clock/fans, sub-percent GPU, automatic slots or uncollected process traffic are misrepresented."
                 );
+            sample.CpuEClock = 2200;
+            RenderMonitoring(sample);
+            if (monitorOptionalRows["CpuEClockLine"].Visibility != Visibility.Visible
+                || monitorOptionalRows["CpuAverageClockLine"].Visibility != Visibility.Collapsed)
+                throw new Exception("Hybrid CPUs must keep the E-core row without also showing the substitute.");
+            sample.CpuEClock = null;
+            processorReadingSeenAt.Remove("CpuEClock");
+            SelectSlot(0, SlotById["SystemUptime"], false);
+            if (slotLabels[1].Text != "Memory committed")
+                throw new Exception("Automatic metric duplicated the other pinned slot.");
+            SelectSlot(0, null, false);
+
+            sample.PsuPowerOut = 0;
+            sample.GpuHotspot = 75;
+            RenderMonitoring(sample);
+            if (slotValues[0].Text != "0 W" || monitorOptionalRows["GpuHotspotLine"].Visibility != Visibility.Visible)
+                throw new Exception("Newly available metrics did not appear.");
+            sample.PsuPowerOut = sample.GpuHotspot = null;
+            RenderMonitoring(sample);
+            if (slotLabels[0].Text != "PSU output" || slotValues[0].Text != "Unavailable")
+                throw new Exception("A transient gap switched metrics or reused an old value.");
+            automaticSeenAt[0] = processorReadingSeenAt["GpuHotspot"] = unchecked(Environment.TickCount - 8100);
+            RenderMonitoring(sample);
+            if (slotLabels[0].Text != "System battery"
+                || monitorOptionalRows["GpuHotspotLine"].Visibility != Visibility.Collapsed
+                || settings.FirstMetric != null || settings.SecondMetric != null)
+                throw new Exception("Automatic fallback persisted a selection or kept unsupported readings.");
+            sample.PsuPowerOut = 46;
+            RenderMonitoring(sample);
+            if (slotLabels[0].Text != "PSU output")
+                throw new Exception("Automatic metric did not recover when USB telemetry returned.");
+            sample.PsuPowerOut = null;
+            if (!WithinSensorGrace(Int32.MinValue, Int32.MaxValue))
+                throw new Exception("Sensor grace should survive TickCount rollover.");
             var raw = MetricChoices(sample).Single(m => m.Id == "Sensor:notebook:fan");
             SelectSlot(0, raw, false);
             SelectSlot(1, SlotById["PsuOutput"], false);
@@ -693,15 +739,36 @@ namespace EmberRGB
             app.ShowHardwareDiagnostics(false);
             if (app.monitorTimer.IsEnabled || app.monitoringPage.Visibility != Visibility.Collapsed)
                 throw new Exception("Hidden diagnostics started polling or left the dashboard visible.");
-            app.RenderMonitoringDetails(
-                new MonitorSnapshot
-                {
-                    CpuFan = 0,
-                    CpuFanSource = "Fixture tachometer",
-                    GpuName = "Fixture graphics",
-                    GpuDiagnostic = "Adapter unavailable",
-                }
-            );
+            app.RenderMonitoringDetails(new MonitorSnapshot { HardwareInventoryPending = true });
+            if (app.diagnosticView.CompatibilityReport() != null
+                || !DiagnosticText(app.monitoringDetailPage).Contains("matching sensor sample"))
+                throw new Exception("Diagnostics exported the early sample before inventory was ready.");
+            app.systemSpecsInventory = new SystemSpecInventory
+            {
+                CpuModel = "Fixture Ryzen", BoardModel = "Fixture laptop"
+            };
+            var ready = new MonitorSnapshot
+            {
+                CpuTemperature = 80, CpuTemperatureSource = "LibreHardwareMonitor · Core (Tctl/Tdie)",
+                CpuPower = 20, GpuTemperature = 67,
+                GpuTemperatureSource = "LibreHardwareMonitor · GPU Core",
+                CpuFan = 0, CpuFanSource = "Fixture tachometer", GpuName = "Fixture graphics",
+                GpuDiagnostic = "Adapter unavailable",
+            };
+            ready.Sensors.Add(new SensorReading
+            {
+                Provider = "LibreHardwareMonitor", Metric = SensorMetric.CpuPower, Unit = "W", Value = 20
+            });
+            app.RenderMonitoringDetails(ready);
+            var report = app.diagnosticView.CompatibilityReport();
+            if (report == null || !report.Contains("CPU Fixture Ryzen") || !report.Contains("Board Fixture laptop")
+                || !report.Contains("CPU temperature 80 °C") || !report.Contains("GPU temperature 67 °C")
+                || !report.Contains("CPU fan 0 RPM") || !report.Contains("CPU power 20 W  ·  LibreHardwareMonitor"))
+                throw new Exception("The exported hardware report did not match the live diagnostics.");
+            app.diagnosticView.WaitForInventory();
+            if (app.diagnosticView.CompatibilityReport() != null)
+                throw new Exception("Diagnostics exported a stale sample during hardware refresh.");
+            app.RenderMonitoringDetails(ready);
             var text = DiagnosticText(app.monitoringDetailPage);
             if (
                 !text.Contains("0 RPM")
@@ -847,6 +914,8 @@ namespace EmberRGB
                 CpuClock = 4200,
                 GpuClock = 350,
                 CpuFan = 980,
+                SystemUptime = 300,
+                MemoryCommitted = 17000000000,
                 MemoryTotal = 32UL * 1024 * 1024 * 1024,
                 MemoryAvailable = 16UL * 1024 * 1024 * 1024,
                 Download = 81920,
@@ -863,6 +932,7 @@ namespace EmberRGB
                     Free = 500,
                 }
             );
+            fixture.Disks.Add(new DiskUsage { Name = "D:\\", Total = 2000, Free = 1000 });
             fixture.Processes.Add(
                 new ProcessUsage
                 {
@@ -891,8 +961,10 @@ namespace EmberRGB
                 throw new Exception("Unassigned GPU cooling must collapse both row and bar");
             if (
                 app.monitorEnvironment.Visibility != Visibility.Visible
-                || app.slotLabels[0].Text != "Fastest core clock"
-                || app.slotLabels[1].Text != "Memory available"
+                || app.slotLabels[0].Text != "System uptime"
+                || app.slotLabels[1].Text != "Memory committed"
+                || app.monitorSingleDrive.Visibility != Visibility.Collapsed
+                || app.monitorDrives.Visibility != Visibility.Visible
             )
                 throw new Exception("Missing PSU/coolant must leave two useful laptop metric slots.");
             fixture.CpuPower = 66;
@@ -1036,12 +1108,18 @@ namespace EmberRGB
                     Memory = 4096,
                 },
             };
+            fixture.Disks = new System.Collections.Generic.List<DiskUsage> { fixture.Disks[0] };
+            app.RenderMonitoring(fixture);
+            if (app.monitorSingleDrive.Visibility != Visibility.Visible || app.monitorDrives.Visibility != Visibility.Collapsed)
+                throw new Exception("Removing the second drive did not switch to a single-drive gauge.");
             fixture.Disks = new System.Collections.Generic.List<DiskUsage>();
             app.RenderMonitoring(fixture);
             if (
                 app.processRows[0].Name.Text != "Replacement"
                 || app.processRows[1].Root.Visibility != Visibility.Collapsed
                 || app.driveRows[0].Root.Visibility != Visibility.Collapsed
+                || app.monitorSingleDrive.Visibility != Visibility.Collapsed
+                || app.monitorNoDrives.Visibility != Visibility.Visible
             )
                 throw new Exception("Changed/removed processes and disks did not update");
             app.OpenDetailPage("Cpu", null);

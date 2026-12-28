@@ -95,10 +95,35 @@ namespace EmberRGB
                     if (!visible)
                         settings.HiddenTabs.Add(tab);
                     button.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+                    double width = window.ActualWidth > 0 ? window.ActualWidth : window.Width;
+                    UpdateSidebarGroups(!(settings.SidebarExpanded ?? width >= 1080));
                     SaveSettings();
                 };
                 choices.Children.Add(choice);
             }
+        }
+
+        void UpdateSidebarGroups(bool collapsed)
+        {
+            bool computer = TabVisible("MonitoringNav") || TabVisible("SpecsNav") || TabVisible("DisplaysNav");
+            bool controls = TabVisible("LightingNav") || TabVisible("AmbientNav")
+                || TabVisible("MouseNav") || TabVisible("ScenesNav");
+            bool connected = TabVisible("HomeAssistantNav");
+            Find<TextBlock>("SidebarLabel").Visibility = GroupVisibility(computer && !collapsed);
+            Find<TextBlock>("SidebarControlsLabel").Visibility = GroupVisibility(controls && !collapsed);
+            Find<TextBlock>("SidebarConnectionsLabel").Visibility = GroupVisibility(connected && !collapsed);
+            Find<Border>("SidebarDivider").Visibility = GroupVisibility(computer && controls);
+            Find<Border>("SidebarConnectionsDivider").Visibility = GroupVisibility(connected && (computer || controls));
+        }
+
+        bool TabVisible(string id)
+        {
+            return Find<Button>(id).Visibility == Visibility.Visible;
+        }
+
+        static Visibility GroupVisibility(bool visible)
+        {
+            return visible ? Visibility.Visible : Visibility.Collapsed;
         }
 
         IntPtr ShellHitTest(int message, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -179,9 +204,6 @@ namespace EmberRGB
                         ? HorizontalAlignment.Center
                         : HorizontalAlignment.Left;
                 }
-                Find<TextBlock>("SidebarLabel").Visibility = Find<TextBlock>(
-                    "SidebarControlsLabel"
-                ).Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
                 Find<Border>("SidebarDivider").Margin = collapsed
                     ? new Thickness(5, 10, 5, 10)
                     : new Thickness(8, dense ? 10 : 14, 8, dense ? 10 : 14);
@@ -226,7 +248,8 @@ namespace EmberRGB
                     monitorStorageCard.Margin = middleStack ? new Thickness(0, 12, 0, 0) : new Thickness(0);
                     foreach (var pair in monitorGaugeHosts)
                     {
-                        int size = pair.Key == "Memory" ? (small ? 86 : 90) : (small ? 94 : 100);
+                        int size = pair.Key == "Memory" || pair.Key == "StorageUsed"
+                            ? (small ? 86 : 90) : (small ? 94 : 100);
                         pair.Value.Width = pair.Value.Height = size;
                         monitorMeters[pair.Key].Width = monitorMeters[pair.Key].Height = size;
                         monitorText[pair.Key].FontSize = small ? 25 : 29;
@@ -237,9 +260,7 @@ namespace EmberRGB
                 ApplyMonitorDensity(dense);
             }
             LayoutLightingPage(content);
-            Find<TextBlock>("SidebarConnectionsLabel").Visibility = collapsed
-                ? Visibility.Collapsed
-                : Visibility.Visible;
+            UpdateSidebarGroups(collapsed);
             Find<Border>("SidebarConnectionsDivider").Margin = collapsed
                 ? new Thickness(5, 10, 5, 10)
                 : new Thickness(8, dense ? 10 : 14, 8, dense ? 10 : 14);

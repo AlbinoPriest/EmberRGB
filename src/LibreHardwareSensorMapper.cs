@@ -10,7 +10,8 @@ namespace EmberRGB
             HardwareName,
             SensorType,
             Identifier,
-            Name;
+            Name,
+            AdapterLuid;
         public double? Value;
     }
 
@@ -21,6 +22,51 @@ namespace EmberRGB
             @"\A(?:(P|E)-|CPU )?Core #[0-9]+\z",
             RegexOptions.CultureInvariant
         );
+
+        // Use the physical labels from the pinned library. Engine load and memory accounting
+        // stay in the Windows/driver pipeline. GPU PPT and core-only watts are separate sensors.
+        static SensorMetric GraphicsMetric(string type, string label)
+        {
+            if (type == "Temperature")
+            {
+                if (label == "GPU Core") return SensorMetric.GpuTemperature;
+                if (label == "GPU Hot Spot") return SensorMetric.GpuHotspot;
+            }
+            if (type == "Clock")
+            {
+                if (label == "GPU Core") return SensorMetric.GpuClock;
+                if (label == "GPU Memory") return SensorMetric.GpuMemoryClock;
+            }
+            if (type == "Power" && label == "GPU Package")
+                return SensorMetric.GpuPower;
+            if (type == "Fan")
+                return SensorMetric.Fan;
+            if (type == "SmallData")
+            {
+                if (label == "GPU Memory Used") return SensorMetric.GpuMemoryAllocated;
+                if (label == "GPU Memory Free") return SensorMetric.GpuMemoryAvailable;
+            }
+            return SensorMetric.Unknown;
+        }
+
+        internal static bool AcceptsGraphicsValue(string type, string label, double value)
+        {
+            SensorMetric metric = GraphicsMetric(type, label);
+            return metric == SensorMetric.Unknown || GraphicsValue(metric, value);
+        }
+
+        static bool GraphicsValue(SensorMetric metric, double value)
+        {
+            if (metric == SensorMetric.GpuTemperature || metric == SensorMetric.GpuHotspot)
+                return value > 0 && value <= 150;
+            if (metric == SensorMetric.GpuClock || metric == SensorMetric.GpuMemoryClock)
+                return value > 0 && value <= 20000;
+            if (metric == SensorMetric.GpuPower)
+                return value >= 0 && value <= 2000;
+            if (metric == SensorMetric.GpuMemoryAllocated || metric == SensorMetric.GpuMemoryAvailable)
+                return value >= 0 && value <= 1048576;
+            return value >= 0 && value <= 30000;
+        }
 
         internal static SensorReading Map(LibreHardwareSensorRecord record)
         {
@@ -95,6 +141,19 @@ namespace EmberRGB
                         default:
                             return null;
                     }
+                    break;
+                case "GpuNvidia":
+                case "GpuAmd":
+                case "GpuIntel":
+                    if (String.IsNullOrEmpty(record.AdapterLuid))
+                        return null;
+                    metric = GraphicsMetric(record.SensorType, label);
+                    if (metric == SensorMetric.Unknown || !GraphicsValue(metric, record.Value.Value))
+                        return null;
+                    unit = record.SensorType == "Temperature" ? "°C"
+                        : record.SensorType == "Clock" ? "MHz"
+                        : record.SensorType == "Power" ? "W"
+                        : record.SensorType == "SmallData" ? "MiB" : "RPM";
                     break;
                 case "Motherboard":
                 case "SuperIO":
