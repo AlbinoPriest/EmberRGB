@@ -422,6 +422,7 @@ namespace EmberRGB
             Find<TextBlock>("MouseModel").Text = "Pointing devices";
             ForgetHeaderBattery();
             quickMouse = null;
+            quickPointer = null;
             quickMouseError = "Devices changed. Refresh the mouse.";
             Find<TextBlock>("MouseBattery").Text = "—";
             Find<TextBlock>("MouseStatus").Text =

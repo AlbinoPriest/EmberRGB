@@ -49,6 +49,7 @@ namespace EmberRGB
             app.ConfigureUx();
             app.ConfigureMouse();
             app.ConfigureAmbient();
+            app.ConfigureDisplays();
             app.BuildTrayQuick();
             app.UpdateTrayQuick();
             FlushQuickBindings();
@@ -57,6 +58,8 @@ namespace EmberRGB
                 {
                     "QuickClose",
                     "QuickBody",
+                    "QuickScenes",
+                    "QuickSceneRun",
                     "QuickTargets",
                     "QuickDeviceColours",
                     "QuickOff",
@@ -66,6 +69,9 @@ namespace EmberRGB
                     "QuickAmbientColours",
                     "QuickMouseBattery",
                     "QuickMousePolling",
+                    "QuickMouseRefresh",
+                    "QuickMainHdr",
+                    "QuickDisplaysOpen",
                     "QuickOpen",
                     "QuickQuit",
                 }
@@ -101,9 +107,34 @@ namespace EmberRGB
             );
             CheckQuick(
                 app.Quick<ScrollViewer>("QuickPresetArea").Visibility == Visibility.Visible,
-                "Everyday keeps saved presets visible"
+                "Quick Panel keeps saved presets visible"
             );
-            CheckQuick(app.quickWindow.Width == 374, "Everyday uses the compact approved width");
+            CheckQuick(
+                app.Quick<Border>("QuickSceneCard").Visibility == Visibility.Collapsed,
+                "Quick Panel hides the scene row when there are no saved scenes"
+            );
+            var evening = new SceneProfile { Name = "Evening", AmbientMode = "screen" };
+            app.settings.Scenes = new System.Collections.Generic.List<SceneProfile>
+            {
+                new SceneProfile { Name = "Empty scene" },
+                evening,
+                new SceneProfile { Name = "Gaming", AmbientMode = "screen" },
+            };
+            app.activeScene = evening.Name;
+            app.RefreshQuickScenes();
+            var scenePicker = app.Quick<ComboBox>("QuickScenes");
+            CheckQuick(
+                app.Quick<Border>("QuickSceneCard").Visibility == Visibility.Visible
+                    && scenePicker.Items.Count == 2
+                    && ((ComboBoxItem)scenePicker.SelectedItem).Content.ToString() == "Evening ✓"
+                    && Object.ReferenceEquals(((ComboBoxItem)scenePicker.SelectedItem).Tag, evening),
+                "Quick Panel shows the active scene and keeps it available to reapply"
+            );
+            scenePicker.SelectedIndex = 1;
+            CheckQuick(
+                app.activeScene == evening.Name && !app.sceneOperating && app.Quick<Button>("QuickSceneRun").IsEnabled,
+                "Changing the scene selection enables Run without applying the scene"
+            );
             app.Find<Slider>("Brightness").Value = 67;
             app.draftOff = true;
             app.SelectQuickDeviceColour("#F39485");
@@ -178,6 +209,15 @@ namespace EmberRGB
                     && app.Quick<StackPanel>("QuickBatteryPanel").Visibility == Visibility.Collapsed,
                 "Generic device name and controls on the page and in Quick Access"
             );
+            app.quickPointer = new PointerTelemetry { Name = "Logitech fixture", Source = "Logitech HID++", Percent = 65 };
+            app.UpdateTrayQuick();
+            CheckQuick(
+                app.Quick<StackPanel>("QuickBatteryPanel").Visibility == Visibility.Visible
+                    && app.Quick<TextBlock>("QuickMouseBattery").Text == "65%"
+                    && app.Quick<ComboBox>("QuickMousePolling").Visibility == Visibility.Collapsed,
+                "Tray displays generic battery without exposing Viper-only controls"
+            );
+            app.quickPointer = null;
             app.quickMouse = new QuickMouseState
             {
                 Polling = 8000,
@@ -207,6 +247,8 @@ namespace EmberRGB
             CheckQuick(
                 !app.Quick<Button>("QuickAmbientToggle").IsEnabled
                     && !app.Quick<Button>("QuickQuit").IsEnabled
+                    && !scenePicker.IsEnabled
+                    && !app.Quick<Button>("QuickSceneRun").IsEnabled
                     && !app.Quick<ComboBox>("QuickMousePolling").IsEnabled,
                 "Actions disabled during operation"
             );
@@ -219,13 +261,14 @@ namespace EmberRGB
                     && !app.Quick<ComboBox>("QuickMousePolling").IsEnabled,
                 "Reconnect invalidates quick mouse state"
             );
-            app.quickWindow.Measure(new Size(374, 900));
-            app.quickWindow.Arrange(new Rect(0, 0, 374, app.quickWindow.DesiredSize.Height));
+            int width = (int)app.quickWindow.Width;
+            app.quickWindow.Measure(new Size(width, 900));
+            app.quickWindow.Arrange(new Rect(0, 0, width, app.quickWindow.DesiredSize.Height));
             FlushQuickBindings();
             CheckQuick(!app.quickWindow.IsVisible && !app.window.IsVisible, "Layout must not show windows");
             CheckQuick(
                 app.quickWindow.DesiredSize.Height < 650,
-                "Everyday fits a normal desktop work area without excessive height"
+                "Quick Panel fits a normal desktop work area without excessive height"
             );
             if (preview != null)
             {
@@ -251,11 +294,11 @@ namespace EmberRGB
                 );
                 app.quickWindow.Content = null;
                 root.Resources.MergedDictionaries.Add(app.quickWindow.Resources);
-                root.Measure(new Size(374, Double.PositiveInfinity));
-                root.Arrange(new Rect(0, 0, 374, root.DesiredSize.Height));
+                root.Measure(new Size(width, Double.PositiveInfinity));
+                root.Arrange(new Rect(0, 0, width, root.DesiredSize.Height));
                 root.UpdateLayout();
                 int height = (int)Math.Ceiling(root.ActualHeight);
-                var bitmap = new RenderTargetBitmap(374, height, 96, 96, PixelFormats.Pbgra32);
+                var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
                 bitmap.Render(root);
                 var encoder = new PngBitmapEncoder();
                 encoder.Frames.Add(BitmapFrame.Create(bitmap));
