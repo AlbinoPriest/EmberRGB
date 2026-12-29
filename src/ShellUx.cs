@@ -182,9 +182,12 @@ namespace EmberRGB
                 | (tight ? 2 : 0)
                 | (processorStack ? 4 : 0)
                 | (middleStack ? 8 : 0)
+                | (content < 760 ? 16 : 0)
                 | (dense ? 32 : 0)
-                | (collapsed ? 64 : 0);
+                | (collapsed ? 64 : 0)
+                | (content < 900 ? 128 : 0);
             monitorContentWidth = content;
+            monitorAutoDense = dense;
             if (mode != shellLayout)
             {
                 shellLayout = mode;
@@ -258,7 +261,7 @@ namespace EmberRGB
                     foreach (var row in monitorProcessorRows.Values)
                         row.ColumnDefinitions[0].Width = new GridLength(small ? 104 : 116);
                 }
-                ApplyMonitorDensity(dense);
+                ApplyMonitorDensity(DashboardUsesCompactDensity);
             }
             LayoutLightingPage(content);
             UpdateSidebarGroups(collapsed);

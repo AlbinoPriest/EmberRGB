@@ -15,8 +15,9 @@ namespace EmberRGB
         MonitorMeter traceMemoryMeter;
         MetricHistoryGraph traceCpu, traceGpu;
         TextBlock traceCpuValue, traceGpuValue, traceInspection, traceUpperAxis;
-        StackPanel traceModes;
+        StackPanel traceModes, traceScope;
         Grid traceSummaries;
+        Grid tracePlot;
         Border traceCpuSummary, traceGpuSummary;
         readonly Dictionary<string, TextBlock> traceSummaryValues = new Dictionary<string, TextBlock>();
         int traceMetric;
@@ -61,7 +62,7 @@ namespace EmberRGB
             traceInspection.VerticalAlignment = VerticalAlignment.Center;
             var header = QuickHeader(QuickRow(cpuLegend, gpuLegend), traceInspection);
 
-            var plot = new Grid { Height = 74, Margin = new Thickness(1, 7, 0, 1) };
+            var plot = tracePlot = new Grid { Height = 74, Margin = new Thickness(1, 7, 0, 1) };
             plot.ColumnDefinitions.Add(new ColumnDefinition());
             plot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var chart = new Grid { ClipToBounds = true };
@@ -106,7 +107,7 @@ namespace EmberRGB
             traceCpu.LostKeyboardFocus += (s, e) => ResetTraceInspection();
 
             var content = new StackPanel();
-            var scope = new StackPanel { Margin = new Thickness(12, 9, 9, 8) };
+            var scope = traceScope = new StackPanel { Margin = new Thickness(12, 9, 9, 8) };
             scope.Children.Add(header);
             scope.Children.Add(plot);
             content.Children.Add(scope);
@@ -202,8 +203,9 @@ namespace EmberRGB
         {
             if (traceSummaries == null)
                 return;
-            var first = settings.DashboardGpuFirst ? traceGpuSummary : traceCpuSummary;
-            var second = settings.DashboardGpuFirst ? traceCpuSummary : traceGpuSummary;
+            bool gpuFirst = DashboardGpuFirst;
+            var first = gpuFirst ? traceGpuSummary : traceCpuSummary;
+            var second = gpuFirst ? traceCpuSummary : traceGpuSummary;
             traceSummaries.RowDefinitions.Clear();
             if (stacked)
             {

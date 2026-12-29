@@ -5,6 +5,7 @@
 - Refine Halo, Folio and Trace in the Quick Panel. Halo pairs the desk illustration with compact controls, Folio features landscape scene tiles and serif headings, and Trace pairs a dedicated scene column with a control column on wider displays.
 - The dashboard and Quick Panel keep independent design choices. Each Quick Panel design keeps its own section visibility and order.
 - Escape dismisses an open Quick Panel dropdown before closing the panel. Disabled sliders use the same subdued appearance as other disabled controls.
+- Arrange Monitoring cards and choose Automatic, Compact or Comfortable density independently for Halo, Folio and Trace. Saved layouts reload with their design and can be restored to defaults.
 
 ## 0.19.5 (unreleased)
 

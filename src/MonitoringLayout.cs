@@ -116,6 +116,8 @@ namespace EmberRGB
             var stackedCard = group == monitorProcessorGrid ? monitorGpuCard : monitorStorageCard;
             if (editorial)
                 stackedCard.Margin = stacked ? new Thickness(0, 1, 0, 0) : new Thickness(0);
+            else if (group == monitorMiddleGrid)
+                stackedCard.Margin = stacked ? new Thickness(0, monitorDense ? 7 : 12, 0, 0) : new Thickness(0);
             foreach (int column in dividerColumns)
             {
                 var vertical = group.ColumnDefinitions[column];
@@ -148,6 +150,7 @@ namespace EmberRGB
         {
             AddDesignPicker(parent, "Dashboard design", DashboardDesign(settings.MonitoringLayout), name =>
             {
+                CloseDashboardEditor(false);
                 settings.MonitoringLayout = name;
                 shellLayout = -1;
                 UpdateShellLayout(
@@ -216,7 +219,7 @@ namespace EmberRGB
                 MonitoringVisibility();
             };
             dashboardHeadingLeft = QuickRow(editorialMonitoringHeading, DashboardLiveBadge());
-            var edit = new Button
+            var edit = dashboardEditButton = new Button
             {
                 Content = "☷  Edit layout", FontSize = 12, Padding = new Thickness(8, 3, 8, 3),
                 BorderThickness = new Thickness(0),
@@ -247,6 +250,7 @@ namespace EmberRGB
             RefreshDashboardTrends();
             var traceVisibility = IsTraceMonitoring ? Visibility.Visible : Visibility.Collapsed;
             tracePanel.Visibility = traceModes.Visibility = traceVisibility;
+            secondaryPanel.Visibility = monitorEnvironment.Visibility = Visibility.Visible;
             dashboardHeadingLeft.Children[1].Visibility = IsTraceMonitoring ? Visibility.Collapsed : Visibility.Visible;
             processorPanel.Visibility = IsTraceMonitoring ? Visibility.Collapsed : Visibility.Visible;
             RefreshTraceDashboard();
@@ -505,7 +509,7 @@ namespace EmberRGB
         {
             foreach (var card in monitorCards)
                 if (card != monitorSensorSettingsCard)
-                    card.Padding = new Thickness(13, 9, 13, 9);
+                    card.Padding = new Thickness(13, monitorDense ? 7 : 12, 13, monitorDense ? 7 : 12);
 
             foreach (string key in new[] { "Cpu", "Gpu", "Memory", "StorageUsed" })
             {

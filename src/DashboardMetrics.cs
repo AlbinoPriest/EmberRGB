@@ -555,6 +555,7 @@ namespace EmberRGB
             row.Children.Add(trend);
             var value = MonitorValue(key, 16);
             value.Margin = new Thickness(8, 0, 0, 0);
+            value.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(value, 2);
             row.Children.Add(value);
             slotPickers[slot] = picker;

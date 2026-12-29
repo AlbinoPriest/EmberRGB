@@ -19,6 +19,7 @@ namespace EmberRGB
         }
 
         double monitorContentWidth;
+        bool monitorAutoDense;
 
         Border MonitorCardWithLeader(StackPanel body, string key)
         {
@@ -57,6 +58,7 @@ namespace EmberRGB
             if (monitorNetworkRates == null)
                 return;
             bool editorial = IsEditorialMonitoring;
+            ArrangeDashboardCards();
             StyleMonitoringCards(editorial);
             foreach (var card in monitorCards)
                 card.Padding = dense
@@ -160,6 +162,8 @@ namespace EmberRGB
                 row.Meter.Margin = new Thickness(0, dense || editorial ? 3 : 5, 0, 3);
                 row.Free.Margin = new Thickness(0, 0, 0, dense || editorial ? 0 : 5);
             }
+            StyleArrangedDashboardCards();
+            tracePlot.Height = dense ? 74 : 102;
         }
     }
 }

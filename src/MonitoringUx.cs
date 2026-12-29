@@ -575,6 +575,7 @@ namespace EmberRGB
             AddMonitoringDividers(middle, 2);
             root.Children.Add(secondaryPanel = WrapMonitoringGroup(middle));
             AddProcessCard(root);
+            ConfigureDashboardCards(root);
             ConfigureSensorPreferences();
             monitoringPage = new ScrollViewer
             {
@@ -636,7 +637,7 @@ namespace EmberRGB
             ram.Children.Add(MemoryReadingRow("Used / total", ramDetail));
             AddMemorySpeed(ram);
             AddMonitorLeader(ram, "Memory");
-            var ramCard = MonitorCardWithLeader(ram, "Memory");
+            var ramCard = monitorMemoryCard = MonitorCardWithLeader(ram, "Memory");
             WireMonitorDetails(ramCard, "Memory");
             middle.Children.Add(ramCard);
         }
@@ -704,7 +705,7 @@ namespace EmberRGB
                     "One-time Windows permission installs a protected, demand-start helper. Future launches need no prompt; no service or driver is installed.",
             };
             networkDetailsButton.Click += async (s, e) => await EnableNetworkDetails();
-            var networkCard = MonitorCardWithLeader(net, "Network");
+            var networkCard = monitorNetworkCard = MonitorCardWithLeader(net, "Network");
             WireMonitorDetails(networkCard, "Network");
             Grid.SetColumn(networkCard, 2);
             middle.Children.Add(networkCard);

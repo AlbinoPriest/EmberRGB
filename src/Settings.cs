@@ -63,6 +63,19 @@ namespace EmberRGB
     }
 
     [DataContract]
+    public sealed class DashboardLayoutPreference
+    {
+        [DataMember(EmitDefaultValue = false)]
+        public string[] Cards;
+
+        [DataMember(EmitDefaultValue = false)]
+        public string Density;
+
+        [DataMember(EmitDefaultValue = false)]
+        public bool? GpuFirst, HideTrends;
+    }
+
+    [DataContract]
     public sealed class Settings
     {
         [DataMember(EmitDefaultValue = false)]
@@ -189,6 +202,9 @@ namespace EmberRGB
         public Dictionary<string, string[]> QuickPanelSections;
         [DataMember(EmitDefaultValue = false)]
         public bool DashboardGpuFirst, HideDashboardTrends;
+
+        [DataMember(EmitDefaultValue = false)]
+        public Dictionary<string, DashboardLayoutPreference> DashboardLayouts;
 
         [DataMember]
         public string[] AppearanceColors;
