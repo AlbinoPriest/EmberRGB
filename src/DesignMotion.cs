@@ -57,9 +57,9 @@ namespace EmberRGB
             try
             {
                 quickBrightness.Value = level;
-                quickBrightness.IsEnabled = aura != null && (!busy || liveLightingWriting) && !draftOff
-                    && zones.Values.Any(zone => zone.IsChecked == true);
-                quickBrightnessValue.Text = draftOff ? "Off" : ((int)level) + "%";
+                bool hasTarget = aura != null && zones.Values.Any(zone => zone.IsChecked == true);
+                quickBrightness.IsEnabled = hasTarget && (!busy || liveLightingWriting) && !draftOff;
+                quickBrightnessValue.Text = !hasTarget ? "—" : draftOff ? "Off" : ((int)level) + "%";
             }
             finally { quickBrightnessSync = false; }
 

@@ -40,6 +40,38 @@ namespace EmberRGB
             return false;
         }
 
+        void VerifyQuickBrightness()
+        {
+            var source = Find<Slider>("Brightness");
+            double original = source.Value;
+            var target = new CheckBox { IsChecked = true };
+            zones.Add(new AuraZone(), target);
+            RefreshQuickBrightness();
+            CheckQuick(!quickBrightness.IsEnabled && quickBrightnessValue.Text == "—",
+                "A disconnected target must not show the draft percentage");
+            using (var hub = new LightingHub())
+            {
+                aura = hub;
+                source.Value = 0;
+                RefreshQuickBrightness();
+                CheckQuick(quickBrightness.IsEnabled && quickBrightnessValue.Text == "0%",
+                    "Zero brightness is a valid selection");
+                draftOff = true;
+                RefreshQuickBrightness();
+                CheckQuick(!quickBrightness.IsEnabled && quickBrightnessValue.Text == "Off",
+                    "Off remains distinct from zero");
+                target.IsChecked = false;
+                RefreshQuickBrightness();
+                CheckQuick(!quickBrightness.IsEnabled && quickBrightnessValue.Text == "—",
+                    "No selection must not report Off");
+                aura = null;
+            }
+            zones.Clear();
+            draftOff = false;
+            source.Value = original;
+            RefreshQuickBrightness();
+        }
+
         void VerifyDesignCombinations()
         {
             CheckQuick(DashboardDesign("Classic") == HaloDesign && DashboardDesign("Editorial") == FolioDesign,
@@ -135,6 +167,7 @@ namespace EmberRGB
             app.ConfigureMonitoringDetails();
             app.BuildTrayQuick();
             app.VerifyDesignCombinations();
+            app.VerifyQuickBrightness();
             app.UpdateTrayQuick();
             FlushQuickBindings();
             foreach (
