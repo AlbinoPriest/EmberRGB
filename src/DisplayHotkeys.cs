@@ -328,10 +328,10 @@ namespace EmberRGB
             }
         }
 
-        void BuildDisplayQuick(StackPanel body)
+        Expander BuildDisplayQuick()
         {
             if (displaysPage == null)
-                return;
+                return null;
             var panel = new StackPanel();
             var hdr = QuickButton(
                 "QuickMainHdr",
@@ -359,10 +359,10 @@ namespace EmberRGB
             panel.Children.Add(open);
             var expander = new Expander
             {
-                Header = "Displays",
+                Header = QuickText("Displays", 13),
                 Content = panel,
-                Margin = new Thickness(0, 14, 0, 0),
             };
+            System.Windows.Automation.AutomationProperties.SetName(expander, "Displays");
             expander.Expanded += (s, e) =>
             {
                 hdr.IsEnabled =
@@ -397,7 +397,7 @@ namespace EmberRGB
                 if (profiles.Count == 0)
                     list.Children.Add(QuickText("Save a profile in Display controls.", 11));
             };
-            body.Children.Add(expander);
+            return expander;
         }
 
         async Task ToggleQuickDisplayHdr()

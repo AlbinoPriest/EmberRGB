@@ -32,40 +32,43 @@ namespace EmberRGB
             var sceneButtons = folio ? quickSceneArtwork : quickSceneButtons;
             quickSceneButtons.Visibility = !folio && items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             quickScenePickerRow.Visibility = items.Count > 3 ? Visibility.Visible : Visibility.Collapsed;
-            foreach (var item in items.OrderByDescending(item => ((SceneProfile)item.Tag).Name == activeScene).Take(3))
+            var shortcuts = items.OrderByDescending(item => ((SceneProfile)item.Tag).Name == activeScene).Take(3).ToArray();
+            for (int i = 0; i < shortcuts.Length; i++)
+            {
+                var item = shortcuts[i];
+                var scene = (SceneProfile)item.Tag;
+                var label = QuickText(scene.Name);
+                label.TextWrapping = TextWrapping.NoWrap;
+                label.TextTrimming = TextTrimming.CharacterEllipsis;
+                label.TextAlignment = TextAlignment.Center;
+                label.Margin = new Thickness(4, 6, 4, 6);
+                var content = new StackPanel { ClipToBounds = true };
+                if (folio)
+                    content.Children.Add(SceneImage(scene, false, 55));
+                content.Children.Add(label);
+                var tile = new Button
                 {
-                    var scene = (SceneProfile)item.Tag;
-                    var label = QuickText(scene.Name);
-                    label.TextWrapping = TextWrapping.NoWrap;
-                    label.TextTrimming = TextTrimming.CharacterEllipsis;
-                    label.HorizontalAlignment = HorizontalAlignment.Center;
-                    label.Margin = new Thickness(3, 5, 3, 4);
-                    var content = new StackPanel();
+                    Content = content,
+                    Tag = item,
+                    ToolTip = "Run " + scene.Name,
+                    Padding = new Thickness(folio ? 3 : 1),
+                    Margin = new Thickness(0, 2, i < shortcuts.Length - 1 ? 8 : 0, 2),
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    MinHeight = 28,
+                };
+                System.Windows.Automation.AutomationProperties.SetName(tile, "Run scene " + scene.Name);
+                tile.Click += async (sender, args) =>
+                {
+                    quickScenes.SelectedItem = item;
                     if (folio)
-                        content.Children.Add(SceneImage(scene, false, 48));
-                    content.Children.Add(label);
-                    var tile = new Button
-                    {
-                        Content = content,
-                        Tag = item,
-                        ToolTip = "Run " + scene.Name,
-                        Padding = new Thickness(2),
-                        Margin = new Thickness(0, 0, 4, 0),
-                        HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                    };
-                    System.Windows.Automation.AutomationProperties.SetName(tile, "Run scene " + scene.Name);
-                    tile.Click += async (sender, args) =>
-                    {
-                        quickScenes.SelectedItem = item;
-                        if (folio)
-                            PlayDesignEntrance((FrameworkElement)tile.Content, 0, 4, 195);
-                        await RunQuickScene();
-                    };
-                    Grid.SetColumn(tile, quickSceneTiles.Count);
-                    quickSceneTiles.Add(tile);
-                    sceneButtons.ColumnDefinitions.Add(new ColumnDefinition());
-                    sceneButtons.Children.Add(tile);
-                }
+                        PlayDesignEntrance((FrameworkElement)tile.Content, 0, 4, 195);
+                    await RunQuickScene();
+                };
+                Grid.SetColumn(tile, i);
+                quickSceneTiles.Add(tile);
+                sceneButtons.ColumnDefinitions.Add(new ColumnDefinition());
+                sceneButtons.Children.Add(tile);
+            }
             if (QuickPanelDesign == FolioDesign && quickSceneTiles.Count == 0)
                 quickSceneArtwork.Children.Add(SceneImage(EmptyScenePreview, false, 62));
             UpdateQuickSceneArtwork(false);
@@ -84,9 +87,10 @@ namespace EmberRGB
                 bool current = profile.Name == activeScene;
                 var content = (StackPanel)tile.Content;
                 var label = (TextBlock)content.Children[content.Children.Count - 1];
-                label.Text = profile.Name + (current ? " ✓" : "");
+                label.Text = current ? "✓ " + profile.Name : profile.Name;
+                System.Windows.Automation.AutomationProperties.SetItemStatus(tile, current ? "Active scene" : "");
                 tile.IsEnabled = quickScenes.IsEnabled;
-                QuickChoice(tile, current || (String.IsNullOrEmpty(activeScene) && selectedItem == item));
+                QuickChoice(tile, current);
             }
             if (QuickPanelDesign != FolioDesign)
             {
@@ -98,10 +102,9 @@ namespace EmberRGB
                     quickSceneArtwork.Children.Clear();
                     if (scene != null)
                     {
-                        var image = SceneImage(scene, true, scene == EmptyScenePreview ? 76
-                            : QuickPanelDesign == TraceDesign ? 132 : 112);
+                        var image = SceneImage(scene, true, QuickPanelDesign == TraceDesign ? 163 : 128);
                         quickSceneArtwork.Children.Add(image);
-                        if (animate && quickWindow.IsVisible && SystemParameters.ClientAreaAnimation)
+                        if (animate && quickWindow.IsVisible && DesignMotionEnabled)
                         {
                             image.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(
                                 .25, 1, TimeSpan.FromMilliseconds(220)) { FillBehavior = FillBehavior.Stop });
@@ -180,7 +183,8 @@ namespace EmberRGB
             drawing.Freeze();
             var source = new DrawingImage(drawing);
             source.Freeze();
-            return new Image { Source = source, Height = height, Stretch = Stretch.Uniform, IsHitTestVisible = false };
+            return new Image { Source = source, Height = height, Stretch = desk ? Stretch.Fill : Stretch.UniformToFill,
+                ClipToBounds = true, IsHitTestVisible = false };
         }
     }
 }

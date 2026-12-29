@@ -29,9 +29,8 @@ namespace EmberRGB
         bool quickMouseSync;
         Grid quickColumns;
         StackPanel quickLeft, quickRight;
-        TextBlock quickBrand;
-        Border quickDeviceCard, quickAmbientCard, quickMouseCard;
-        FrameworkElement quickDisplay;
+        TextBlock quickBrand, quickDeviceTitle, quickAmbientTitle, quickMouseTitle;
+        Border quickDeviceCard, quickAmbientCard, quickMouseCard, quickDisplay;
         bool quickWide, quickBrightnessSync;
         Slider quickBrightness;
         TextBlock quickBrightnessValue, quickLive;
@@ -99,10 +98,7 @@ namespace EmberRGB
         {
             return new Border
             {
-                Background = ThemeBrush("SurfaceBrush"),
-                CornerRadius = new CornerRadius(9),
-                Padding = new Thickness(10, 8, 10, 8),
-                Margin = new Thickness(0, 0, 0, 6),
+                BorderBrush = ThemeBrush("TrayOutlineBrush"),
                 Child = child,
             };
         }
@@ -337,31 +333,29 @@ namespace EmberRGB
                 },
                 "QuickBody"
             );
+            scroll.Padding = new Thickness(3, 2, 3, 0);
             Grid.SetRow(scroll, 1);
             grid.Children.Add(scroll);
 
-            var sceneLabel = QuickText("Scene", 13);
-            sceneLabel.VerticalAlignment = VerticalAlignment.Center;
-            quickScenes = QuickName(new ComboBox { Width = 157, MaxDropDownHeight = 225 }, "QuickScenes");
+            quickScenes = QuickName(new ComboBox { MaxDropDownHeight = 225 }, "QuickScenes");
             System.Windows.Automation.AutomationProperties.SetName(quickScenes, "Scene");
             var runScene = QuickButton("QuickSceneRun", "Run", async () => await RunQuickScene());
             runScene.Margin = new Thickness(5, 0, 0, 0);
             System.Windows.Automation.AutomationProperties.SetName(runScene, "Run selected scene");
             quickScenes.SelectionChanged += (s, e) => UpdateQuickSceneAction();
             var sceneContent = new StackPanel();
-            quickSceneArtwork = new Grid { Margin = new Thickness(0, 0, 0, 6), ClipToBounds = true };
+            quickSceneArtwork = new Grid { ClipToBounds = true };
             var artFrame = new Border
             {
                 Child = quickSceneArtwork,
                 CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(0, 3, 0, 3),
-                Margin = new Thickness(0, 0, 0, 8),
+                Margin = new Thickness(0, 0, 0, 7),
                 Background = quickSceneAccent = new SolidColorBrush(Colors.Transparent),
             };
             sceneContent.Children.Add(artFrame);
             quickSceneButtons = new Grid { Margin = new Thickness(0, 0, 0, 4) };
             sceneContent.Children.Add(quickSceneButtons);
-            quickScenePickerRow = QuickHeader(sceneLabel, QuickRow(quickScenes, runScene));
+            quickScenePickerRow = QuickHeader(quickScenes, runScene);
             sceneContent.Children.Add(quickScenePickerRow);
             quickSceneSetup = QuickButton("QuickSceneSetup", "Set up scenes", () =>
             {
@@ -376,15 +370,16 @@ namespace EmberRGB
                 "QuickSceneCard"
             );
             quickLeft.Children.Add(quickSceneCard);
-            quickLive = QuickText("", 11);
+            quickLive = QuickText("Open Monitoring for live readings", 11);
             quickLive.Foreground = ThemeBrush("MutedBrush");
-            quickLive.Margin = new Thickness(2, 0, 0, 8);
+            quickLive.Margin = new Thickness(2, 8, 0, 0);
+            sceneContent.Children.Add(quickLive);
             RefreshQuickScenes();
 
             var lighting = new StackPanel();
             lighting.Children.Add(
                 QuickHeader(
-                    QuickText("Device lighting", 13),
+                    quickDeviceTitle = QuickText("Device lighting", 13),
                     QuickButton("QuickOff", "Off", async () => await ApplyOff())
                 )
             );
@@ -413,6 +408,7 @@ namespace EmberRGB
             {
                 Minimum = 0, Maximum = 100, TickFrequency = 1, IsSnapToTickEnabled = true,
                 Value = Find<Slider>("Brightness").Value,
+                Margin = new Thickness(0),
             }, "QuickBrightness");
             System.Windows.Automation.AutomationProperties.SetName(quickBrightness, "Device lighting brightness");
             quickBrightness.ValueChanged += (sender, args) =>
@@ -427,7 +423,7 @@ namespace EmberRGB
             lighting.Children.Add(quickBrightness);
             quickDeviceCard = QuickName(QuickCard(lighting), "QuickDeviceCard");
             var ambientPanel = new StackPanel();
-            ambientPanel.Children.Add(QuickText("Ambient lighting", 13));
+            ambientPanel.Children.Add(quickAmbientTitle = QuickText("Ambient lighting", 13));
             var solid = QuickButton(
                 "QuickAmbientStatic",
                 "Static",
@@ -440,7 +436,10 @@ namespace EmberRGB
             );
             var playback = QuickButton("QuickAmbientToggle", "Pause", async () => await QuickAmbientPlayback());
             solid.Margin = playback.Margin = new Thickness(5, 0, 0, 0);
-            var modes = QuickRow(screen, solid, playback);
+            var modes = new WrapPanel();
+            modes.Children.Add(screen);
+            modes.Children.Add(solid);
+            modes.Children.Add(playback);
             modes.Margin = new Thickness(0, 5, 0, 0);
             ambientPanel.Children.Add(modes);
             ambientPanel.Children.Add(
@@ -454,7 +453,7 @@ namespace EmberRGB
             ambientPanel.Children.Add(QuickNote("QuickAmbientStatus"));
             quickAmbientCard = QuickCard(ambientPanel);
             var mousePanel = new StackPanel();
-            var mouseTitle = QuickName(QuickText("Pointing devices", 13), "QuickMouseModel");
+            var mouseTitle = quickMouseTitle = QuickName(QuickText("Pointing devices", 13), "QuickMouseModel");
             mouseTitle.TextWrapping = TextWrapping.NoWrap;
             mouseTitle.TextTrimming = TextTrimming.CharacterEllipsis;
             mouseTitle.VerticalAlignment = VerticalAlignment.Center;
@@ -509,17 +508,16 @@ namespace EmberRGB
             );
             battery.Children.Add(icon);
             battery.Children.Add(QuickName(QuickText("—", 12), "QuickMouseBattery"));
-            headerActions.Children.Add(QuickName(battery, "QuickBatteryPanel"));
+            QuickName(battery, "QuickBatteryPanel");
             var close = QuickIcon("QuickClose", "\uE8BB", "Close quick access", HideTrayQuick);
             close.Margin = new Thickness(8, 0, 0, 0);
             headerActions.Children.Add(close);
             var polling = QuickName(
                 new ComboBox
                 {
-                    Width = 106,
+                    Width = 94,
                     FontSize = 12,
                     VerticalContentAlignment = VerticalAlignment.Center,
-                    Padding = new Thickness(9, 7, 9, 7),
                 },
                 "QuickMousePolling"
             );
@@ -539,11 +537,11 @@ namespace EmberRGB
                 async () => await QuickRefreshMouse()
             );
             refresh.Margin = new Thickness(5, 0, 0, 0);
-            mousePanel.Children.Add(QuickHeader(mouseTitle, QuickRow(polling, refresh)));
+            mousePanel.Children.Add(QuickHeader(mouseTitle, QuickRow(battery, polling, refresh)));
             mousePanel.Children.Add(QuickNote("QuickMouseStatus"));
             quickMouseCard = QuickCard(mousePanel);
-            BuildDisplayQuick(quickLeft);
-            quickDisplay = quickLeft.Children.Count > 1 ? (FrameworkElement)quickLeft.Children[1] : null;
+            var display = BuildDisplayQuick();
+            quickDisplay = display == null ? null : QuickCard(display);
             var footer = new Grid { Margin = new Thickness(0, 6, 0, 0) };
             var openApp = QuickButton("QuickOpen", "Open EmberRGB ↗", Show);
             openApp.Background = ThemeBrush("SelectionBrush");
@@ -587,26 +585,34 @@ namespace EmberRGB
         {
             string design = QuickPanelDesign;
             bool folio = design == FolioDesign;
+            var surface = (Border)quickWindow.Content;
             quickBrand.FontFamily = folio ? monitoringSerif : window.FontFamily;
             quickBrand.FontSize = folio ? 21 : 16;
-            ((Border)quickWindow.Content).CornerRadius = new CornerRadius(folio ? 10 : 14);
+            surface.CornerRadius = new CornerRadius(folio ? 12 : 16);
+            surface.Padding = new Thickness(folio ? 15 : 12, 12, folio ? 15 : 12, 10);
             quickBrand.FontWeight = folio ? FontWeights.Normal : FontWeights.SemiBold;
-            quickWindow.Width = design == TraceDesign ? 716 : 364;
-            quickWindow.MaxWidth = Double.PositiveInfinity;
-            foreach (var card in new[] { quickSceneCard, quickDeviceCard, quickAmbientCard, quickMouseCard })
+            foreach (var title in new[] { quickDeviceTitle, quickAmbientTitle, quickMouseTitle,
+                quickDisplay == null ? null : ((Expander)quickDisplay.Child).Header as TextBlock })
             {
-                card.Background = folio ? Brushes.Transparent : ThemeBrush("SurfaceBrush");
-                card.Padding = new Thickness(10, folio ? 7 : 9, 10, folio ? 7 : 9);
-                card.BorderBrush = folio ? ThemeBrush("TrayOutlineBrush") : null;
-                card.BorderThickness = new Thickness(0, 0, 0, folio ? 1 : 0);
-                card.CornerRadius = new CornerRadius(folio ? 0 : 9);
+                if (title == null)
+                    continue;
+                title.FontFamily = folio ? monitoringSerif : window.FontFamily;
+                title.FontSize = folio ? 16 : 13;
+                title.FontWeight = folio ? FontWeights.Normal : FontWeights.SemiBold;
             }
-            ArrangeQuickPanel(design == TraceDesign, true);
+            ArrangeQuickPanel(QuickPanelCanUseColumns, true);
             RebuildQuickSceneArtwork();
+        }
+
+        bool QuickPanelCanUseColumns
+        {
+            get { return QuickPanelDesign == TraceDesign && quickWindow.MaxWidth >= 696; }
         }
 
         void ArrangeQuickPanel(bool wide, bool force = false)
         {
+            var active = ActiveQuickSections().Select(QuickSection).OfType<Border>().ToArray();
+            wide = wide && active.Length > 1 && active.Contains(quickSceneCard);
             if (wide == quickWide && quickSectionsArranged && !force)
                 return;
             quickWide = wide;
@@ -614,16 +620,19 @@ namespace EmberRGB
             quickLeft.Children.Clear();
             quickRight.Children.Clear();
             quickColumns.ColumnDefinitions[1].Width = new GridLength(wide ? 1 : 0, GridUnitType.Star);
-            quickRight.Margin = new Thickness(wide ? 10 : 0, 0, 0, 0);
-            var active = ActiveQuickSections().Where(key => QuickSection(key) != null).ToArray();
-            int leftCount = wide ? Math.Max(1, (active.Length + 1) / 2) : active.Length;
-            for (int i = 0; i < active.Length; i++)
+            quickRight.Margin = new Thickness(wide ? 18 : 0, 0, 0, 0);
+            quickLive.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+            bool sceneFirst = active.FirstOrDefault() == quickSceneCard;
+            double spacing = QuickPanelDesign == FolioDesign ? 12 : wide ? 9 : 7;
+            foreach (var section in active)
             {
-                var column = i < leftCount ? quickLeft : quickRight;
-                column.Children.Add(QuickSection(active[i]));
-                if (wide && active[i] == "scenes")
-                    column.Children.Add(quickLive);
+                var column = !wide || (section == quickSceneCard) == sceneFirst ? quickLeft : quickRight;
+                bool first = column.Children.Count == 0;
+                section.BorderThickness = new Thickness(0, first ? 0 : 1, 0, 0);
+                section.Padding = new Thickness(0, first ? 0 : spacing, 0, spacing);
+                column.Children.Add(section);
             }
+            quickWindow.Width = wide ? 696 : QuickPanelDesign == FolioDesign ? 346 : 364;
         }
 
         void PopulateQuickPresets()
@@ -1172,9 +1181,7 @@ namespace EmberRGB
                 b = transform.Transform(new Point(area.Right, area.Bottom));
             double availableWidth = Math.Max(1, b.X - a.X - 16);
             quickWindow.MaxWidth = availableWidth;
-            bool wide = QuickPanelDesign == TraceDesign && availableWidth >= 700;
-            ArrangeQuickPanel(wide);
-            quickWindow.Width = wide ? 716 : 364;
+            ArrangeQuickPanel(QuickPanelCanUseColumns);
             quickWindow.MaxHeight = Math.Max(180, b.Y - a.Y - 16);
             Quick<ScrollViewer>("QuickBody").MaxHeight = Math.Max(60, Math.Min(530, quickWindow.MaxHeight - 140));
             double w = quickWindow.ActualWidth,

@@ -63,8 +63,12 @@ namespace EmberRGB
                     "Changing designs preserves the live tray controls");
                 if (quickWide)
                 {
+                    CheckQuick(quickLeft.Children.Count == 1 && quickLeft.Children[0] == quickSceneCard
+                        && quickDeviceCard.Parent == quickRight && quickDisplay.Parent == quickRight,
+                        "Wide Trace gives the desk its own column");
                     ArrangeQuickPanel(false);
-                    CheckQuick(quickDeviceCard.Parent == quickLeft, "Trace folds to one column on narrow displays");
+                    CheckQuick(quickDeviceCard.Parent == quickLeft && quickLive.Visibility == Visibility.Collapsed,
+                        "Trace folds to one column on narrow displays");
                     ArrangeQuickPanel(true);
                 }
                 var surface = (FrameworkElement)quickWindow.Content;
@@ -100,6 +104,18 @@ namespace EmberRGB
             ApplyQuickPanelDesign();
             CheckQuick(quickLeft.Children[0] == quickSceneCard && quickMouseCard.Parent == quickLeft,
                 "Tray layout preferences stay independent for each design");
+            settings.QuickPanelLayout = TraceDesign;
+            settings.QuickPanelSections[TraceDesign] = new[] { "ambient", "scenes", "mouse" };
+            ApplyQuickPanelDesign();
+            CheckQuick(quickRight.Children.Count == 1 && quickRight.Children[0] == quickSceneCard
+                && quickLeft.Children[0] == quickAmbientCard && quickLeft.Children[1] == quickMouseCard,
+                "Trace moves the scene column when a control precedes it and keeps control order");
+            ArrangeQuickPanel(false);
+            CheckQuick(quickLeft.Children[1] == quickSceneCard, "Compact Trace keeps the exact saved order");
+            settings.QuickPanelSections[TraceDesign] = new[] { "displays", "ambient" };
+            ApplyQuickPanelDesign();
+            CheckQuick(!quickWide && quickLeft.Children[0] == quickDisplay && quickRight.Children.Count == 0,
+                "Trace uses a compact panel when scenes are hidden");
             settings.QuickPanelSections = null;
             settings.MonitoringLayout = settings.QuickPanelLayout = null;
             ApplyQuickPanelDesign();

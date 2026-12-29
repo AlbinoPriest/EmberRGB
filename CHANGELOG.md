@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20 (unreleased)
+
+- Refine Halo, Folio and Trace in the Quick Panel. Halo pairs the desk illustration with compact controls, Folio features landscape scene tiles and serif headings, and Trace pairs a dedicated scene column with a control column on wider displays.
+- The dashboard and Quick Panel keep independent design choices. Each Quick Panel design keeps its own section visibility and order.
+
 ## 0.19.5 (unreleased)
 
 - Reworked the tray as a compact Quick Panel with an explicit Run action for scenes, device presets, ambient modes, mouse battery and polling, and display controls.

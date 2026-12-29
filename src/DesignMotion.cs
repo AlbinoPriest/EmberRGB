@@ -76,7 +76,7 @@ namespace EmberRGB
             Color previous = quickSceneAccent.Color;
             quickSceneAccent.BeginAnimation(SolidColorBrush.ColorProperty, null);
             quickSceneAccent.Color = color;
-            if (quickWindow.IsVisible && SystemParameters.ClientAreaAnimation)
+            if (quickWindow.IsVisible && DesignMotionEnabled)
                 quickSceneAccent.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(
                     previous, color, TimeSpan.FromMilliseconds(145)) { FillBehavior = FillBehavior.Stop });
         }

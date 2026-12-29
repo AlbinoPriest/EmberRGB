@@ -11,23 +11,17 @@ namespace EmberRGB
     public sealed partial class App
     {
         static readonly string[] StandardQuickSections = { "scenes", "lighting", "ambient", "mouse", "displays" };
-        static readonly string[] WideQuickSections = { "scenes", "mouse", "displays", "lighting", "ambient" };
         StackPanel quickLayoutEditor;
         bool quickSectionsArranged;
-
-        string[] DefaultQuickSections()
-        {
-            return QuickPanelDesign == TraceDesign ? WideQuickSections : StandardQuickSections;
-        }
 
         string[] ActiveQuickSections()
         {
             string[] saved;
             if (settings.QuickPanelSections == null
                 || !settings.QuickPanelSections.TryGetValue(QuickPanelDesign, out saved) || saved == null)
-                return DefaultQuickSections();
+                return StandardQuickSections;
             var valid = saved.Where(key => StandardQuickSections.Contains(key)).Distinct().ToArray();
-            return valid.Any(key => QuickSection(key) != null) ? valid : DefaultQuickSections();
+            return valid.Any(key => QuickSection(key) != null) ? valid : StandardQuickSections;
         }
 
         FrameworkElement QuickSection(string key)
@@ -64,7 +58,7 @@ namespace EmberRGB
             }
             string design = QuickPanelDesign;
             var active = ActiveQuickSections();
-            var order = active.Concat(DefaultQuickSections().Except(active))
+            var order = active.Concat(StandardQuickSections.Except(active))
                 .Where(key => QuickSection(key) != null).ToList();
             var enabled = new HashSet<string>(active, StringComparer.Ordinal);
             var heading = QuickText("Edit " + design + " panel", 15);
@@ -114,7 +108,7 @@ namespace EmberRGB
             };
             reset.Click += (s, e) =>
             {
-                order = DefaultQuickSections().Where(key => QuickSection(key) != null).ToList();
+                order = StandardQuickSections.Where(key => QuickSection(key) != null).ToList();
                 enabled = new HashSet<string>(order, StringComparer.Ordinal);
                 draw(null, 0);
             };
@@ -124,7 +118,7 @@ namespace EmberRGB
                     settings.QuickPanelSections = new Dictionary<string, string[]>(StringComparer.Ordinal);
                 settings.QuickPanelSections[design] = order.Where(enabled.Contains).ToArray();
                 SaveSettings();
-                ArrangeQuickPanel(quickWide, true);
+                ArrangeQuickPanel(QuickPanelCanUseColumns, true);
                 CloseQuickLayoutEditor();
                 if (quickWindow.IsVisible)
                     PlayDesignEntrance(quickColumns, 0, 5, 245, startOpacity: .72);
