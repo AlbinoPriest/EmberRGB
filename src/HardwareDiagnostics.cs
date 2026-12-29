@@ -34,16 +34,13 @@ namespace EmberRGB
             };
             DockPanel.SetDock(dismiss, Dock.Right);
             actions.Children.Add(dismiss);
-            var review = HardwareReviewButton(false);
-            DockPanel.SetDock(review, Dock.Right);
-            actions.Children.Add(review);
             var intro = MonitorLabel("Welcome to EmberRGB", 15);
             intro.VerticalAlignment = VerticalAlignment.Center;
             actions.Children.Add(intro);
             var items = new StackPanel();
             items.Children.Add(actions);
             var hint = MonitorLabel(
-                "Monitoring starts automatically. Check your sensors here, then choose which devices to manage in Device lighting."
+                "Monitoring starts automatically. Review sensors under Preferences, or choose devices in Device lighting."
             );
             hint.TextWrapping = TextWrapping.Wrap;
             hint.Foreground = MonitorMuted;
@@ -58,7 +55,6 @@ namespace EmberRGB
                 settings.NewProfile = false;
                 SaveSettings();
             };
-            review.Click += finish;
             dismiss.Click += finish;
         }
 

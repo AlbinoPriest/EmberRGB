@@ -861,11 +861,12 @@ namespace EmberRGB
 
         void RefreshQuickScenes()
         {
+            UpdateDashboardSceneHeader();
             if (quickScenes == null)
                 return;
             var available = (settings.Scenes ?? Enumerable.Empty<SceneProfile>()).Where(SceneHasValues).ToList();
             quickScenes.Items.Clear();
-            quickSceneCard.Visibility = available.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            quickSceneSetup.Visibility = available.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             if (available.Count != 0)
             {
                 var active = available.FirstOrDefault(scene => scene.Name == activeScene);
@@ -889,6 +890,7 @@ namespace EmberRGB
                         quickScenes.SelectedItem = item;
                 }
             }
+            RebuildQuickSceneArtwork();
             UpdateQuickSceneAction();
         }
 
@@ -900,6 +902,7 @@ namespace EmberRGB
             quickScenes.IsEnabled = !busy && !sceneOperating;
             var selection = quickScenes.SelectedItem as ComboBoxItem;
             run.IsEnabled = quickScenes.IsEnabled && selection != null && selection.Tag is SceneProfile;
+            UpdateQuickSceneArtwork();
         }
 
         async Task RunQuickScene()

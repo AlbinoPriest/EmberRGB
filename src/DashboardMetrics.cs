@@ -190,6 +190,7 @@ namespace EmberRGB
             StringComparer.Ordinal
         );
         readonly Button[] slotPickers = new Button[2];
+        readonly MetricHistoryGraph[] slotTrends = new MetricHistoryGraph[2];
         readonly TextBlock[] slotLabels = new TextBlock[2],
             slotValues = new TextBlock[2];
         readonly SlotMetric[] displayedMetrics = new SlotMetric[2],
@@ -510,6 +511,7 @@ namespace EmberRGB
         {
             savedMetrics[slot] = SavedMetric(slot == 0 ? settings.FirstMetric : settings.SecondMetric);
             var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 183 });
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var picker = new Button
@@ -531,9 +533,29 @@ namespace EmberRGB
             picker.Content = contents;
             picker.Click += (s, e) => ShowSlotPicker(slot);
             row.Children.Add(picker);
+            var trend = new MetricHistoryGraph
+            {
+                Height = 20,
+                MaxWidth = 178,
+                Margin = new Thickness(10, 0, 3, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                IsHitTestVisible = false,
+                ShowGrid = false,
+                ShowArea = true,
+                FitRange = true,
+                SmoothLine = true,
+                SampleLimit = 36,
+                History = new MetricHistory(),
+            };
+            if (slot == 1)
+                trend.LineBrush = TraceGpuBrush;
+            slotTrends[slot] = trend;
+            Grid.SetColumn(trend, 1);
+            row.Children.Add(trend);
             var value = MonitorValue(key, 16);
             value.Margin = new Thickness(8, 0, 0, 0);
-            Grid.SetColumn(value, 1);
+            Grid.SetColumn(value, 2);
             row.Children.Add(value);
             slotPickers[slot] = picker;
             slotLabels[slot] = label;
@@ -557,7 +579,19 @@ namespace EmberRGB
 
         void RenderMetricSlot(int slot, MonitorSnapshot sample, SlotMetric metric)
         {
+            var graph = slotTrends[slot];
+            if (!String.Equals(displayedMetrics[slot] == null ? null : displayedMetrics[slot].Id,
+                metric == null ? null : metric.Id, StringComparison.Ordinal))
+                graph.History.Clear();
             displayedMetrics[slot] = metric;
+            double? reading = metric == null ? null : metric.Read(sample);
+            graph.History.Add(DateTime.UtcNow, reading);
+            graph.Visibility = ShowDashboardTrends && reading.HasValue ? Visibility.Visible : Visibility.Collapsed;
+            if (graph.Visibility == Visibility.Visible)
+            {
+                graph.MinimumSpan = metric.Unit == "W" ? 45 : metric.Unit == "°C" ? 5 : metric.Unit == "%" ? 14 : 0;
+                graph.Refresh();
+            }
             string title =
                 metric == null ? "Automatic"
                 : metric.Id == "PsuInput" && sample.PsuPowerInEstimated ? "PSU input · est." : metric.Label;
@@ -567,7 +601,7 @@ namespace EmberRGB
                 title = "Configured RAM rate";
             MonitorText(slotLabels[slot], title);
             slotLabels[slot].ToolTip = title;
-            MonitorText(slotValues[slot], metric == null ? "—" : metric.Display(metric.Read(sample)));
+            MonitorText(slotValues[slot], metric == null ? "—" : metric.Display(reading));
             var card = slot == 0 ? monitorPowerCard : monitorWaterCard;
             string detail = title + " · " + slotValues[slot].Text;
             if (metric != null && metric.Id == "PsuOutput" && !String.IsNullOrEmpty(sample.PsuOutputSource))

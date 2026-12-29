@@ -86,6 +86,15 @@ namespace EmberRGB
                     }
                 );
             app.RenderMonitoring(sample);
+            if (app.slotTrends.Any(graph => graph == null || graph.Visibility != Visibility.Visible))
+                throw new Exception("Available dashboard metrics must show their history");
+            var oldPower = sample.PsuPowerOut;
+            sample.PsuPowerOut = oldPower + 12;
+            app.RenderMonitoring(sample);
+            if (app.slotTrends[0].History.Points.Count() < 2)
+                throw new Exception("Metric sparkline must retain prior samples");
+            sample.PsuPowerOut = oldPower;
+            app.RenderMonitoring(sample);
             if (
                 !app.monitorRamSpeed.Text.Contains("6800")
                 || app.monitorRamSpeed.Visibility != Visibility.Visible
@@ -195,8 +204,9 @@ namespace EmberRGB
                     var bounds = text.TransformToAncestor(host).TransformBounds(new Rect(text.RenderSize));
                     if (bounds.Left < 13 || bounds.Right > host.ActualWidth - 13)
                         throw new Exception("100% gauge text clips: " + metric + " at " + size);
-                    if (text.FontSize != (metric == "Memory" ? 22 : 24))
-                        throw new Exception("Gauge type scales with window dimensions");
+                    int expectedSize = metric == "Memory" ? 21 : size.Height < 740 ? 26 : 29;
+                    if (text.FontSize != expectedSize)
+                        throw new Exception("Gauge typography must follow the configured dashboard density");
                 }
                 foreach (var processor in app.monitorProcessorRows.Values)
                 {
@@ -394,15 +404,16 @@ namespace EmberRGB
             shellLayout = -1;
             UpdateShellLayout(1240, 800);
             if (
-                editorialMonitoringHeading.Visibility != Visibility.Collapsed
+                editorialMonitoringHeading.Visibility != Visibility.Visible
                 || monitorMeters["Gpu"].Visibility != Visibility.Visible
+                || !monitorMeters["Gpu"].ShowTicks
                 || monitorMeters["CpuClock"].Visibility != Visibility.Visible
                 || editorialLoadGraphs["Gpu"].Visibility != Visibility.Collapsed
                 || monitorCpuCard.CornerRadius.TopLeft != 14
                 || processorPanel.BorderThickness.Top != 0
                 || monitorProcessorGrid.ColumnDefinitions[1].Width.Value != 14
             )
-                throw new Exception("Switching back did not restore Classic styling");
+                throw new Exception("Switching back from Folio did not restore Halo styling for a legacy Classic setting");
         }
     }
 }

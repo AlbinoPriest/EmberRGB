@@ -148,7 +148,7 @@ namespace EmberRGB
             liveLightingEdits.Clear();
         }
 
-        void QueueLiveLighting()
+        void QueueLiveLighting(bool fromQuickPanel = false)
         {
             if (
                 !uxReady
@@ -156,7 +156,7 @@ namespace EmberRGB
                 || quitting
                 || liveLightingClosing
                 || aura == null
-                || Find<ScrollViewer>("LightingScroll").Visibility != Visibility.Visible
+                || (!fromQuickPanel && Find<ScrollViewer>("LightingScroll").Visibility != Visibility.Visible)
             )
                 return;
             try

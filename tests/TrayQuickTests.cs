@@ -40,7 +40,72 @@ namespace EmberRGB
             return false;
         }
 
-        public static void VerifyTrayConstruction(string preview = null)
+        void VerifyDesignCombinations()
+        {
+            CheckQuick(DashboardDesign("Classic") == HaloDesign && DashboardDesign("Editorial") == FolioDesign,
+                "Legacy theme selections resolve to the equivalent new designs");
+            var scene = Quick<ComboBox>("QuickScenes");
+            var colors = Quick<WrapPanel>("QuickDeviceColours");
+            foreach (string dashboard in new[] { HaloDesign, FolioDesign, TraceDesign })
+            foreach (string trayDesign in new[] { HaloDesign, FolioDesign, TraceDesign })
+            {
+                settings.MonitoringLayout = dashboard;
+                settings.QuickPanelLayout = trayDesign;
+                shellLayout = -1;
+                UpdateShellLayout(900, 650);
+                ApplyQuickPanelDesign();
+                CheckQuick((tracePanel.Visibility == Visibility.Visible) == (dashboard == TraceDesign),
+                    "Trace history follows only the dashboard design");
+                CheckQuick((processorPanel.Visibility == Visibility.Collapsed) == (dashboard == TraceDesign),
+                    "Trace replaces the original processor cards with integrated summaries");
+                CheckQuick(quickWide == (trayDesign == TraceDesign), "Tray layout follows only the tray design");
+                CheckQuick(Quick<ComboBox>("QuickScenes") == scene && Quick<WrapPanel>("QuickDeviceColours") == colors,
+                    "Changing designs preserves the live tray controls");
+                if (quickWide)
+                {
+                    ArrangeQuickPanel(false);
+                    CheckQuick(quickDeviceCard.Parent == quickLeft, "Trace folds to one column on narrow displays");
+                    ArrangeQuickPanel(true);
+                }
+                var surface = (FrameworkElement)quickWindow.Content;
+                surface.Measure(new Size(quickWindow.Width, 900));
+                surface.Arrange(new Rect(0, 0, quickWindow.Width, surface.DesiredSize.Height));
+                CheckQuick(surface.DesiredSize.Width <= quickWindow.Width && surface.DesiredSize.Height < 650,
+                    "Quick design fits a normal desktop work area");
+            }
+            var time = DateTime.UtcNow;
+            detailHistories["CpuTemperature"].Add(time, 48);
+            detailHistories["GpuTemperature"].Add(time, 39);
+            SetTraceMetric(1);
+            traceCpu.InspectAtFraction(1, false);
+            CheckQuick(traceCpu.InspectionText.Contains("48") && traceCpu.InspectionText.Contains("39"),
+                "Trace inspects both recorded temperature readings");
+            detailHistories["GpuTemperature"].Add(time.AddSeconds(2), null);
+            traceCpu.Refresh();
+            CheckQuick(traceCpu.InspectionText.Contains("GPU  —"), "Trace preserves unavailable readings");
+            settings.QuickPanelLayout = HaloDesign;
+            settings.QuickPanelSections = new System.Collections.Generic.Dictionary<string, string[]>
+            {
+                { HaloDesign, new[] { "ambient", "lighting", "ambient", "unknown" } },
+            };
+            ApplyQuickPanelDesign();
+            CheckQuick(quickLeft.Children.Count == 2 && quickLeft.Children[0] == quickAmbientCard
+                && quickDeviceCard.Parent == quickLeft && quickMouseCard.Parent == null,
+                "Saved tray order and visibility apply without duplicating sections");
+            ToggleQuickLayoutEditor();
+            CheckQuick(quickLayoutEditor != null && quickColumns.Visibility == Visibility.Collapsed,
+                "Tray layout editor opens in the existing popup and isolates its editing controls");
+            CloseQuickLayoutEditor(false);
+            settings.QuickPanelLayout = FolioDesign;
+            ApplyQuickPanelDesign();
+            CheckQuick(quickLeft.Children[0] == quickSceneCard && quickMouseCard.Parent == quickLeft,
+                "Tray layout preferences stay independent for each design");
+            settings.QuickPanelSections = null;
+            settings.MonitoringLayout = settings.QuickPanelLayout = null;
+            ApplyQuickPanelDesign();
+        }
+
+        public static void VerifyTrayConstruction(string preview = null, string design = null)
         {
             var app = new App();
             app.settings = new Settings();
@@ -50,7 +115,10 @@ namespace EmberRGB
             app.ConfigureMouse();
             app.ConfigureAmbient();
             app.ConfigureDisplays();
+            app.ConfigureMonitoring();
+            app.ConfigureMonitoringDetails();
             app.BuildTrayQuick();
+            app.VerifyDesignCombinations();
             app.UpdateTrayQuick();
             FlushQuickBindings();
             foreach (
@@ -81,7 +149,8 @@ namespace EmberRGB
                 !app.quickWindow.IsVisible && !app.window.IsVisible,
                 "Construction must not show windows"
             );
-            CheckQuick(!HasQuickSlider(app.quickWindow), "Popup must not contain brightness sliders");
+            CheckQuick(HasQuickSlider(app.quickWindow) && app.Quick<Slider>("QuickBrightness") != null,
+                "The popup contains a live brightness slider for selected devices");
             CheckQuick(
                 !app.Quick<WrapPanel>("QuickDeviceColours").IsEnabled
                     && !app.Quick<Button>("QuickAmbientToggle").IsEnabled,
@@ -110,8 +179,10 @@ namespace EmberRGB
                 "Quick Panel keeps saved presets visible"
             );
             CheckQuick(
-                app.Quick<Border>("QuickSceneCard").Visibility == Visibility.Collapsed,
-                "Quick Panel hides the scene row when there are no saved scenes"
+                app.quickScenePickerRow.Visibility == Visibility.Collapsed
+                    && app.quickSceneSetup.Visibility == Visibility.Visible
+                    && app.quickSceneArtwork.Children.Count == 1,
+                "Without saved scenes the tray shows an illustration and setup action"
             );
             var evening = new SceneProfile { Name = "Evening", AmbientMode = "screen" };
             app.settings.Scenes = new System.Collections.Generic.List<SceneProfile>
@@ -130,6 +201,21 @@ namespace EmberRGB
                     && Object.ReferenceEquals(((ComboBoxItem)scenePicker.SelectedItem).Tag, evening),
                 "Quick Panel shows the active scene and keeps it available to reapply"
             );
+            foreach (var sceneDesign in new[] { HaloDesign, FolioDesign, TraceDesign })
+            {
+                app.settings.QuickPanelLayout = sceneDesign;
+                app.ApplyQuickPanelDesign();
+                CheckQuick(app.quickSceneArtwork.Visibility == Visibility.Visible
+                    && app.quickSceneArtwork.Children.Count == (sceneDesign == FolioDesign ? 2 : 1),
+                    "The artwork shows only real, runnable scenes");
+                app.busy = true;
+                app.UpdateQuickSceneAction();
+                CheckQuick(app.quickSceneTiles.All(tile => !tile.IsEnabled), "Scene artwork obeys busy gating");
+                app.busy = false;
+                app.UpdateQuickSceneAction();
+            }
+            app.settings.QuickPanelLayout = design;
+            app.ApplyQuickPanelDesign();
             scenePicker.SelectedIndex = 1;
             CheckQuick(
                 app.activeScene == evening.Name && !app.sceneOperating && app.Quick<Button>("QuickSceneRun").IsEnabled,
@@ -319,10 +405,10 @@ class TrayQuickTests
         try
         {
             var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            EmberRGB.App.VerifyTrayConstruction(args.Length == 1 ? args[0] : null);
+            EmberRGB.App.VerifyTrayConstruction(args.Length > 0 ? args[0] : null, args.Length > 1 ? args[1] : null);
             application.Shutdown();
             Console.WriteLine(
-                "PASS: hidden popup construction, no brightness sliders, integrated presets, colour setting isolation, ambient modes, battery, polling and busy/reconnect gating; no windows shown or hardware accessed."
+                "PASS: hidden popup construction, live brightness, integrated presets, colour setting isolation, ambient modes, battery, polling and busy/reconnect gating; no windows shown or hardware accessed."
             );
             return 0;
         }

@@ -216,6 +216,7 @@ namespace EmberRGB
         void Navigation(string active)
         {
             activeNavigation = active;
+            UpdateDashboardSceneHeader();
             HideAdditionalPages(active);
             foreach (string name in NavigationIds)
             {

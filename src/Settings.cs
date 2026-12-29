@@ -183,6 +183,14 @@ namespace EmberRGB
         public string MonitoringLayout;
 
         [DataMember]
+        public string QuickPanelLayout;
+
+        [DataMember(EmitDefaultValue = false)]
+        public Dictionary<string, string[]> QuickPanelSections;
+        [DataMember(EmitDefaultValue = false)]
+        public bool DashboardGpuFirst, HideDashboardTrends;
+
+        [DataMember]
         public string[] AppearanceColors;
 
         [DataMember(EmitDefaultValue = false)]

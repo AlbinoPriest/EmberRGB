@@ -10,8 +10,32 @@ namespace EmberRGB
     public sealed partial class App
     {
         const string EditorialMonitoring = "Editorial";
+        const string HaloDesign = "Halo";
+        const string FolioDesign = "Folio";
+        const string TraceDesign = "Trace";
+
+        static string DashboardDesign(string saved)
+        {
+            if (saved == EditorialMonitoring || saved == FolioDesign)
+                return FolioDesign;
+            return saved == TraceDesign ? TraceDesign : HaloDesign;
+        }
+
+        string QuickPanelDesign
+        {
+            get
+            {
+                return settings.QuickPanelLayout == FolioDesign || settings.QuickPanelLayout == TraceDesign
+                    ? settings.QuickPanelLayout : HaloDesign;
+            }
+        }
+
+        bool IsTraceMonitoring { get { return DashboardDesign(settings.MonitoringLayout) == TraceDesign; } }
         static readonly FontFamily monitoringSerif = new FontFamily("Georgia");
         TextBlock editorialMonitoringHeading;
+        Grid monitoringHeadingRow;
+        StackPanel dashboardHeadingLeft;
+        bool dashboardReadingsPaused;
         Border processorPanel,
             secondaryPanel,
             monitorAppsCard;
@@ -19,7 +43,7 @@ namespace EmberRGB
         TextBlock editorialVram;
         bool IsEditorialMonitoring
         {
-            get { return settings.MonitoringLayout == EditorialMonitoring; }
+            get { return DashboardDesign(settings.MonitoringLayout) == FolioDesign; }
         }
         readonly Dictionary<string, Grid> processorHeadings = new Dictionary<string, Grid>();
         readonly List<TextBlock> loadCaptions = new List<TextBlock>();
@@ -122,34 +146,45 @@ namespace EmberRGB
 
         void AddMonitoringLayoutSetting(Panel parent)
         {
+            AddDesignPicker(parent, "Dashboard design", DashboardDesign(settings.MonitoringLayout), name =>
+            {
+                settings.MonitoringLayout = name;
+                shellLayout = -1;
+                UpdateShellLayout(
+                    window.ActualWidth > 0 ? window.ActualWidth : window.Width,
+                    window.ActualHeight > 0 ? window.ActualHeight : window.Height
+                );
+                if (monitorLast != null)
+                {
+                    RenderMonitoringRefinements(monitorLast);
+                    UpdateOptionalMonitorRows();
+                }
+            });
+            AddDesignPicker(parent, "Quick Panel design", QuickPanelDesign, name =>
+            {
+                settings.QuickPanelLayout = name;
+                if (quickBuilt)
+                    ApplyQuickPanelDesign();
+            });
+        }
+
+        void AddDesignPicker(Panel parent, string label, string selected, Action<string> change)
+        {
             var section = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            section.Children.Add(
-                new TextBlock { Text = "Monitoring layout", FontWeight = FontWeights.Medium }
-            );
+            section.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.Medium });
             var options = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
-            foreach (string name in new[] { "Classic", EditorialMonitoring })
+            foreach (string name in new[] { HaloDesign, FolioDesign, TraceDesign })
             {
                 var option = new RadioButton
                 {
                     Content = name,
-                    GroupName = "MonitoringLayout",
-                    IsChecked =
-                        (settings.MonitoringLayout == EditorialMonitoring) == (name == EditorialMonitoring),
+                    GroupName = label,
+                    IsChecked = selected == name,
                 };
-                AutomationProperties.SetName(option, name + " monitoring layout");
+                AutomationProperties.SetName(option, name + " " + label.ToLowerInvariant());
                 option.Checked += (sender, args) =>
                 {
-                    settings.MonitoringLayout = name;
-                    shellLayout = -1;
-                    UpdateShellLayout(
-                        window.ActualWidth > 0 ? window.ActualWidth : window.Width,
-                        window.ActualHeight > 0 ? window.ActualHeight : window.Height
-                    );
-                    if (monitorLast != null)
-                    {
-                        RenderMonitoringRefinements(monitorLast);
-                        UpdateOptionalMonitorRows();
-                    }
+                    change(name);
                     SaveSettings();
                 };
                 options.Children.Add(option);
@@ -164,7 +199,34 @@ namespace EmberRGB
             editorialMonitoringHeading.FontFamily = monitoringSerif;
             editorialMonitoringHeading.Margin = new Thickness(0, 0, 0, 8);
             editorialMonitoringHeading.Visibility = Visibility.Collapsed;
-            parent.Children.Add(editorialMonitoringHeading);
+            var pause = new Button
+            {
+                Content = "Ⅱ  Pause",
+                FontSize = 12,
+                Padding = new Thickness(8, 3, 8, 3),
+                VerticalAlignment = VerticalAlignment.Center,
+                BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent,
+            };
+            pause.Click += (sender, args) =>
+            {
+                dashboardReadingsPaused = !dashboardReadingsPaused;
+                pause.Content = dashboardReadingsPaused ? "▷  Resume" : "Ⅱ  Pause";
+                UpdateDashboardLiveBadge();
+                MonitoringVisibility();
+            };
+            dashboardHeadingLeft = QuickRow(editorialMonitoringHeading, DashboardLiveBadge());
+            var edit = new Button
+            {
+                Content = "☷  Edit layout", FontSize = 12, Padding = new Thickness(8, 3, 8, 3),
+                BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center,
+            };
+            edit.Click += (sender, args) => OpenDashboardOptions(edit);
+            monitoringHeadingRow = QuickHeader(dashboardHeadingLeft, QuickRow(pause, edit));
+            monitoringHeadingRow.Margin = new Thickness(0, 0, 0, 7);
+            monitoringHeadingRow.Visibility = Visibility.Collapsed;
+            parent.Children.Add(monitoringHeadingRow);
         }
 
         void StyleMonitoringCards(bool editorial)
@@ -174,7 +236,21 @@ namespace EmberRGB
                 window.Resources["MonitoringDividerVisibility"] = visibility;
             StyleMonitoringGroup(processorPanel, editorial, 1);
             StyleMonitoringGroup(secondaryPanel, editorial, 1, 3);
-            editorialMonitoringHeading.Visibility = editorial ? Visibility.Visible : Visibility.Collapsed;
+            editorialMonitoringHeading.Visibility = Visibility.Visible;
+            monitoringHeadingRow.Visibility = Visibility.Visible;
+            monitoringHeadingRow.Margin = new Thickness(0, 0, 0, monitorDense ? 4 : 10);
+            editorialMonitoringHeading.FontFamily = editorial ? monitoringSerif : window.FontFamily;
+            editorialMonitoringHeading.FontSize = editorial ? 32 : monitorDense ? 20 : 23;
+            editorialMonitoringHeading.FontWeight = editorial ? FontWeights.Normal : FontWeights.SemiBold;
+            editorialMonitoringHeading.Margin = new Thickness(0);
+            LayoutDashboardProcessors();
+            RefreshDashboardTrends();
+            var traceVisibility = IsTraceMonitoring ? Visibility.Visible : Visibility.Collapsed;
+            tracePanel.Visibility = traceModes.Visibility = traceVisibility;
+            dashboardHeadingLeft.Children[1].Visibility = IsTraceMonitoring ? Visibility.Collapsed : Visibility.Visible;
+            processorPanel.Visibility = IsTraceMonitoring ? Visibility.Collapsed : Visibility.Visible;
+            RefreshTraceDashboard();
+            RenderTraceSummaries();
             foreach (var card in monitorCards)
             {
                 if (card == monitorSensorSettingsCard)
@@ -221,6 +297,7 @@ namespace EmberRGB
             {
                 title.FontFamily = editorial ? monitoringSerif : window.FontFamily;
                 title.FontSize = editorial ? 19 : 15;
+                title.FontWeight = editorial ? FontWeights.Normal : FontWeights.SemiBold;
             }
             monitorTopAppsHeading.FontFamily = editorial ? monitoringSerif : window.FontFamily;
             monitorTopAppsHeading.FontSize = editorial ? 19 : 16;
@@ -229,7 +306,13 @@ namespace EmberRGB
             foreach (var pair in editorialLoadGraphs)
                 pair.Value.Visibility = editorial ? Visibility.Visible : Visibility.Collapsed;
             foreach (var key in new[] { "Cpu", "Gpu", "Memory", "StorageUsed" })
-                monitorMeters[key].Visibility = editorial ? Visibility.Collapsed : Visibility.Visible;
+                {
+                    var meter = monitorMeters[key];
+                    meter.ShowTicks = !editorial && !IsTraceMonitoring;
+                    meter.Visibility = editorial || (IsTraceMonitoring && (key == "Cpu" || key == "Gpu"))
+                        ? Visibility.Collapsed : Visibility.Visible;
+                    meter.InvalidateVisual();
+                }
             monitorText["StorageUsed"].FontFamily = editorial ? monitoringSerif : window.FontFamily;
             foreach (var key in new[] { "Cpu", "Gpu", "Memory" })
             {
@@ -486,7 +569,7 @@ namespace EmberRGB
 
         void RefreshEditorialLoadGraphs()
         {
-            if (settings.MonitoringLayout != EditorialMonitoring)
+            if (!IsEditorialMonitoring)
                 return;
             foreach (var pair in editorialLoadGraphs)
             {
