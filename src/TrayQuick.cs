@@ -274,7 +274,11 @@ namespace EmberRGB
             {
                 if (e.Key == Key.Escape)
                 {
-                    if (quickLayoutEditor != null)
+                    var openPicker = new[] { quickScenes, Quick<ComboBox>("QuickMousePolling") }
+                        .FirstOrDefault(picker => picker != null && picker.IsDropDownOpen);
+                    if (openPicker != null)
+                        openPicker.IsDropDownOpen = false;
+                    else if (quickLayoutEditor != null)
                         CloseQuickLayoutEditor();
                     else
                         HideTrayQuick();
