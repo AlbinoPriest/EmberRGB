@@ -12,10 +12,14 @@ namespace EmberRGB
         FrameworkElement LightingZoneRow(AuraZone zone, CheckBox selection)
         {
             string original = DiscoveredZoneName(zone);
-            selection.ToolTip = original;
+            selection.ContentTemplate = (DataTemplate)window.FindResource("LightingZoneLabel");
+            Action updateTip = () => selection.ToolTip = Equals(selection.Content, original)
+                ? original : selection.Content + " · " + original;
+            updateTip();
             var rename = new Button
             {
                 Content = "Rename",
+                VerticalAlignment = VerticalAlignment.Center,
                 ToolTip = "Name " + original,
                 FontSize = 11,
                 Padding = new Thickness(6, 2, 6, 2),
@@ -51,6 +55,7 @@ namespace EmberRGB
                         return;
                     }
                     selection.Content = settings.LightingZoneName(zone.Key, original);
+                    updateTip();
                     SaveSettings();
                     close();
                 };

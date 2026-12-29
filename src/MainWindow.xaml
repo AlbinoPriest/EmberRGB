@@ -1,5 +1,8 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" Title="EmberRGB" Width="1240" Height="800" MinWidth="720" MinHeight="480" WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType" RenderOptions.ClearTypeHint="Enabled">
  <Window.Resources>
+  <DataTemplate x:Key="LightingZoneLabel">
+   <TextBlock Text="{Binding}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="60" />
+  </DataTemplate>
   <SolidColorBrush x:Key="SurfaceBrush" Color="#202328" />
   <SolidColorBrush x:Key="SoftHoverBrush" Color="#373339" />
   <SolidColorBrush x:Key="SelectionBrush" Color="#413236" />

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -109,6 +110,10 @@ namespace EmberRGB
             app.uxReady = true;
             app.SelectionChanged();
             app.Page(false);
+            var lastZone = app.zones[app.aura.Zones.Last()];
+            var device = (StackPanel)app.deviceChecks[app.aura.Zones.Last().DeviceName].Parent;
+            ((Expander)device.Children[1]).IsExpanded = true;
+            lastZone.Content = new string('W', 40);
             var root = (FrameworkElement)app.window.Content;
             root.Resources.MergedDictionaries.Add(app.window.Resources);
             root.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, app.window.Foreground);
@@ -124,6 +129,9 @@ namespace EmberRGB
                 root.Measure(new Size(width, height));
                 root.Arrange(new Rect(0, 0, width, height));
                 root.UpdateLayout();
+                if (width == 720 && (lastZone.ActualHeight < lastZone.FontSize * 2
+                    || lastZone.ActualHeight > app.Find<ScrollViewer>("DeviceScroll").ViewportHeight))
+                    throw new Exception("Long zone names must wrap and fit the device viewport");
                 var devices = app.Find<Grid>("LightingDevices");
                 var controls = app.Find<ScrollViewer>("LightingControlsScroll");
                 var left = devices.TransformToAncestor(root).TransformBounds(new Rect(devices.RenderSize));

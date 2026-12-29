@@ -20,6 +20,7 @@ namespace EmberRGB
             displayCountdown;
         CheckBox displayHdr;
         Button displayTry,
+            displayRevert,
             displayRefresh,
             displaySave;
         Border displayConfirm;
@@ -92,6 +93,11 @@ namespace EmberRGB
                 Padding = new Thickness(16, 9, 16, 9),
             };
             displayTry.Click += async (s, e) => await TryDisplayMode(null);
+            displayModeChoice.SelectionChanged += (s, e) =>
+            {
+                if (!displaySync)
+                    DisplayEnabled();
+            };
             mode.Children.Add(displayTry);
             displayHdr = new CheckBox { Content = "Use HDR", Margin = new Thickness(0, 22, 0, 3) };
             displayHdr.Click += async (s, e) => await ChangeDisplayHdr();
@@ -122,12 +128,19 @@ namespace EmberRGB
                 Margin = new Thickness(0, 0, 8, 0),
             };
             keep.Click += async (s, e) => await FinishDisplayChange(true);
-            var revert = new Button { Content = "Revert", Padding = new Thickness(18, 8, 18, 8) };
-            revert.Click += async (s, e) => await FinishDisplayChange(false);
+            displayRevert = new Button { Content = "Revert", Padding = new Thickness(18, 8, 18, 8) };
+            displayRevert.Click += async (s, e) => await FinishDisplayChange(false);
             buttons.Children.Add(keep);
-            buttons.Children.Add(revert);
+            buttons.Children.Add(displayRevert);
             confirmation.Children.Add(buttons);
             displayConfirm = DisplayCard(confirmation);
+            displayConfirm.KeyDown += async (s, e) =>
+            {
+                if (e.Key != System.Windows.Input.Key.Escape)
+                    return;
+                e.Handled = true;
+                await FinishDisplayChange(false);
+            };
             displayConfirm.Visibility = Visibility.Collapsed;
             body.Children.Insert(1, displayConfirm);
             var profiles = new StackPanel();
@@ -282,6 +295,7 @@ namespace EmberRGB
             var screen = SelectedDisplay;
             displaySync = true;
             displaySelectedId = screen == null ? null : screen.Id;
+            displayChoice.ToolTip = screen == null ? null : screen.ToString();
             displayModeChoice.ItemsSource = screen == null ? new List<DisplayMode>() : screen.Modes;
             displayModeChoice.SelectedItem =
                 screen == null ? null : screen.Modes.FirstOrDefault(m => m.Matches(screen.Current));
@@ -312,8 +326,10 @@ namespace EmberRGB
                 return;
             bool pending = displayTransaction != null && displayTransaction.Pending;
             bool ready = !displayBusy && !displayReading && !pending;
-            displayChoice.IsEnabled = displayModeChoice.IsEnabled = displayRefresh.IsEnabled = ready;
-            displayTry.IsEnabled = ready && SelectedDisplay != null;
+            displayRefresh.IsEnabled = ready;
+            displayChoice.IsEnabled = ready && displayChoice.HasItems;
+            displayModeChoice.IsEnabled = ready && displayModeChoice.HasItems;
+            displayTry.IsEnabled = ready && SelectedDisplay != null && displayModeChoice.SelectedItem != null;
             if (displaySave != null)
                 displaySave.IsEnabled =
                     ready && SelectedDisplay != null && !String.IsNullOrWhiteSpace(displayProfileName.Text);
@@ -366,6 +382,8 @@ namespace EmberRGB
                 displayCountdown.Text = "Keep this mode? Reverting in 15s";
                 displayConfirm.Visibility = Visibility.Visible;
                 displaysPage.ScrollToTop();
+                if (window.IsActive && displaysPage.IsVisible)
+                    displayRevert.Focus();
                 displayTimer.Start();
                 displayStatus.Text = "Check that the picture looks right, then choose Keep.";
             }
@@ -397,6 +415,7 @@ namespace EmberRGB
         {
             if (displayBusy || displayTransaction == null || !displayTransaction.Pending)
                 return;
+            bool restoreFocus = displayConfirm.IsKeyboardFocusWithin;
             displayBusy = true;
             displayTimer.Stop();
             DisplayEnabled();
@@ -424,6 +443,8 @@ namespace EmberRGB
             DisplayEnabled();
             await ReadDisplays();
             displayStatus.Text = result;
+            if (restoreFocus && window.IsActive && displaysPage.IsVisible && !displayConfirm.IsVisible)
+                (displayTry.IsEnabled ? displayTry : displayRefresh).Focus();
         }
 
         async Task ChangeDisplayHdr()

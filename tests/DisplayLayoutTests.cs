@@ -32,6 +32,10 @@ namespace EmberRGB
             app.ConfigureSystemSpecs();
             app.ConfigureDisplays();
             app.ConfigureShell();
+            app.RenderDisplaySelection();
+            DisplayLayoutCheck(!app.displayChoice.IsEnabled && !app.displayModeChoice.IsEnabled
+                && !app.displayTry.IsEnabled && app.displayRefresh.IsEnabled,
+                "Empty display pickers must stay disabled while Refresh remains available");
             var fixture = new DisplayScreen
             {
                 Id = "fixture-monitor",
@@ -60,6 +64,9 @@ namespace EmberRGB
             app.displayChoice.SelectedItem = fixture;
             app.displaySync = false;
             app.RenderDisplaySelection();
+            DisplayLayoutCheck(app.displayChoice.IsEnabled && app.displayModeChoice.IsEnabled
+                && app.displayTry.IsEnabled && Equals(app.displayChoice.ToolTip, fixture.ToString()),
+                "Populated display pickers must recover and expose the full display name");
             app.NavigateAdditionalPage("DisplaysNav", app.displaysPage);
             app.displayStatus.Text = "Fixture readings. No device changes.";
             foreach (int width in new[] { 720, 960, 1280 })
