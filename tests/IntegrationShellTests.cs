@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
@@ -233,11 +235,109 @@ namespace EmberRGB
                 || app.quickWindow.IsVisible
             )
                 throw new Exception("Tray display controls are missing or opened during construction");
+            app.VerifySceneTargets();
             app.quickWindow.Close();
             if (app.displayTimer.IsEnabled || app.monitorTimer.IsEnabled || app.window.IsVisible)
                 throw new Exception("Offscreen UI test started work or displayed a window");
             app.DisposeDisplays();
             app.window.Close();
+        }
+
+        sealed class SceneLighting : ILighting
+        {
+            public string Firmware { get { return "fixture"; } }
+            public bool HardwareEffects { get; set; }
+            public List<AuraZone> Zones { get; set; }
+            public readonly List<string> Writes = new List<string>();
+            public string Reject;
+
+            public void Dispose() { }
+            public Task DiscoverAsync() { throw new Exception("Unexpected discovery"); }
+
+            public Task ApplyAsync(IEnumerable<AuraZone> zones, byte red, byte green, byte blue, int mode)
+            {
+                string key = zones.Single().Key;
+                Writes.Add(key);
+                if (key == Reject)
+                    throw new IOException("Write rejected");
+                return Task.FromResult(true);
+            }
+        }
+
+        void VerifySceneTargets()
+        {
+            var ids = new[] { "desk", "sleeping", "missing", "keyboard", "fault", "unknown" };
+            var inventory = ids.Select(id => new AuraZone { Key = id, DeviceName = id, Name = id }).ToList();
+            var fake = new SceneLighting
+            {
+                Zones = inventory.Where(z => z.Key != "sleeping" && z.Key != "missing").ToList(),
+                Reject = "fault",
+            };
+            aura = fake;
+            settings.RenameLightingZone("desk", "Desk strip");
+            var prior = new LightingPreset { Colour = "#000000", Brightness = 100, Mode = 1 };
+            LightingStateMemory.Remember(settings, LightingStateMemory.Copy(prior, ids.Take(5)));
+            var desired = new LightingPreset { Colour = "#FF3300", Brightness = 80, Mode = 1 };
+            var effect = LightingStateMemory.Copy(desired, new[] { "keyboard" });
+            effect.Mode = 2;
+            var scene = new SceneProfile
+            {
+                Name = "Fixture",
+                Lighting = new List<LightingPreset>
+                {
+                    LightingStateMemory.Copy(desired, ids.Where(id => id != "keyboard")), effect,
+                },
+            };
+            var result = new SceneResult();
+            var snapshot = ReadScene(scene, result).GetAwaiter().GetResult();
+            ApplySceneParts(scene, result, snapshot).GetAwaiter().GetResult();
+            RememberSceneResult(scene, snapshot, result);
+            ReportSceneResult(scene, result);
+            if (!fake.Writes.SequenceEqual(new[] { "desk", "fault" }) || activeScene != null
+                || !result.AppliedZones.SetEquals(new[] { "desk" }) || result.Unavailable.Count != 4
+                || result.Failed.Count != 1 || quickSceneResult.Visibility != Visibility.Visible
+                || quickSceneResult.Text != sceneStatus.Text
+                || new[] { "Applied", "Desk strip", "Unavailable", "sleeping", "missing", "unsupported effect",
+                    "no saved colour", "Failed", "fault", "Write rejected" }.Any(s => !sceneStatus.Text.Contains(s)))
+                throw new Exception("Scene results must identify successful, missing and rejected targets.");
+            var recovery = settings.PendingSceneRestore;
+            if (!recovery.Lighting.SelectMany(p => p.Zones).SequenceEqual(new[] { "fault" })
+                || !settings.Last.Zones.SequenceEqual(new[] { "desk" })
+                || settings.DeviceStates.Any(p => p.Colour != (p.Zones.Single() == "desk" ? desired.Colour : prior.Colour)))
+                throw new Exception("Only confirmed scene writes should update remembered colours.");
+
+            fake.Reject = null;
+            fake.Writes.Clear();
+            var restored = new SceneResult();
+            ApplySceneParts(recovery, restored).GetAwaiter().GetResult();
+            if (!restored.Complete || !fake.Writes.SequenceEqual(new[] { "fault" }))
+                throw new Exception("Recovery touched a successful scene target.");
+            fake.Zones = inventory;
+            fake.HardwareEffects = true;
+            fake.Writes.Clear();
+            LightingStateMemory.Remember(settings, LightingStateMemory.Copy(prior, new[] { "unknown" }));
+            result = new SceneResult();
+            snapshot = ReadScene(scene, result).GetAwaiter().GetResult();
+            ApplySceneParts(scene, result, snapshot).GetAwaiter().GetResult();
+            RememberSceneResult(scene, snapshot, result);
+            ReportSceneResult(scene, result);
+            if (!result.Complete || !fake.Writes.SequenceEqual(ids) || activeScene != scene.Name
+                || settings.PendingSceneRestore != null || quickSceneResult.Visibility != Visibility.Collapsed
+                || !scene.Lighting.SelectMany(p => p.Zones).OrderBy(k => k).SequenceEqual(ids.OrderBy(k => k)))
+                throw new Exception("Reapplying after reconnect must recover the original zone IDs.");
+
+            ambientTransport = request => Task.FromResult(new AmbientLite.Control.Reply
+            {
+                Ok = false, Error = "Companion asleep",
+            });
+            scene.AmbientMode = "screen";
+            result = new SceneResult();
+            snapshot = ReadScene(scene, result).GetAwaiter().GetResult();
+            ApplySceneParts(scene, result, snapshot).GetAwaiter().GetResult();
+            ambientTransport = null;
+            if (!result.AppliedZones.SetEquals(ids) || !result.Unavailable.Single().Contains("Companion asleep")
+                || result.Failed.Count != 0 || result.AmbientApplied || snapshot.AmbientMode != null)
+                throw new Exception("An unavailable companion must not block or undo lighting.");
         }
 
         void VerifySceneAmbientRoundTrip()
@@ -292,13 +392,16 @@ namespace EmberRGB
                 AmbientColour = "#9A5533",
                 AmbientBrightness = 12,
             };
-            var previous = ReadScene(scene).GetAwaiter().GetResult();
-            ApplySceneParts(scene, false).GetAwaiter().GetResult();
-            if (reply.Running || reply.Settings.Mode != "static" || reply.Settings.Brightness != 12)
+            var result = new SceneResult();
+            var previous = ReadScene(scene, result).GetAwaiter().GetResult();
+            ApplySceneParts(scene, result, previous).GetAwaiter().GetResult();
+            if (!result.Complete || !result.AmbientApplied || reply.Running
+                || reply.Settings.Mode != "static" || reply.Settings.Brightness != 12)
                 throw new Exception("Scene did not apply ambient playback and colour options.");
-            ApplySceneParts(previous, true).GetAwaiter().GetResult();
+            var restored = new SceneResult();
+            ApplySceneParts(previous, restored).GetAwaiter().GetResult();
             if (
-                !reply.Running
+                !restored.Complete || !reply.Running
                 || reply.Settings.Mode != "screen"
                 || reply.Settings.Brightness != 65
                 || reply.Settings.Colour != "#FF734D"

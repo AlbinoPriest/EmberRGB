@@ -369,6 +369,9 @@ namespace EmberRGB
             });
             quickSceneSetup.HorizontalAlignment = HorizontalAlignment.Left;
             sceneContent.Children.Add(quickSceneSetup);
+            quickSceneResult = QuickNote("QuickSceneResult");
+            quickSceneResult.Visibility = Visibility.Collapsed;
+            sceneContent.Children.Add(quickSceneResult);
             quickSceneCard = QuickName(
                 QuickCard(sceneContent),
                 "QuickSceneCard"

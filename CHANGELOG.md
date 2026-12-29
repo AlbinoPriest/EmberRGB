@@ -2,6 +2,7 @@
 
 ## 0.20 (unreleased)
 
+- Scenes report applied, failed and unavailable targets. Working devices keep their changes when another target is missing or fails. Run the scene again after reconnecting to include returning devices.
 - Wrap long lighting zone names beside Rename. Disable empty display pickers and show the full display name on hover. Display confirmation focuses Revert and accepts Escape there.
 - Start keyboard focus on the first section when editing a Quick Panel so the focused control stays visible on short screens.
 - Show a dash for Quick Panel brightness when no lighting device is connected or selected. Selected devices still distinguish 0% from Off.
