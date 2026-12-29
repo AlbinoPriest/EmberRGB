@@ -195,7 +195,7 @@ namespace EmberRGB
                 : "OpenRGB · Static colour and Off";
         }
 
-        static string ZoneName(AuraZone zone)
+        static string DiscoveredZoneName(AuraZone zone)
         {
             return zone.Name == "Motherboard lighting"
                 ? "Polymo display"
@@ -258,18 +258,20 @@ namespace EmberRGB
                 var stack = new StackPanel();
                 stack.Children.Add(header);
                 var zonePanel = new StackPanel();
+                bool showZonePicker = group.Count() > 1 || group.Any(zone =>
+                    (zone.Name ?? "").IndexOf("header", StringComparison.OrdinalIgnoreCase) >= 0);
                 foreach (var zone in group)
                 {
                     var check = new CheckBox
                     {
-                        Content = ZoneName(zone),
+                        Content = settings.LightingZoneName(zone.Key, DiscoveredZoneName(zone)),
                         IsChecked = selection == null ? !zone.SelectExplicitly : selection.Contains(zone.Key),
                         FontSize = 11,
                         Margin = new Thickness(8, 5, 0, 3),
                     };
                     zones[zone] = check;
-                    if (group.Count() > 1)
-                        zonePanel.Children.Add(check);
+                    if (showZonePicker)
+                        zonePanel.Children.Add(LightingZoneRow(zone, check));
                     check.Click += (s, e) => LightingTargetsChanged();
                 }
                 header.Click += (s, e) =>
@@ -278,7 +280,7 @@ namespace EmberRGB
                         item.Value.IsChecked = header.IsChecked == true;
                     LightingTargetsChanged();
                 };
-                if (group.Count() > 1)
+                if (showZonePicker)
                     stack.Children.Add(
                         new Expander
                         {

@@ -86,6 +86,25 @@ namespace EmberRGB
             app.aura = new LayoutLighting();
             app.uxSync = true;
             app.RenderDevices(null);
+            var zone = app.aura.Zones[0];
+            string id = zone.Key;
+            if (!app.settings.RenameLightingZone(id, "  Radiator fans  ")
+                || app.settings.RenameLightingZone(id, new string('x', 41)))
+                throw new Exception("Lighting names must trim whitespace and reject overlong labels.");
+            var serializer = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Settings));
+            using (var stream = new System.IO.MemoryStream())
+            {
+                serializer.WriteObject(stream, app.settings);
+                stream.Position = 0;
+                app.settings = (Settings)serializer.ReadObject(stream);
+            }
+            app.RenderDevices(new[] { id });
+            if (zone.Key != id || !Equals(app.zones[zone].Content, "Radiator fans") || app.zones[zone].IsChecked != true)
+                throw new Exception("Renaming must survive reload and preserve the original device selection.");
+            app.settings.RenameLightingZone(id, "");
+            app.RenderDevices(null);
+            if (!Equals(app.zones[zone].Content, DiscoveredZoneName(zone)))
+                throw new Exception("Clearing a custom name must restore the discovered label.");
             app.uxSync = false;
             app.uxReady = true;
             app.SelectionChanged();
