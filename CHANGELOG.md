@@ -2,6 +2,7 @@
 
 ## 0.20 (unreleased)
 
+- Start keyboard focus on the first section when editing a Quick Panel so the focused control stays visible on short screens.
 - Show a dash for Quick Panel brightness when no lighting device is connected or selected. Selected devices still distinguish 0% from Off.
 - Refine Halo, Folio and Trace in the Quick Panel. Halo pairs the desk illustration with compact controls, Folio features landscape scene tiles and serif headings, and Trace pairs a dedicated scene column with a control column on wider displays.
 - The dashboard and Quick Panel keep independent design choices. Each Quick Panel design keeps its own section visibility and order.

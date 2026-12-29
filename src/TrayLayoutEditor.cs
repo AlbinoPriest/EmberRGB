@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace EmberRGB
@@ -136,7 +137,7 @@ namespace EmberRGB
             body.Children.Insert(0, quickLayoutEditor);
             draw(null, 0);
             PlayDesignEntrance(quickLayoutEditor, 0, 5, 220, startOpacity: .72);
-            reset.Focus();
+            rows.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
         }
 
         void CloseQuickLayoutEditor(bool restoreFocus = true)

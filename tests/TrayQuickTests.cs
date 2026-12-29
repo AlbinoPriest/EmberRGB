@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -70,6 +71,32 @@ namespace EmberRGB
             draftOff = false;
             source.Value = original;
             RefreshQuickBrightness();
+        }
+
+        // Opt in explicitly because WPF keyboard focus requires an active window.
+        void VerifyQuickEditorFocus()
+        {
+            foreach (string design in new[] { HaloDesign, FolioDesign, TraceDesign })
+            {
+                settings.QuickPanelLayout = design;
+                ApplyQuickPanelDesign();
+                quickWindow.Show();
+                var scroll = Quick<ScrollViewer>("QuickBody");
+                scroll.MaxHeight = 220;
+                Quick<Button>("QuickEditLayout").Focus();
+                ToggleQuickLayoutEditor();
+                FlushQuickBindings();
+                var first = Keyboard.FocusedElement as CheckBox;
+                CheckQuick(first != null && quickLayoutEditor.IsAncestorOf(first)
+                    && Equals(first.Content, "Scenes"), design + " should focus the first section");
+                double top = first.TranslatePoint(new Point(), scroll).Y;
+                CheckQuick(top >= 0 && top + first.ActualHeight <= scroll.ActualHeight,
+                    design + " should keep the focused section in view");
+                CloseQuickLayoutEditor();
+                CheckQuick(Quick<Button>("QuickEditLayout").IsKeyboardFocused,
+                    design + " should return focus to Edit");
+                quickWindow.Hide();
+            }
         }
 
         void VerifyDesignCombinations()
@@ -153,7 +180,7 @@ namespace EmberRGB
             ApplyQuickPanelDesign();
         }
 
-        public static void VerifyTrayConstruction(string preview = null, string design = null)
+        public static void VerifyTrayConstruction(string preview = null, string design = null, bool keyboard = false)
         {
             var app = new App();
             app.settings = new Settings();
@@ -166,6 +193,13 @@ namespace EmberRGB
             app.ConfigureMonitoring();
             app.ConfigureMonitoringDetails();
             app.BuildTrayQuick();
+            if (keyboard)
+            {
+                app.VerifyQuickEditorFocus();
+                app.quickWindow.Close();
+                app.window.Close();
+                return;
+            }
             app.VerifyDesignCombinations();
             app.VerifyQuickBrightness();
             app.UpdateTrayQuick();
@@ -454,6 +488,13 @@ class TrayQuickTests
         try
         {
             var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            if (args.Length == 1 && args[0] == "--keyboard")
+            {
+                EmberRGB.App.VerifyTrayConstruction(keyboard: true);
+                application.Shutdown();
+                Console.WriteLine("PASS: Quick Panel editor keyboard focus and return in all three designs.");
+                return 0;
+            }
             EmberRGB.App.VerifyTrayConstruction(args.Length > 0 ? args[0] : null, args.Length > 1 ? args[1] : null);
             application.Shutdown();
             Console.WriteLine(
