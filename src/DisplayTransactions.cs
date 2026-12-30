@@ -339,6 +339,13 @@ namespace EmberRGB
             Hertz;
         public bool? Hdr;
 
+        internal bool CanApply(DisplayScreen screen)
+        {
+            return screen != null && String.Equals(DisplayId, screen.Id, StringComparison.OrdinalIgnoreCase)
+                && screen.Modes.Any(m => m.Width == Width && m.Height == Height && m.Hertz == Hertz)
+                && (!Hdr.HasValue || Hdr == screen.HdrEnabled || screen.CanToggleHdr);
+        }
+
         public override string ToString()
         {
             return Name;

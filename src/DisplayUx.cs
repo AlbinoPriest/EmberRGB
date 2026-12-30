@@ -254,7 +254,12 @@ namespace EmberRGB
             get { return displayChoice == null ? null : displayChoice.SelectedItem as DisplayScreen; }
         }
 
-        async Task ReadDisplays()
+        bool CanTargetSelection
+        {
+            get { return SelectedDisplay != null && SelectedDisplay.CanTarget(displayChoice.Items.Cast<DisplayScreen>()); }
+        }
+
+        async Task ReadDisplays(bool quickOnly = false)
         {
             if (displayReading || displayBusy || (displayTransaction != null && displayTransaction.Pending))
                 return;
@@ -263,16 +268,16 @@ namespace EmberRGB
             string id = SelectedDisplay == null ? displaySelectedId : SelectedDisplay.Id;
             try
             {
-                displayStatus.Text = "Reading connected displays…";
+                if (!quickOnly)
+                    displayStatus.Text = "Reading connected displays…";
                 var list = await Task.Run(() => displayBackend.Read());
-                displayInventory = list;
-                displaySync = true;
-                displayChoice.ItemsSource = list;
-                displayChoice.SelectedItem =
-                    list.FirstOrDefault(d => String.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase))
-                    ?? list.FirstOrDefault();
-                displaySync = false;
-                RenderDisplaySelection();
+                if (quitting || exitDraining)
+                    return;
+                if (quickDisplayActions != null && quickDisplayActions.IsVisible)
+                    SetQuickDisplayCapabilities(list, System.Windows.Forms.Screen.PrimaryScreen.DeviceName);
+                if (quickOnly && !displaysPage.IsVisible)
+                    return;
+                SetDisplayInventory(list, id);
                 displayStatus.Text =
                     list.Count == 0
                         ? "No active displays were reported by Windows."
@@ -280,6 +285,10 @@ namespace EmberRGB
             }
             catch (Exception e)
             {
+                var empty = new List<DisplayScreen>();
+                if (quickDisplayActions != null && quickWindow != null)
+                    SetQuickDisplayCapabilities(empty, null);
+                SetDisplayInventory(empty, id);
                 displayStatus.Text = e.GetBaseException().Message;
             }
             finally
@@ -290,11 +299,24 @@ namespace EmberRGB
             }
         }
 
+        void SetDisplayInventory(List<DisplayScreen> screens, string id)
+        {
+            displayInventory = screens;
+            displaySync = true;
+            displayChoice.ItemsSource = screens;
+            displayChoice.SelectedItem =
+                screens.FirstOrDefault(d => String.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase))
+                ?? screens.FirstOrDefault();
+            displaySync = false;
+            RenderDisplaySelection();
+        }
+
         void RenderDisplaySelection()
         {
             var screen = SelectedDisplay;
             displaySync = true;
-            displaySelectedId = screen == null ? null : screen.Id;
+            if (screen != null)
+                displaySelectedId = screen.Id;
             displayChoice.ToolTip = screen == null ? null : screen.ToString();
             displayModeChoice.ItemsSource = screen == null ? new List<DisplayMode>() : screen.Modes;
             displayModeChoice.SelectedItem =
@@ -303,10 +325,12 @@ namespace EmberRGB
             displayHdr.IsChecked = screen == null ? null : screen.HdrEnabled;
             displayHdrNote.Text =
                 screen == null ? "Choose a display."
+                : !CanTargetSelection ? "Windows cannot address this display independently."
                 : screen.HdrSupported == null
                     ? "This Windows version or driver does not expose a separate HDR control."
                 : screen.HdrSupported != true ? "HDR is not supported on this display."
                 : screen.HdrBlocked ? "HDR is unavailable because of a Windows policy."
+                : !screen.HdrEnabled.HasValue ? "Windows did not report the current HDR setting."
                 : screen.HdrEnabled == true
                     ? (
                         screen.HdrActive == true
@@ -316,7 +340,6 @@ namespace EmberRGB
                 : "HDR is off. Switching it may briefly blank the screen.";
             displaySync = false;
             RenderDisplayProfiles();
-            RefreshDisplayShortcuts();
             DisplayEnabled();
         }
 
@@ -326,19 +349,18 @@ namespace EmberRGB
                 return;
             bool pending = displayTransaction != null && displayTransaction.Pending;
             bool ready = !displayBusy && !displayReading && !pending;
+            bool target = ready && CanTargetSelection;
             displayRefresh.IsEnabled = ready;
             displayChoice.IsEnabled = ready && displayChoice.HasItems;
-            displayModeChoice.IsEnabled = ready && displayModeChoice.HasItems;
-            displayTry.IsEnabled = ready && SelectedDisplay != null && displayModeChoice.SelectedItem != null;
+            displayModeChoice.IsEnabled = target && displayModeChoice.HasItems;
+            displayTry.IsEnabled = target && displayModeChoice.SelectedItem != null;
             if (displaySave != null)
                 displaySave.IsEnabled =
-                    ready && SelectedDisplay != null && !String.IsNullOrWhiteSpace(displayProfileName.Text);
-            displayHdr.IsEnabled =
-                ready
-                && SelectedDisplay != null
-                && SelectedDisplay.HdrSupported == true
-                && !SelectedDisplay.HdrBlocked;
+                    target && !String.IsNullOrWhiteSpace(displayProfileName.Text);
+            displayHdr.IsEnabled = target && SelectedDisplay.CanToggleHdr;
             displayProfiles.IsEnabled = ready;
+            if (quickDisplayActions != null)
+                quickDisplayActions.IsEnabled = ready;
         }
 
         async Task TryDisplayMode(DisplayProfile profile)
@@ -357,12 +379,9 @@ namespace EmberRGB
                     };
             if (screen == null || mode == null)
                 return;
-            if (
-                profile != null
-                && !String.Equals(profile.DisplayId, screen.Id, StringComparison.OrdinalIgnoreCase)
-            )
+            if (!CanTargetSelection || (profile != null && !profile.CanApply(screen)))
             {
-                displayStatus.Text = "This profile belongs to another display.";
+                displayStatus.Text = "This display or mode is unavailable. Refresh displays and try again.";
                 return;
             }
             displayBusy = true;
@@ -449,7 +468,8 @@ namespace EmberRGB
 
         async Task ChangeDisplayHdr()
         {
-            if (displaySync || displayBusy || SelectedDisplay == null)
+            if (displaySync || displayBusy || displayReading || !CanTargetSelection || !SelectedDisplay.CanToggleHdr
+                || (displayTransaction != null && displayTransaction.Pending))
                 return;
             var screen = SelectedDisplay;
             bool enabled = displayHdr.IsChecked == true;
@@ -552,6 +572,7 @@ namespace EmberRGB
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var apply = new Button
                 {
+                    IsEnabled = CanTargetSelection && profile.CanApply(screen),
                     Content =
                         profile.Name
                         + " · "
@@ -595,8 +616,10 @@ namespace EmberRGB
 
         void DisplayChanged()
         {
-            if (displaysPage != null && displaysPage.Visibility == Visibility.Visible)
+            if (displaysPage != null && displaysPage.IsVisible)
                 window.Dispatcher.BeginInvoke(new Action(async () => await ReadDisplays()));
+            else if (quickDisplayActions != null && quickDisplayActions.IsVisible)
+                window.Dispatcher.BeginInvoke(new Action(async () => await ReadDisplays(true)));
         }
 
         void DisposeDisplays()
