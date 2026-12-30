@@ -48,10 +48,21 @@ namespace EmberRGB
                 Zones = new List<string> { "two" },
             };
             var app = new App { settings = new Settings { Last = preset }, aura = new FixtureTrayLighting() };
+            app.settings.Scenes = new List<SceneProfile>
+            {
+                new SceneProfile { Name = "Evening", AmbientMode = "screen" },
+            };
             app.settings.RenameLightingZone("two", "Saved alias");
             app.BuildTrayQuick();
             try
             {
+                CheckQuick(app.quickSceneTiles.Count == 1
+                    && app.quickIllustratedScene == app.settings.Scenes[0]
+                    && app.quickSceneSetup.Visibility == Visibility.Collapsed,
+                    "First open must build shortcuts and artwork from saved scenes");
+                CheckQuick(ReferenceEquals(app.quickDeviceColours.Values.First().Style,
+                    app.quickAmbientColours.Values.First().Style),
+                    "Both colour rows should use the shared swatch template");
                 app.LoadPreset(preset);
                 app.UpdateTrayQuick();
                 CheckQuick(app.window == null && app.quickBrightness.IsEnabled

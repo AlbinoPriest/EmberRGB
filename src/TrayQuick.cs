@@ -142,10 +142,7 @@ namespace EmberRGB
         )
         {
             var row = QuickName(new WrapPanel { Margin = new Thickness(0, 3, 0, 3) }, name);
-            var swatchStyle = (Style)
-                System.Windows.Markup.XamlReader.Parse(
-                    @"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'><Setter Property='BorderThickness' Value='1'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'><Border x:Name='Ring' CornerRadius='15' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Background='{TemplateBinding Background}'><ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border><ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Ring' Property='BorderBrush' Value='{DynamicResource TextBrush}'/></Trigger><Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Ring' Property='BorderBrush' Value='{DynamicResource TextBrush}'/><Setter TargetName='Ring' Property='BorderThickness' Value='2'/></Trigger><Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.5'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>"
-                );
+            var swatchStyle = (Style)QuickResources["QuickSwatchStyle"];
             for (int i = 0; i < QuickColourNames.Length; i++)
             {
                 string hex = QuickColourHex[i],
@@ -340,7 +337,7 @@ namespace EmberRGB
             var runScene = QuickButton("QuickSceneRun", "Run", async () => await RunQuickScene());
             runScene.Margin = new Thickness(5, 0, 0, 0);
             System.Windows.Automation.AutomationProperties.SetName(runScene, "Run selected scene");
-            quickScenes.SelectionChanged += (s, e) => UpdateQuickSceneAction();
+            quickScenes.SelectionChanged += QuickSceneSelectionChanged;
             var sceneContent = new StackPanel();
             quickSceneArtwork = new Grid { ClipToBounds = true };
             var artFrame = new Border
@@ -375,7 +372,6 @@ namespace EmberRGB
             quickLive.Foreground = ThemeBrush("MutedBrush");
             quickLive.Margin = new Thickness(2, 8, 0, 0);
             sceneContent.Children.Add(quickLive);
-            RefreshQuickScenes();
 
             var lighting = new StackPanel();
             lighting.Children.Add(
@@ -581,8 +577,9 @@ namespace EmberRGB
                 Padding = new Thickness(12),
                 Child = grid,
             };
-            quickBuilt = true;
             ApplyQuickPanelDesign();
+            RefreshQuickScenes();
+            quickBuilt = true;
         }
 
         void ApplyQuickPanelDesign()
@@ -605,7 +602,8 @@ namespace EmberRGB
                 title.FontWeight = folio ? FontWeights.Normal : FontWeights.SemiBold;
             }
             ArrangeQuickPanel(QuickPanelCanUseColumns, true);
-            RebuildQuickSceneArtwork();
+            if (quickBuilt)
+                RebuildQuickSceneArtwork();
         }
 
         bool QuickPanelCanUseColumns

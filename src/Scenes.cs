@@ -908,32 +908,46 @@ namespace EmberRGB
             quickSceneResult.Text = incompleteSceneFeedback ?? "";
             quickSceneResult.Visibility = incompleteSceneFeedback == null ? Visibility.Collapsed : Visibility.Visible;
             var available = (settings.Scenes ?? Enumerable.Empty<SceneProfile>()).Where(SceneHasValues).ToList();
-            quickScenes.Items.Clear();
-            quickSceneSetup.Visibility = available.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (available.Count != 0)
+            // The picker briefly has no selection while its items are replaced.
+            quickScenes.SelectionChanged -= QuickSceneSelectionChanged;
+            try
             {
-                var active = available.FirstOrDefault(scene => scene.Name == activeScene);
-                if (active == null)
+                quickScenes.Items.Clear();
+                quickSceneSetup.Visibility = available.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (available.Count != 0)
                 {
-                    var prompt = new ComboBoxItem { Content = "Choose a scene", IsEnabled = false };
-                    quickScenes.Items.Add(prompt);
-                    quickScenes.SelectedItem = prompt;
-                }
-                foreach (var scene in available)
-                {
-                    bool current = Object.ReferenceEquals(scene, active);
-                    var item = new ComboBoxItem
+                    var active = available.FirstOrDefault(scene => scene.Name == activeScene);
+                    if (active == null)
                     {
-                        Content = scene.Name + (current ? " ✓" : ""),
-                        Tag = scene,
-                        ToolTip = scene.Name,
-                    };
-                    quickScenes.Items.Add(item);
-                    if (current)
-                        quickScenes.SelectedItem = item;
+                        var prompt = new ComboBoxItem { Content = "Choose a scene", IsEnabled = false };
+                        quickScenes.Items.Add(prompt);
+                        quickScenes.SelectedItem = prompt;
+                    }
+                    foreach (var scene in available)
+                    {
+                        bool current = Object.ReferenceEquals(scene, active);
+                        var item = new ComboBoxItem
+                        {
+                            Content = scene.Name + (current ? " ✓" : ""),
+                            Tag = scene,
+                            ToolTip = scene.Name,
+                        };
+                        quickScenes.Items.Add(item);
+                        if (current)
+                            quickScenes.SelectedItem = item;
+                    }
                 }
             }
+            finally
+            {
+                quickScenes.SelectionChanged += QuickSceneSelectionChanged;
+            }
             RebuildQuickSceneArtwork();
+            UpdateQuickSceneAction();
+        }
+
+        void QuickSceneSelectionChanged(object sender, SelectionChangedEventArgs args)
+        {
             UpdateQuickSceneAction();
         }
 
