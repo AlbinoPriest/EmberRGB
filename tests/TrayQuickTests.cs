@@ -386,7 +386,23 @@ namespace EmberRGB
                     && app.Quick<ComboBox>("QuickMousePolling").Visibility == Visibility.Collapsed,
                 "Tray displays generic battery without exposing Viper-only controls"
             );
-            app.quickPointer = null;
+            app.quickPointer.Percent = 0;
+            app.UpdateTrayQuick();
+            CheckQuick(app.Quick<TextBlock>("QuickMouseBattery").Text == "0%"
+                && !app.Quick<ComboBox>("QuickMousePolling").IsEnabled,
+                "A measured zero on a read-only pointer is not a missing battery");
+            app.RenderMouse(new MouseState { Polling = 1000, DpiX = 800, DpiY = 800, IdleSeconds = 120 });
+            CheckQuick(app.Quick<TextBlock>("QuickMouseBattery").Text == "—"
+                && app.Quick<ComboBox>("QuickMousePolling").IsEnabled,
+                "A returning receiver must not inherit another pointer's battery");
+            app.quickPointer = new PointerTelemetry { Name = "Previous pointer", Percent = 65 };
+            app.pointing = new PointingInventory(new PointingDevice[0]);
+            app.RenderWindowsPointers(app.pointing, null);
+            app.MouseDraft();
+            CheckQuick(app.Quick<TextBlock>("QuickMouseBattery").Text == "—"
+                && app.Quick<StackPanel>("QuickBatteryPanel").Visibility == Visibility.Collapsed
+                && !app.Quick<ComboBox>("QuickMousePolling").IsEnabled,
+                "Empty inventory must clear stale telemetry and polling");
             app.quickMouse = new QuickMouseState
             {
                 Polling = 8000,

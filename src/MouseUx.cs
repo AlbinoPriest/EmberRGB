@@ -46,6 +46,8 @@ namespace EmberRGB
         {
             mouseState = null;
             quickMouse = null;
+            quickPointer = null;
+            quickMouseError = status ?? inventory.Error;
             Find<TextBlock>("MouseModel").Text = inventory.Heading;
             Find<TextBlock>("MouseConnection").Text =
                 inventory.Devices.Length == 1
@@ -316,6 +318,7 @@ namespace EmberRGB
         void RenderMouse(MouseState state, bool preserveDraft = false)
         {
             mouseState = state;
+            quickPointer = null;
             mouseSync = true;
             Find<TextBlock>("MouseModel").Text = MouseAdapterModel.WirelessName;
             PublishHeaderBattery(state.BatteryRaw, state.ChargeKnown && state.Charging);
@@ -454,7 +457,8 @@ namespace EmberRGB
                 {
                     RenderWindowsPointers(inventory, null);
                     var batteries = telemetry.Where(p => p.Percent.HasValue).Take(2).ToArray();
-                    PublishPointerBattery(batteries.Length == 1 ? batteries[0] : null);
+                    quickPointer = batteries.Length == 1 ? batteries[0] : null;
+                    PublishPointerBattery(quickPointer);
                     if (telemetry.Count > 0)
                     {
                         if (telemetry.Count == 1 && inventory.Devices.Count(d => !d.Touchpad) == 1)
