@@ -95,9 +95,11 @@ namespace EmberRGB
             catch (Exception error)
             {
                 ambient = null;
-                Find<TextBlock>("AmbientTitle").Text = "Ambient lighting needs attention";
-                Find<Button>("AmbientConnect").Content = "Reconnect AmbientLite";
-                Find<TextBlock>("AmbientDetail").Text = error.GetBaseException().Message;
+                if (window != null)
+                    Find<TextBlock>("AmbientTitle").Text = "Ambient lighting needs attention";
+                if (window != null)
+                    Find<Button>("AmbientConnect").Content = "Reconnect AmbientLite";
+                SetAmbientDetail(error.GetBaseException().Message);
                 ambientRecoveryLog("Ambient display recovery: " + error.GetBaseException().Message);
             }
             finally
@@ -116,14 +118,16 @@ namespace EmberRGB
             {
                 ambientNeedsStaticMonitorChoice = true;
                 RenderAmbient(error.Current);
-                Find<TextBlock>("AmbientDetail").Text = error.Message;
+                SetAmbientDetail(error.Message);
                 return;
             }
             ambientMissingMonitor = error;
             ambient = null;
-            Find<TextBlock>("AmbientTitle").Text = "Your capture monitor is unavailable";
-            Find<TextBlock>("AmbientDetail").Text = error.Message;
-            Find<Button>("AmbientConnect").Content = "Refresh";
+            if (window != null)
+                Find<TextBlock>("AmbientTitle").Text = "Your capture monitor is unavailable";
+            SetAmbientDetail(error.Message);
+            if (window != null)
+                Find<Button>("AmbientConnect").Content = "Refresh";
             UpdateCapturePreview();
         }
 
@@ -165,7 +169,7 @@ namespace EmberRGB
             }
             catch (Exception error)
             {
-                Find<TextBlock>("AmbientDetail").Text = error.GetBaseException().Message;
+                SetAmbientDetail(error.GetBaseException().Message);
             }
             finally
             {
@@ -223,7 +227,7 @@ namespace EmberRGB
             }
             catch (Exception error)
             {
-                Find<TextBlock>("AmbientDetail").Text = error.GetBaseException().Message;
+                SetAmbientDetail(error.GetBaseException().Message);
             }
             finally
             {

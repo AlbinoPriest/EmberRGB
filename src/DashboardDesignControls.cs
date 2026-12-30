@@ -168,6 +168,8 @@ namespace EmberRGB
 
         void UpdateDashboardSceneHeader()
         {
+            if (window == null)
+                return;
             var button = Find<Button>("HeaderScene");
             bool dashboard = activeNavigation == "MonitoringNav" && monitoringDetailPage == null;
             button.Visibility = dashboard ? Visibility.Visible : Visibility.Collapsed;

@@ -2,6 +2,7 @@
 
 ## 0.20 (unreleased)
 
+- Defer the main window and its pages on launch-to-tray. The Quick Panel can open before the main window.
 - Clear the previous pointer's battery when devices change. Keep a measured 0% distinct from a missing reading.
 - Clear stale display controls after a failed scan and check HDR, screen identity and saved mode availability before enabling display actions.
 - Scenes report applied, failed and unavailable targets. Working devices keep their changes when another target is missing or fails. Run the scene again after reconnecting to include returning devices.

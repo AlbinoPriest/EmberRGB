@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -15,6 +17,76 @@ namespace EmberRGB
 {
     public sealed partial class App
     {
+        sealed class FixtureTrayLighting : ILighting
+        {
+            public string Firmware { get { return "fixture"; } }
+            public List<AuraZone> Zones { get; private set; }
+            public bool HardwareEffects { get { return false; } }
+
+            public FixtureTrayLighting()
+            {
+                Zones = new List<AuraZone>
+                {
+                    new AuraZone { Key = "one", Name = "One", DeviceName = "Fixture" },
+                    new AuraZone { Key = "two", Name = "Two", DeviceName = "Fixture" },
+                };
+            }
+
+            public Task DiscoverAsync() { throw new InvalidOperationException("Hardware discovery"); }
+            public Task ApplyAsync(IEnumerable<AuraZone> targets, byte red, byte green, byte blue, int mode)
+            {
+                throw new InvalidOperationException("Hardware write");
+            }
+            public void Dispose() { }
+        }
+
+        static void VerifyTrayWithoutMainWindow()
+        {
+            var preset = new LightingPreset
+            {
+                Name = "Fixture", Colour = "#884422", Brightness = 42, Mode = 1,
+                Zones = new List<string> { "two" },
+            };
+            var app = new App { settings = new Settings { Last = preset }, aura = new FixtureTrayLighting() };
+            app.settings.RenameLightingZone("two", "Saved alias");
+            app.BuildTrayQuick();
+            try
+            {
+                app.LoadPreset(preset);
+                app.UpdateTrayQuick();
+                CheckQuick(app.window == null && app.quickBrightness.IsEnabled
+                    && app.quickBrightness.Value == 42 && app.quickBrightnessValue.Text == "42%"
+                    && app.ReadPreset().Zones.SequenceEqual(new[] { "two" }),
+                    "Tray-only state must use saved brightness and verified zone selection");
+                app.SelectQuickDeviceColour("#DDAABB");
+                CheckQuick(app.ReadPreset().Colour == "#DDAABB" && preset.Colour == "#884422",
+                    "Editing a tray draft must not mutate the saved preset");
+                app.RenderAmbient(new Reply
+                {
+                    Ok = true, ProcessId = 42, GuardsProcessId = true, Running = true,
+                    Settings = new Options { Mode = "screen" },
+                });
+                CheckQuick(app.window == null && app.Quick<Button>("QuickAmbientToggle").IsEnabled,
+                    "Ambient status must update the tray before the main window exists");
+                app.ReportSceneResult(new SceneProfile { Name = "Fixture" }, new SceneResult
+                {
+                    Unavailable = { "Fixture lighting" },
+                });
+                CheckQuick(app.quickSceneResult.IsVisible == false
+                    && app.quickSceneResult.Visibility == Visibility.Visible
+                    && app.quickSceneResult.Text.Contains("Fixture lighting"),
+                    "Scene feedback must reach the tray without a Scenes page");
+                app.InvalidateMouse();
+                app.Disconnect();
+                CheckQuick(app.window == null && !app.quickBrightness.IsEnabled
+                    && !app.Quick<Button>("QuickOff").IsEnabled, "Disconnect must clear tray controls without an editor");
+            }
+            finally
+            {
+                app.quickWindow.Close();
+            }
+        }
+
         static void CheckQuick(bool value, string message)
         {
             if (!value)
@@ -182,6 +254,8 @@ namespace EmberRGB
 
         public static void VerifyTrayConstruction(string preview = null, string design = null, bool keyboard = false)
         {
+            if (!keyboard)
+                VerifyTrayWithoutMainWindow();
             var app = new App();
             app.settings = new Settings();
             using (var xaml = Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI"))

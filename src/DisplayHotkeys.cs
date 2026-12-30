@@ -82,6 +82,7 @@ namespace EmberRGB
     {
         StackPanel displayShortcutRows;
         StackPanel quickDisplayActions, quickDisplayProfiles;
+        DisplayScreen quickPrimaryDisplay;
         TextBlock displayShortcutStatus;
         readonly Dictionary<int, DisplayShortcut> registeredDisplayShortcuts =
             new Dictionary<int, DisplayShortcut>();
@@ -216,9 +217,18 @@ namespace EmberRGB
                 && (a.Hdr || String.Equals(a.ProfileName, b.ProfileName, StringComparison.Ordinal));
         }
 
+        IntPtr DisplayShortcutHandle
+        {
+            get
+            {
+                return trayMessages != null ? trayMessages.Handle
+                    : window == null ? IntPtr.Zero : new WindowInteropHelper(window).Handle;
+            }
+        }
+
         void UnregisterDisplayShortcuts()
         {
-            var handle = new WindowInteropHelper(window).Handle;
+            var handle = DisplayShortcutHandle;
             if (handle != IntPtr.Zero)
                 foreach (int id in registeredDisplayShortcuts.Keys)
                     UnregisterHotKey(handle, id);
@@ -229,7 +239,7 @@ namespace EmberRGB
         {
             UnregisterDisplayShortcuts();
             displayShortcutErrors.Clear();
-            var handle = new WindowInteropHelper(window).Handle;
+            var handle = DisplayShortcutHandle;
             if (handle == IntPtr.Zero)
                 return;
             int id = 0x7200;
@@ -270,7 +280,7 @@ namespace EmberRGB
             DisplayShortcut shortcut;
             if (!registeredDisplayShortcuts.TryGetValue(parameter.ToInt32(), out shortcut))
                 return false;
-            RunDisplayShortcut(shortcut);
+            (uiDispatcher ?? window.Dispatcher).BeginInvoke(new Action(() => RunDisplayShortcut(shortcut)));
             return true;
         }
 
@@ -284,7 +294,7 @@ namespace EmberRGB
                 || displayTransaction != null && displayTransaction.Pending
             )
                 return;
-            Show();
+            OpenMainWindow();
             NavigateAdditionalPage("DisplaysNav", displaysPage);
             await ReadDisplays();
             if (
@@ -331,8 +341,6 @@ namespace EmberRGB
 
         Expander BuildDisplayQuick()
         {
-            if (displaysPage == null)
-                return null;
             var panel = new StackPanel();
             quickDisplayActions = new StackPanel();
             panel.Children.Add(quickDisplayActions);
@@ -354,7 +362,7 @@ namespace EmberRGB
                 () =>
                 {
                     HideTrayQuick();
-                    Show();
+                    OpenMainWindow();
                     ShowDisplays();
                 }
             );
@@ -413,6 +421,7 @@ namespace EmberRGB
             var screen = screens.FirstOrDefault(d =>
                 String.Equals(d.DeviceName, primary, StringComparison.OrdinalIgnoreCase));
             bool supported = screen != null && screen.CanTarget(screens) && screen.CanToggleHdr;
+            quickPrimaryDisplay = supported ? screen : null;
             hdr.IsEnabled = supported;
             hdr.Content = supported ? "Toggle main-display HDR" : "Main HDR unavailable";
             hdr.ToolTip = null;
@@ -455,17 +464,12 @@ namespace EmberRGB
                     throw new InvalidOperationException(
                         "HDR is unavailable on the main display. Open Display controls for details."
                     );
-                SetDisplayInventory(screens, screen.Id);
                 displayReading = false;
-                displayHdr.IsChecked = !screen.HdrEnabled.Value;
-                await ChangeDisplayHdr();
-                SetQuickDisplayCapabilities(displayInventory, primary);
-                var actual = displayInventory.FirstOrDefault(d => d.Id == screen.Id);
-                button.Content =
-                    actual != null && actual.CanToggleHdr && actual.CanTarget(displayInventory)
-                        ? "Main HDR: " + (actual.HdrEnabled.Value ? "On" : "Off")
-                        : "Main HDR: unavailable";
-                button.ToolTip = displayStatus.Text;
+                string result = await ChangeDisplayHdr(screen, !screen.HdrEnabled.Value);
+                var actual = quickPrimaryDisplay;
+                if (actual != null && actual.Id == screen.Id)
+                    button.Content = "Main HDR: " + (actual.HdrEnabled.Value ? "On" : "Off");
+                button.ToolTip = result;
             }
             catch (Exception error)
             {

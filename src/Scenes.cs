@@ -26,6 +26,7 @@ namespace EmberRGB
             sceneStatus,
             sceneHeading,
             sceneLink;
+        string sceneFeedback, incompleteSceneFeedback;
         CheckBox sceneSteam;
         Button sceneActivate,
             sceneRemoveLink;
@@ -52,7 +53,7 @@ namespace EmberRGB
                 };
             var body = new StackPanel();
             body.Children.Add(DisplayTitle("Scenes", 22));
-            sceneStatus = DisplayNote("Save your current setup and switch to it whenever you want.");
+            sceneStatus = DisplayNote(sceneFeedback ?? "Save your current setup and switch to it whenever you want.");
             sceneStatus.Margin = new Thickness(0, 5, 0, 15);
             body.Children.Add(sceneStatus);
             sceneChoice = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
@@ -165,7 +166,6 @@ namespace EmberRGB
                 Find<TextBlock>("PageTitle").Text = "Lighting and mouse profiles";
                 RenderScene();
             };
-            sceneTimer.Tick += async (s, e) => await WatchScenes();
             ReloadScenes(settings.Scenes.FirstOrDefault());
         }
 
@@ -198,6 +198,7 @@ namespace EmberRGB
 
         void SceneFeedback(string message)
         {
+            sceneFeedback = message;
             if (sceneStatus != null)
                 sceneStatus.Text = message;
         }
@@ -690,11 +691,7 @@ namespace EmberRGB
             if (!result.Complete)
                 message += Environment.NewLine + "Run the scene again when the devices are ready.";
             SceneFeedback(message);
-            if (quickSceneResult != null)
-            {
-                quickSceneResult.Text = message;
-                quickSceneResult.Visibility = result.Complete ? Visibility.Collapsed : Visibility.Visible;
-            }
+            incompleteSceneFeedback = result.Complete ? null : message;
             RenderScene();
             RefreshQuickScenes();
         }
@@ -728,14 +725,16 @@ namespace EmberRGB
             autoScenePath = null;
             activeScene = null;
             SceneFeedback("Previous settings restored.");
-            if (quickSceneResult != null)
-                quickSceneResult.Visibility = Visibility.Collapsed;
+            incompleteSceneFeedback = null;
             RenderScene();
             RefreshQuickScenes();
         }
 
         void StartSceneWatching()
         {
+            if (scenesStarted)
+                return;
+            sceneTimer.Tick += async (s, e) => await WatchScenes();
             scenesStarted = true;
             UpdateSceneTimer();
         }
@@ -906,6 +905,8 @@ namespace EmberRGB
             UpdateDashboardSceneHeader();
             if (quickScenes == null)
                 return;
+            quickSceneResult.Text = incompleteSceneFeedback ?? "";
+            quickSceneResult.Visibility = incompleteSceneFeedback == null ? Visibility.Collapsed : Visibility.Visible;
             var available = (settings.Scenes ?? Enumerable.Empty<SceneProfile>()).Where(SceneHasValues).ToList();
             quickScenes.Items.Clear();
             quickSceneSetup.Visibility = available.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

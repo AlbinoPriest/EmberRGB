@@ -31,7 +31,10 @@ namespace EmberRGB
         bool quitting,
             busy,
             sessionConnected,
-            showRequested;
+            startupServicesStarted;
+        Dispatcher uiDispatcher;
+        HwndSource trayMessages;
+        string stateTitle, stateDetail;
         AppActivation activation;
         readonly SemaphoreSlim operation = new SemaphoreSlim(1, 1);
         readonly DispatcherTimer reconnect = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -39,7 +42,7 @@ namespace EmberRGB
         T Find<T>(string name)
             where T : class
         {
-            return window.FindName(name) as T;
+            return window == null ? null : window.FindName(name) as T;
         }
 
         [STAThread]
@@ -95,12 +98,53 @@ namespace EmberRGB
             );
             application.DispatcherUnhandledException += (s, e) =>
                 StartupLog.Write("Unhandled UI failure: " + e.Exception);
+            uiDispatcher = application.Dispatcher;
+            activation = new AppActivation(Show);
+            application.Exit += (s, e) => activation.Dispose();
+            if (!hidden)
+                CreateMainWindow();
+            tray = new Forms.NotifyIcon
+            {
+                Text = "EmberRGB · Lighting",
+                Icon = AppIcon.TrayIcon(),
+                Visible = true,
+            };
+            SetupTrayQuick();
+            ConfigureOpenRgbRecovery();
+            StartupLog.Write("Tray ready");
+            if (hidden)
+            {
+                trayMessages = new HwndSource(new HwndSourceParameters("EmberRGB tray messages")
+                {
+                    WindowStyle = 0,
+                    Width = 1,
+                    Height = 1,
+                });
+                trayMessages.AddHook(Message);
+                RegisterDisplayShortcuts();
+                uiDispatcher.BeginInvoke(new Action(async () => await StartServices(connect)));
+            }
+            else
+            {
+                window.ShowActivated = !startup;
+                window.Loaded += async (s, e) => await StartServices(connect);
+                window.Show();
+            }
+            application.Run();
+        }
+
+        void CreateMainWindow()
+        {
+            if (window != null)
+                return;
+            CloseTrayMessages();
             using (var xaml = Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.UI"))
                 window = (Window)XamlReader.Load(xaml);
-            InitializeAppearance();
-            activation = new AppActivation(Show);
-            window.Closed += (s, e) => activation.Dispose();
-            application.MainWindow = window;
+            if (trayResources != null)
+                window.Resources = trayResources;
+            else
+                InitializeAppearance();
+            Application.Current.MainWindow = window;
             window.Icon = AppIcon.WindowIcon();
             ConfigureUx();
             ConfigureMouse();
@@ -163,17 +207,15 @@ namespace EmberRGB
                 }
             };
             RefreshPresets();
-            if (settings.Last != null)
-                LoadPreset(settings.Last);
+            var initialDraft = trayLightingDraft ?? settings.Last;
+            bool wasOff = draftOff;
+            var priorSelection = lightingSelection;
+            if (initialDraft != null)
+                LoadPreset(initialDraft);
+            if (trayLightingDraft != null)
+                draftOff = wasOff;
+            lightingSelection = priorSelection ?? (settings.Last == null ? null : settings.Last.Zones);
             Preview();
-            tray = new Forms.NotifyIcon
-            {
-                Text = "EmberRGB · Lighting",
-                Icon = AppIcon.TrayIcon(),
-                Visible = true,
-            };
-            SetupTrayQuick();
-            StartupLog.Write("Tray ready");
             window.Closing += (s, e) =>
             {
                 if (!quitting)
@@ -188,95 +230,104 @@ namespace EmberRGB
                 NativeChrome.Apply(handle);
                 HwndSource.FromHwnd(handle).AddHook(Message);
             };
-            ConfigureOpenRgbRecovery();
-            window.Loaded += async (s, e) =>
-            {
-                StartupLog.Write(
-                    "Rendering: "
-                        + TextOptions.GetTextFormattingMode(window)
-                        + "; DPI scale="
-                        + VisualTreeHelper.GetDpi(window).DpiScaleX
-                );
-                var networkStartup = StartSavedNetworkDetails();
-                await Scan();
-                if (Settings.Warning != null)
-                    State("Settings need attention", Settings.Warning);
-                if (settings.Restore && settings.Last != null)
-                {
-                    sessionConnected = true;
-                    var restoring = RestoreSavedLighting();
-                    if (settings.AmbientOnLaunch)
-                        await StartAmbientAtLaunch();
-                    await restoring;
-                }
-                else if (connect)
-                    await Connect(false, true);
-                if (settings.AmbientOnLaunch && !ambientStartupAttempted)
-                    await StartAmbientAtLaunch();
-                await networkStartup;
-                StartSceneWatching();
-                StartupLog.Write(
-                    "Startup complete; RGB=" + (aura != null) + "; ambient=" + (ambient != null)
-                );
-                if (hidden && !showRequested)
-                    window.Hide();
-                window.Opacity = 1;
-                window.ShowActivated = true;
-                window.ShowInTaskbar = true;
-                if (Environment.GetCommandLineArgs().Contains("--quick-access"))
-                    OpenTrayQuick();
-            };
             uxReady = true;
+            if (aura != null)
+            {
+                RenderDevices(lightingSelection);
+                UpdateOpenRgbStatus(aura as LightingHub);
+                RenderLightingDiagnostics(aura as LightingHub);
+            }
+            else
+                EmptyDevices();
+            string lastAmbientDetail = ambientDetail;
+            if (ambient != null)
+                RenderAmbient(ambient);
+            if (ambientMissingMonitor != null)
+                ShowMissingAmbientMonitor(ambientMissingMonitor);
+            if (lastAmbientDetail != null)
+                SetAmbientDetail(lastAmbientDetail);
+            if (mouseState != null)
+                RenderMouse(mouseState);
+            if (stateTitle != null)
+                State(stateTitle, stateDetail);
             SelectionChanged();
             MonitoringPage();
-            if (startup)
-                window.ShowActivated = false;
-            if (hidden)
-            {
-                window.Opacity = 0;
-                window.ShowActivated = false;
-                window.ShowInTaskbar = false;
-            }
-            window.Show();
-            application.Run();
         }
 
-        async Task OnUi(Func<Task> action)
+        async Task StartServices(bool connect)
         {
-            await window.Dispatcher.InvokeAsync(action).Task.Unwrap();
+            if (startupServicesStarted || quitting || exitDraining)
+                return;
+            startupServicesStarted = true;
+            var networkStartup = StartSavedNetworkDetails();
+            if (Settings.Warning != null)
+                State("Settings need attention", Settings.Warning);
+            if (settings.Restore && settings.Last != null)
+            {
+                sessionConnected = true;
+                var restoring = RestoreSavedLighting();
+                if (settings.AmbientOnLaunch)
+                    await StartAmbientAtLaunch();
+                await restoring;
+            }
+            else if (connect)
+                await Connect(false, true);
+            if (!quitting && !exitDraining && settings.AmbientOnLaunch && !ambientStartupAttempted)
+                await StartAmbientAtLaunch();
+            await networkStartup;
+            if (quitting || exitDraining)
+                return;
+            StartSceneWatching();
+            StartupLog.Write("Startup complete; RGB=" + (aura != null) + "; ambient=" + (ambient != null));
+            if (Environment.GetCommandLineArgs().Contains("--quick-access"))
+                OpenTrayQuick();
+        }
+
+        void CloseTrayMessages()
+        {
+            if (trayMessages == null)
+                return;
+            UnregisterDisplayShortcuts();
+            trayMessages.Dispose();
+            trayMessages = null;
         }
 
         void Show()
         {
-            window.Dispatcher.BeginInvoke(
-                new Action(() =>
-                {
-                    if (quitting)
-                        return;
-                    showRequested = true;
-                    HideTrayQuick();
-                    window.Opacity = 1;
-                    window.ShowActivated = true;
-                    window.ShowInTaskbar = true;
-                    window.Show();
-                    window.WindowState = WindowState.Normal;
-                    window.Activate();
-                })
-            );
+            (uiDispatcher ?? window.Dispatcher).BeginInvoke(new Action(OpenMainWindow));
+        }
+
+        void OpenMainWindow()
+        {
+            if (quitting || exitDraining)
+                return;
+            HideTrayQuick();
+            CreateMainWindow();
+            window.ShowActivated = true;
+            window.ShowInTaskbar = true;
+            window.Show();
+            window.WindowState = WindowState.Normal;
+            window.Activate();
         }
 
         void State(string title, string detail)
         {
-            Find<TextBlock>("StateTitle").Text = title;
-            Find<TextBlock>("StateDetail").Text = detail;
+            stateTitle = title;
+            stateDetail = detail;
+            if (window != null)
+            {
+                Find<TextBlock>("StateTitle").Text = title;
+                Find<TextBlock>("StateDetail").Text = detail;
+            }
             var hub = aura as LightingHub;
-            tray.Text =
-                "EmberRGB · "
-                + (
-                    hub != null ? hub.DeviceSummary
-                    : aura != null ? "Lighting connected"
-                    : "Lighting disconnected"
-                );
+            if (tray != null)
+                tray.Text =
+                    "EmberRGB · "
+                    + (
+                        hub != null ? hub.DeviceSummary
+                        : aura != null ? "Lighting connected"
+                        : "Lighting disconnected"
+                    );
             UpdateTrayQuick();
         }
 
@@ -294,9 +345,12 @@ namespace EmberRGB
 
         IntPtr Message(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            var chrome = ShellHitTest(msg, wParam, lParam, ref handled);
-            if (handled)
-                return chrome;
+            if (window != null)
+            {
+                var chrome = ShellHitTest(msg, wParam, lParam, ref handled);
+                if (handled)
+                    return chrome;
+            }
             if (msg == 0x7E)
             {
                 DisplayChanged();
@@ -319,7 +373,8 @@ namespace EmberRGB
                 return;
             if (displayBusy)
             {
-                displayStatus.Text = "Finishing a display change. Wait a moment before quitting.";
+                if (displayStatus != null)
+                    displayStatus.Text = "Finishing a display change. Wait a moment before quitting.";
                 return;
             }
             if (busy || ambientDisplayRecovering)
@@ -347,7 +402,12 @@ namespace EmberRGB
             await CloseAmbientOwned();
             tray.Visible = false;
             tray.Dispose();
-            window.Close();
+            CloseTrayMessages();
+            quickClickDelay.Stop();
+            if (quickWindow != null)
+                quickWindow.Close();
+            if (window != null)
+                window.Close();
             Application.Current.Shutdown();
         }
     }

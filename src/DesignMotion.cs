@@ -52,18 +52,18 @@ namespace EmberRGB
         {
             if (quickBrightness == null)
                 return;
-            double level = Find<System.Windows.Controls.Slider>("Brightness").Value;
+            double level = QuickLightingLevel;
             quickBrightnessSync = true;
             try
             {
                 quickBrightness.Value = level;
-                bool hasTarget = aura != null && zones.Values.Any(zone => zone.IsChecked == true);
+                bool hasTarget = aura != null && SelectedLightingZones().Any();
                 quickBrightness.IsEnabled = hasTarget && (!busy || liveLightingWriting) && !draftOff;
                 quickBrightnessValue.Text = !hasTarget ? "—" : draftOff ? "Off" : ((int)level) + "%";
             }
             finally { quickBrightnessSync = false; }
 
-            var text = Find<System.Windows.Controls.TextBox>("Hex").Text.Trim();
+            var text = QuickLightingColour.Trim();
             uint rgb;
             var color = !draftOff && text.Length == 7 && text[0] == '#'
                 && UInt32.TryParse(text.Substring(1), System.Globalization.NumberStyles.HexNumber,

@@ -261,21 +261,23 @@ namespace EmberRGB
 
         async Task ReadDisplays(bool quickOnly = false)
         {
-            if (displayReading || displayBusy || (displayTransaction != null && displayTransaction.Pending))
+            if (quitting || exitDraining || displayReading || displayBusy
+                || (displayTransaction != null && displayTransaction.Pending))
                 return;
             displayReading = true;
             DisplayEnabled();
+            bool showDetails = window != null && !quickOnly;
             string id = SelectedDisplay == null ? displaySelectedId : SelectedDisplay.Id;
             try
             {
-                if (!quickOnly)
+                if (showDetails)
                     displayStatus.Text = "Reading connected displays…";
                 var list = await Task.Run(() => displayBackend.Read());
                 if (quitting || exitDraining)
                     return;
                 if (quickDisplayActions != null && quickDisplayActions.IsVisible)
                     SetQuickDisplayCapabilities(list, System.Windows.Forms.Screen.PrimaryScreen.DeviceName);
-                if (quickOnly && !displaysPage.IsVisible)
+                if (window == null || (quickOnly && !displaysPage.IsVisible))
                     return;
                 SetDisplayInventory(list, id);
                 displayStatus.Text =
@@ -285,11 +287,16 @@ namespace EmberRGB
             }
             catch (Exception e)
             {
+                if (quitting || exitDraining)
+                    return;
                 var empty = new List<DisplayScreen>();
                 if (quickDisplayActions != null && quickWindow != null)
                     SetQuickDisplayCapabilities(empty, null);
-                SetDisplayInventory(empty, id);
-                displayStatus.Text = e.GetBaseException().Message;
+                if (window != null)
+                {
+                    SetDisplayInventory(empty, id);
+                    displayStatus.Text = e.GetBaseException().Message;
+                }
             }
             finally
             {
@@ -345,10 +352,12 @@ namespace EmberRGB
 
         void DisplayEnabled()
         {
-            if (displayChoice == null)
-                return;
             bool pending = displayTransaction != null && displayTransaction.Pending;
             bool ready = !displayBusy && !displayReading && !pending;
+            if (quickDisplayActions != null)
+                quickDisplayActions.IsEnabled = ready;
+            if (displayChoice == null)
+                return;
             bool target = ready && CanTargetSelection;
             displayRefresh.IsEnabled = ready;
             displayChoice.IsEnabled = ready && displayChoice.HasItems;
@@ -359,8 +368,6 @@ namespace EmberRGB
                     target && !String.IsNullOrWhiteSpace(displayProfileName.Text);
             displayHdr.IsEnabled = target && SelectedDisplay.CanToggleHdr;
             displayProfiles.IsEnabled = ready;
-            if (quickDisplayActions != null)
-                quickDisplayActions.IsEnabled = ready;
         }
 
         async Task TryDisplayMode(DisplayProfile profile)
@@ -471,8 +478,11 @@ namespace EmberRGB
             if (displaySync || displayBusy || displayReading || !CanTargetSelection || !SelectedDisplay.CanToggleHdr
                 || (displayTransaction != null && displayTransaction.Pending))
                 return;
-            var screen = SelectedDisplay;
-            bool enabled = displayHdr.IsChecked == true;
+            await ChangeDisplayHdr(SelectedDisplay, displayHdr.IsChecked == true);
+        }
+
+        async Task<string> ChangeDisplayHdr(DisplayScreen screen, bool enabled)
+        {
             displayBusy = true;
             DisplayEnabled();
             string result;
@@ -506,9 +516,11 @@ namespace EmberRGB
             }
             QueueAmbientDisplayRecovery();
             displayBusy = false;
-            await ReadDisplays();
+            await ReadDisplays(window == null);
             DisplayEnabled();
-            displayStatus.Text = result;
+            if (window != null)
+                displayStatus.Text = result;
+            return result;
         }
 
         void SaveDisplayProfile()
@@ -619,7 +631,7 @@ namespace EmberRGB
             if (displaysPage != null && displaysPage.IsVisible)
                 window.Dispatcher.BeginInvoke(new Action(async () => await ReadDisplays()));
             else if (quickDisplayActions != null && quickDisplayActions.IsVisible)
-                window.Dispatcher.BeginInvoke(new Action(async () => await ReadDisplays(true)));
+                (uiDispatcher ?? window.Dispatcher).BeginInvoke(new Action(async () => await ReadDisplays(true)));
         }
 
         void DisposeDisplays()

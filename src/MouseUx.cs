@@ -277,6 +277,11 @@ namespace EmberRGB
 
         void MouseDraft()
         {
+            if (window == null)
+            {
+                UpdateTrayQuick();
+                return;
+            }
             if (mouseSync)
                 return;
             int x,
@@ -320,7 +325,6 @@ namespace EmberRGB
             mouseState = state;
             quickPointer = null;
             mouseSync = true;
-            Find<TextBlock>("MouseModel").Text = MouseAdapterModel.WirelessName;
             PublishHeaderBattery(state.BatteryRaw, state.ChargeKnown && state.Charging);
             quickMouse = new QuickMouseState
             {
@@ -330,6 +334,13 @@ namespace EmberRGB
                 ChargeKnown = state.ChargeKnown,
             };
             quickMouseError = null;
+            if (window == null)
+            {
+                mouseSync = false;
+                UpdateTrayQuick();
+                return;
+            }
+            Find<TextBlock>("MouseModel").Text = MouseAdapterModel.WirelessName;
             if (!preserveDraft)
             {
                 Find<TextBox>("MouseDpiX").Text = state.DpiX.ToString();
@@ -410,27 +421,30 @@ namespace EmberRGB
             pointing = null;
             otherPointers.Clear();
             mouseReconnect.Stop();
-            if (rediscover && window.IsVisible && !quitting && !exitDraining)
+            if (rediscover && window != null && window.IsVisible && !quitting && !exitDraining)
                 headerBatteryTimer.Start();
             if (
                 rediscover
                 && !quitting
                 && !exitDraining
-                && window.IsVisible
+                && window != null && window.IsVisible
                 && activeNavigation == "MouseNav"
             )
                 mouseReconnect.Start();
             CancelPendingMouseChange();
             mouseGeneration++;
             mouseState = null;
-            Find<TextBlock>("MouseModel").Text = "Pointing devices";
+            if (window != null)
+                Find<TextBlock>("MouseModel").Text = "Pointing devices";
             ForgetHeaderBattery();
             quickMouse = null;
             quickPointer = null;
             quickMouseError = "Devices changed. Refresh the mouse.";
-            Find<TextBlock>("MouseBattery").Text = "—";
-            Find<TextBlock>("MouseStatus").Text =
-                "Devices changed or Windows resumed. Refresh before changing mouse settings.";
+            if (window != null)
+            {
+                Find<TextBlock>("MouseBattery").Text = "—";
+                Find<TextBlock>("MouseStatus").Text = "Devices changed or Windows resumed. Refresh before changing mouse settings.";
+            }
             MouseDraft();
         }
 

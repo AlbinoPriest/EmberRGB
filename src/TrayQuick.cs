@@ -194,7 +194,7 @@ namespace EmberRGB
                 ToggleTrayQuick();
             };
             tray.MouseClick += (s, e) =>
-                window.Dispatcher.BeginInvoke(
+                (uiDispatcher ?? window.Dispatcher).BeginInvoke(
                     new Action(() =>
                     {
                         if (DateTime.UtcNow < ignoreQuickUntil)
@@ -214,7 +214,7 @@ namespace EmberRGB
             tray.MouseDoubleClick += (s, e) =>
             {
                 if (e.Button == Forms.MouseButtons.Left)
-                    window.Dispatcher.BeginInvoke(
+                    (uiDispatcher ?? window.Dispatcher).BeginInvoke(
                         new Action(() =>
                         {
                             ignoreQuickUntil = DateTime.UtcNow.AddMilliseconds(
@@ -224,12 +224,6 @@ namespace EmberRGB
                             Show();
                         })
                     );
-            };
-            window.Closed += (s, e) =>
-            {
-                quickClickDelay.Stop();
-                if (quickWindow != null)
-                    quickWindow.Close();
             };
         }
 
@@ -268,7 +262,7 @@ namespace EmberRGB
                 UseLayoutRounding = true,
             };
             NameScope.SetNameScope(quickWindow, new NameScope());
-            quickWindow.Resources.MergedDictionaries.Add(window.Resources);
+            quickWindow.Resources.MergedDictionaries.Add(QuickResources);
             quickWindow.Deactivated += (s, e) => HideTrayQuick();
             quickWindow.PreviewKeyDown += (s, e) =>
             {
@@ -304,7 +298,7 @@ namespace EmberRGB
                 new TextBlock
                 {
                     Text = "Quick Panel",
-                    FontFamily = window.FontFamily,
+                    FontFamily = (window == null ? quickWindow.FontFamily : window.FontFamily),
                     FontSize = 16,
                     FontWeight = FontWeights.Normal,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -329,7 +323,7 @@ namespace EmberRGB
             var scroll = QuickName(
                 new ScrollViewer
                 {
-                    Style = (Style)window.FindResource(typeof(ScrollViewer)),
+                    Style = (Style)QuickResources[typeof(ScrollViewer)],
                     Content = body,
                     VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                     HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -364,7 +358,7 @@ namespace EmberRGB
             quickSceneSetup = QuickButton("QuickSceneSetup", "Set up scenes", () =>
             {
                 HideTrayQuick();
-                Show();
+                OpenMainWindow();
                 Find<Button>("ScenesNav").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             });
             quickSceneSetup.HorizontalAlignment = HorizontalAlignment.Left;
@@ -398,7 +392,7 @@ namespace EmberRGB
                 QuickName(
                     new ScrollViewer
                     {
-                        Style = (Style)window.FindResource(typeof(ScrollViewer)),
+                        Style = (Style)QuickResources[typeof(ScrollViewer)],
                         Content = QuickName(new WrapPanel(), "QuickPresets"),
                         MaxHeight = 74,
                         VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -414,16 +408,19 @@ namespace EmberRGB
             quickBrightness = QuickName(new Slider
             {
                 Minimum = 0, Maximum = 100, TickFrequency = 1, IsSnapToTickEnabled = true,
-                Value = Find<Slider>("Brightness").Value,
+                Value = QuickLightingLevel,
                 Margin = new Thickness(0),
             }, "QuickBrightness");
             System.Windows.Automation.AutomationProperties.SetName(quickBrightness, "Device lighting brightness");
             quickBrightness.ValueChanged += (sender, args) =>
             {
                 if (quickBrightnessSync || draftOff || aura == null
-                    || !zones.Values.Any(zone => zone.IsChecked == true))
+                    || !SelectedLightingZones().Any())
                     return;
-                Find<Slider>("Brightness").Value = args.NewValue;
+                if (window == null)
+                    TrayLightingDraft.Brightness = (int)args.NewValue;
+                else
+                    Find<Slider>("Brightness").Value = args.NewValue;
                 QueueLiveLighting(true);
                 RefreshQuickBrightness();
             };
@@ -593,7 +590,7 @@ namespace EmberRGB
             string design = QuickPanelDesign;
             bool folio = design == FolioDesign;
             var surface = (Border)quickWindow.Content;
-            quickBrand.FontFamily = folio ? monitoringSerif : window.FontFamily;
+            quickBrand.FontFamily = folio ? monitoringSerif : (window == null ? quickWindow.FontFamily : window.FontFamily);
             quickBrand.FontSize = folio ? 21 : 16;
             surface.CornerRadius = new CornerRadius(folio ? 12 : 16);
             surface.Padding = new Thickness(folio ? 15 : 12, 12, folio ? 15 : 12, 10);
@@ -603,7 +600,7 @@ namespace EmberRGB
             {
                 if (title == null)
                     continue;
-                title.FontFamily = folio ? monitoringSerif : window.FontFamily;
+                title.FontFamily = folio ? monitoringSerif : (window == null ? quickWindow.FontFamily : window.FontFamily);
                 title.FontSize = folio ? 16 : 13;
                 title.FontWeight = folio ? FontWeights.Normal : FontWeights.SemiBold;
             }
@@ -698,6 +695,12 @@ namespace EmberRGB
         void SelectQuickDeviceColour(string hex)
         {
             draftOff = false;
+            if (window == null)
+            {
+                TrayLightingDraft.Colour = hex;
+                TrayLightingDraft.Mode = 1;
+                return;
+            }
             Find<RadioButton>("StaticMode").IsChecked = true;
             Find<TextBox>("Hex").Text = hex;
             DraftChanged();
@@ -754,8 +757,7 @@ namespace EmberRGB
             catch (Exception e)
             {
                 ambient = null;
-                Find<TextBlock>("AmbientDetail").Text =
-                    e.GetBaseException().Message + " Refresh before repeating a change.";
+                SetAmbientDetail(e.GetBaseException().Message + " Refresh before repeating a change.");
             }
             finally
             {
@@ -785,7 +787,7 @@ namespace EmberRGB
             catch (Exception e)
             {
                 ambient = null;
-                Find<TextBlock>("AmbientDetail").Text = e.GetBaseException().Message;
+                SetAmbientDetail(e.GetBaseException().Message);
             }
             finally
             {
@@ -930,8 +932,11 @@ namespace EmberRGB
                 quickMouseError = e.GetBaseException().Message;
                 mouseState = null;
                 MarkHeaderBatteryUnavailable();
-                Find<TextBlock>("MouseBattery").Text = "—";
-                Find<TextBlock>("MouseStatus").Text = "Refresh to check the current polling setting.";
+                if (window != null)
+                {
+                    Find<TextBlock>("MouseBattery").Text = "—";
+                    Find<TextBlock>("MouseStatus").Text = "Refresh to check the current polling setting.";
+                }
             }
             finally
             {
@@ -951,7 +956,7 @@ namespace EmberRGB
             try
             {
                 bool preserve = false;
-                if (ambientBaseline != null)
+                if (window != null && ambientBaseline != null)
                     try
                     {
                         preserve = AmbientChanged(AmbientOptions());
@@ -1003,7 +1008,7 @@ namespace EmberRGB
 
         async Task ShowTrayQuick()
         {
-            if (quitting)
+            if (quitting || exitDraining)
                 return;
             if (quickWindow == null)
                 BuildTrayQuick();
@@ -1063,21 +1068,22 @@ namespace EmberRGB
             if (quickWindow == null || !quickBuilt)
                 return;
             RefreshQuickBrightness();
-            Quick<TextBlock>("QuickTargets").Text = Find<TextBlock>("SelectionSummary").Text;
+            Quick<TextBlock>("QuickTargets").Text = window == null ? TrayLightingTargets() : Find<TextBlock>("SelectionSummary").Text;
             Quick<WrapPanel>("QuickDeviceColours").IsEnabled =
-                !busy && aura != null && zones.Values.Any(z => z.IsChecked == true);
+                !busy && aura != null && SelectedLightingZones().Any();
             foreach (var item in quickDeviceColours)
                 QuickChoice(
                     item.Value,
                     !draftOff
-                        && Find<RadioButton>("StaticMode").IsChecked == true
+                        && (window == null ? TrayLightingDraft.Mode == 1 : Find<RadioButton>("StaticMode").IsChecked == true)
                         && String.Equals(
-                            Find<TextBox>("Hex").Text,
+                            QuickLightingColour,
                             item.Key,
                             StringComparison.OrdinalIgnoreCase
                         )
                 );
-            Quick<Button>("QuickOff").IsEnabled = Find<Button>("OffButton").IsEnabled;
+            Quick<Button>("QuickOff").IsEnabled = window == null
+                ? !busy && SelectedLightingZones().Any() : Find<Button>("OffButton").IsEnabled;
             Quick<WrapPanel>("QuickPresets").IsEnabled = !busy;
             UpdateQuickSceneAction();
             var hint = Quick<TextBlock>("QuickLightingHint");

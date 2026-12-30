@@ -1987,7 +1987,8 @@ namespace EmberRGB
                 return;
             networkStarting = true;
             networkError = null;
-            networkDetailsButton.IsEnabled = false;
+            if (networkDetailsButton != null)
+                networkDetailsButton.IsEnabled = false;
             if (networkStopButton != null)
                 networkStopButton.IsEnabled = false;
             RenderNetworkStatus();
@@ -2029,15 +2030,18 @@ namespace EmberRGB
             {
                 networkStarting = false;
                 RenderNetworkStatus();
-                networkDetailsButton.IsEnabled = true;
+                if (networkDetailsButton != null)
+                {
+                    networkDetailsButton.IsEnabled = true;
+                    networkDetailsButton.Visibility = monitorNetwork.Connected
+                        ? Visibility.Collapsed
+                        : Visibility.Visible;
+                    networkDetailsButton.Content = settings.AppNetworkEnabled
+                        ? "Retry automatic app traffic"
+                        : "Enable automatic app traffic";
+                }
                 if (networkStopButton != null)
                     networkStopButton.IsEnabled = true;
-                networkDetailsButton.Visibility = monitorNetwork.Connected
-                    ? Visibility.Collapsed
-                    : Visibility.Visible;
-                networkDetailsButton.Content = settings.AppNetworkEnabled
-                    ? "Retry automatic app traffic"
-                    : "Enable automatic app traffic";
             }
         }
 

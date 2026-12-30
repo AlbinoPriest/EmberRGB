@@ -456,8 +456,23 @@ namespace EmberRGB
                 || !Wire.Encode(options).SequenceEqual(Wire.Encode(ambientBaseline));
         }
 
+        string ambientDetail;
+
+        void SetAmbientDetail(string message)
+        {
+            ambientDetail = message;
+            var detail = Find<TextBlock>("AmbientDetail");
+            if (detail != null)
+                detail.Text = message;
+        }
+
         void AmbientDraft()
         {
+            if (window == null)
+            {
+                UpdateTrayQuick();
+                return;
+            }
             if (ambientSync)
                 return;
             ambientChooseMonitor.Visibility =
@@ -542,6 +557,18 @@ namespace EmberRGB
                     ScheduleAmbientRecovery(30);
                 else if (ambientRecoveryTimer != null)
                     ambientRecoveryTimer.Stop();
+            }
+            if (window == null)
+            {
+                if (fill)
+                {
+                    CancelAmbientLive();
+                    ambientBaseline = reply.Settings;
+                    ambientKey = reply.SettingsKey;
+                }
+                SetAmbientDetail(CanControlAmbient(reply) ? reply.Detail : LegacyAmbientMessage);
+                UpdateTrayQuick();
+                return;
             }
             ambientSync = true;
             Find<TextBlock>("AmbientTitle").Text = reply.Title;
@@ -781,11 +808,13 @@ namespace EmberRGB
             {
                 ambient = null;
                 ambientRecoveryLog("Ambient connection failed: " + error.GetBaseException().Message);
-                Find<TextBlock>("AmbientTitle").Text = "Connect your monitor strip";
-                Find<TextBlock>("AmbientDetail").Text = launch
+                if (window != null)
+                    Find<TextBlock>("AmbientTitle").Text = "Connect your monitor strip";
+                SetAmbientDetail(launch
                     ? error.GetBaseException().Message
-                    : "AmbientLite is not connected. Connect to use its saved screen and strip settings.";
-                Find<Button>("AmbientConnect").Content = "Connect AmbientLite";
+                    : "AmbientLite is not connected. Connect to use its saved screen and strip settings.");
+                if (window != null)
+                    Find<Button>("AmbientConnect").Content = "Connect AmbientLite";
             }
             finally
             {

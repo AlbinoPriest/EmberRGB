@@ -112,12 +112,22 @@ namespace EmberRGB
             liveLightingUnsaved,
             liveLightingClosing;
 
+        bool liveLightingConfigured;
+
         void ConfigureLiveLighting()
         {
             Find<Button>("ApplyButton").Visibility = Visibility.Collapsed;
+            EnsureLiveLightingTimers();
+            window.Closing += (s, e) => SaveLiveLighting();
+        }
+
+        void EnsureLiveLightingTimers()
+        {
+            if (liveLightingConfigured)
+                return;
+            liveLightingConfigured = true;
             liveLightingTimer.Tick += async (s, e) => await FlushLiveLighting();
             liveLightingSaveTimer.Tick += (s, e) => SaveLiveLighting();
-            window.Closing += (s, e) => SaveLiveLighting();
         }
 
         void SaveLiveLighting()
@@ -151,7 +161,7 @@ namespace EmberRGB
         void QueueLiveLighting(bool fromQuickPanel = false)
         {
             if (
-                !uxReady
+                (window != null && !uxReady)
                 || uxSync
                 || quitting
                 || liveLightingClosing
@@ -161,12 +171,13 @@ namespace EmberRGB
                 return;
             try
             {
+                EnsureLiveLightingTimers();
                 liveLightingEdits.Enqueue(ReadPreset());
                 liveLightingTimer.Start();
             }
             catch (ArgumentException)
             {
-                liveLightingEdits.Remove(zones.Where(z => z.Value.IsChecked == true).Select(z => z.Key.Key));
+                liveLightingEdits.Remove(SelectedLightingZones().Select(z => z.Key));
                 if (!liveLightingEdits.HasChanges)
                     liveLightingTimer.Stop();
             }
