@@ -854,6 +854,16 @@ internal static class SensorSourcesTests
                 && AsusBoardTelemetry.Map("Other board", 100925459, "CPU Fan", 500) == null,
             "Unplugged, mismatched and unknown sensors"
         );
+        var cooling = new MonitorSnapshot { Sensors = new List<SensorReading> { fan } };
+        MonitoringSampler.FillSensors(cooling, fan.Key, null);
+        Check(cooling.CpuFan == 0 && cooling.CpuFanSource != null, "Stopped fan must retain attribution");
+        cooling.Sensors.Clear();
+        MonitoringSampler.FillSensors(cooling, fan.Key, null);
+        Check(!cooling.CpuFan.HasValue && cooling.CpuFanSource == null,
+            "Removed fan retained a reading or source");
+        cooling.Sensors.Add(fan);
+        MonitoringSampler.FillSensors(cooling, fan.Key, null);
+        Check(cooling.CpuFan == 0 && cooling.CpuFanSource != null, "Stopped fan must recover after reconnect");
         var boardTime = DateTime.UtcNow;
         var boardFrame = CpuSensorBroker.Encode(new[] { inlet, fan }, boardTime);
         Check(
