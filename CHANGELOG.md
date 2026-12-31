@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.20 (unreleased)
+
+- Reuse the Quick Panel swatch style and build saved scene artwork once on first open.
+- Defer the main window and its pages on launch-to-tray. The Quick Panel can open before the main window.
+- Clear the previous pointer's battery when devices change. Keep a measured 0% distinct from a missing reading.
+- Clear stale display controls after a failed scan and check HDR, screen identity and saved mode availability before enabling display actions.
+- Scenes report applied, failed and unavailable targets. Working devices keep their changes when another target is missing or fails. Run the scene again after reconnecting to include returning devices.
+- Wrap long lighting zone names beside Rename. Disable empty display pickers and show the full display name on hover. Display confirmation focuses Revert and accepts Escape there.
+- Start keyboard focus on the first section when editing a Quick Panel so the focused control stays visible on short screens.
+- Show a dash for Quick Panel brightness when no lighting device is connected or selected. Selected devices still distinguish 0% from Off.
+- Refine Halo, Folio and Trace in the Quick Panel. Halo pairs the desk illustration with compact controls, Folio features landscape scene tiles and serif headings, and Trace pairs a dedicated scene column with a control column on wider displays.
+- The dashboard and Quick Panel keep independent design choices. Each Quick Panel design keeps its own section visibility and order.
+- Escape dismisses an open Quick Panel dropdown before closing the panel. Disabled sliders use the same subdued appearance as other disabled controls.
+- Arrange Monitoring cards and choose Automatic, Compact or Comfortable density independently for Halo, Folio and Trace. Saved layouts reload with their design and can be restored to defaults.
+
 ## 0.19.5 (unreleased)
 
 - Reworked the tray as a compact Quick Panel with an explicit Run action for scenes, device presets, ambient modes, mouse battery and polling, and display controls.

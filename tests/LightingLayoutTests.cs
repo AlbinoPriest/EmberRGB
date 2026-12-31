@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -86,10 +87,33 @@ namespace EmberRGB
             app.aura = new LayoutLighting();
             app.uxSync = true;
             app.RenderDevices(null);
+            var zone = app.aura.Zones[0];
+            string id = zone.Key;
+            if (!app.settings.RenameLightingZone(id, "  Radiator fans  ")
+                || app.settings.RenameLightingZone(id, new string('x', 41)))
+                throw new Exception("Lighting names must trim whitespace and reject overlong labels.");
+            var serializer = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Settings));
+            using (var stream = new System.IO.MemoryStream())
+            {
+                serializer.WriteObject(stream, app.settings);
+                stream.Position = 0;
+                app.settings = (Settings)serializer.ReadObject(stream);
+            }
+            app.RenderDevices(new[] { id });
+            if (zone.Key != id || !Equals(app.zones[zone].Content, "Radiator fans") || app.zones[zone].IsChecked != true)
+                throw new Exception("Renaming must survive reload and preserve the original device selection.");
+            app.settings.RenameLightingZone(id, "");
+            app.RenderDevices(null);
+            if (!Equals(app.zones[zone].Content, DiscoveredZoneName(zone)))
+                throw new Exception("Clearing a custom name must restore the discovered label.");
             app.uxSync = false;
             app.uxReady = true;
             app.SelectionChanged();
             app.Page(false);
+            var lastZone = app.zones[app.aura.Zones.Last()];
+            var device = (StackPanel)app.deviceChecks[app.aura.Zones.Last().DeviceName].Parent;
+            ((Expander)device.Children[1]).IsExpanded = true;
+            lastZone.Content = new string('W', 40);
             var root = (FrameworkElement)app.window.Content;
             root.Resources.MergedDictionaries.Add(app.window.Resources);
             root.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, app.window.Foreground);
@@ -105,6 +129,9 @@ namespace EmberRGB
                 root.Measure(new Size(width, height));
                 root.Arrange(new Rect(0, 0, width, height));
                 root.UpdateLayout();
+                if (width == 720 && (lastZone.ActualHeight < lastZone.FontSize * 2
+                    || lastZone.ActualHeight > app.Find<ScrollViewer>("DeviceScroll").ViewportHeight))
+                    throw new Exception("Long zone names must wrap and fit the device viewport");
                 var devices = app.Find<Grid>("LightingDevices");
                 var controls = app.Find<ScrollViewer>("LightingControlsScroll");
                 var left = devices.TransformToAncestor(root).TransformBounds(new Rect(devices.RenderSize));

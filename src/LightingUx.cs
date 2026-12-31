@@ -195,7 +195,7 @@ namespace EmberRGB
                 : "OpenRGB · Static colour and Off";
         }
 
-        static string ZoneName(AuraZone zone)
+        static string DiscoveredZoneName(AuraZone zone)
         {
             return zone.Name == "Motherboard lighting"
                 ? "Polymo display"
@@ -218,15 +218,10 @@ namespace EmberRGB
                 );
         }
 
-        Task Scan()
-        {
-            if (aura == null)
-                EmptyDevices();
-            return Task.FromResult(true);
-        }
-
         void RenderDevices(ICollection<string> selection)
         {
+            if (window == null)
+                return;
             zones.Clear();
             deviceChecks.Clear();
             ClearDeviceColourReadouts();
@@ -258,18 +253,20 @@ namespace EmberRGB
                 var stack = new StackPanel();
                 stack.Children.Add(header);
                 var zonePanel = new StackPanel();
+                bool showZonePicker = group.Count() > 1 || group.Any(zone =>
+                    (zone.Name ?? "").IndexOf("header", StringComparison.OrdinalIgnoreCase) >= 0);
                 foreach (var zone in group)
                 {
                     var check = new CheckBox
                     {
-                        Content = ZoneName(zone),
+                        Content = settings.LightingZoneName(zone.Key, DiscoveredZoneName(zone)),
                         IsChecked = selection == null ? !zone.SelectExplicitly : selection.Contains(zone.Key),
                         FontSize = 11,
                         Margin = new Thickness(8, 5, 0, 3),
                     };
                     zones[zone] = check;
-                    if (group.Count() > 1)
-                        zonePanel.Children.Add(check);
+                    if (showZonePicker)
+                        zonePanel.Children.Add(LightingZoneRow(zone, check));
                     check.Click += (s, e) => LightingTargetsChanged();
                 }
                 header.Click += (s, e) =>
@@ -278,7 +275,7 @@ namespace EmberRGB
                         item.Value.IsChecked = header.IsChecked == true;
                     LightingTargetsChanged();
                 };
-                if (group.Count() > 1)
+                if (showZonePicker)
                     stack.Children.Add(
                         new Expander
                         {
@@ -333,6 +330,11 @@ namespace EmberRGB
 
         void SelectionChanged()
         {
+            if (window == null)
+            {
+                UpdateTrayQuick();
+                return;
+            }
             if (!uxReady)
                 return;
             foreach (var header in deviceChecks)
@@ -506,21 +508,7 @@ namespace EmberRGB
                 if (details.Length == 0 && count == 0 && hub.Devices.Count > 0)
                     details = "See each controller below for its capabilities.";
                 State(hub.DeviceSummary, details);
-                Find<TextBox>("Diagnostics").Text =
-                    aura.Firmware
-                    + "\r\n\r\n"
-                    + String.Join(
-                        "\r\n",
-                        hub.Devices.Select(d =>
-                            d.DisplayName
-                            + " · "
-                            + d.Version
-                            + " · "
-                            + (hub.Unavailable(d) ?? "Colour controls available")
-                        )
-                    )
-                    + "\r\n"
-                    + String.Join("\r\n", hub.Notes);
+                RenderLightingDiagnostics(hub);
             }
             catch (Exception e)
             {
@@ -537,6 +525,27 @@ namespace EmberRGB
             }
         }
 
+        void RenderLightingDiagnostics(LightingHub hub)
+        {
+            if (window == null || hub == null)
+                return;
+            Find<TextBox>("Diagnostics").Text =
+                hub.Firmware
+                + "\r\n\r\n"
+                + String.Join(
+                    "\r\n",
+                    hub.Devices.Select(d =>
+                        d.DisplayName
+                        + " · "
+                        + d.Version
+                        + " · "
+                        + (hub.Unavailable(d) ?? "Colour controls available")
+                    )
+                )
+                + "\r\n"
+                + String.Join("\r\n", hub.Notes);
+        }
+
         void Disconnect()
         {
             CaptureLightingSelection();
@@ -549,7 +558,8 @@ namespace EmberRGB
             zones.Clear();
             deviceChecks.Clear();
             ClearDeviceColourReadouts();
-            EmptyDevices();
+            if (window != null)
+                EmptyDevices();
             SelectionChanged();
             if (tray != null)
                 tray.Text = "EmberRGB · Disconnected";
@@ -570,6 +580,16 @@ namespace EmberRGB
 
         LightingPreset ReadPreset()
         {
+            if (window == null)
+            {
+                var targets = SelectedLightingZones().Select(z => z.Key).ToArray();
+                if (targets.Length == 0)
+                    throw new ArgumentException("Choose at least one device.");
+                var copy = LightingStateMemory.Copy(TrayLightingDraft, targets);
+                if (draftOff)
+                    copy.Mode = 0;
+                return copy;
+            }
             bool needsColour = !draftOff && Find<RadioButton>("CycleMode").IsChecked != true;
             if (!ValidColour() && needsColour)
                 throw new ArgumentException("Enter a hex colour such as #F39485.");
@@ -608,7 +628,7 @@ namespace EmberRGB
                 busy = true;
                 SelectionChanged();
                 await aura.ApplyAsync(
-                    zones.Where(z => z.Value.IsChecked == true).Select(z => z.Key),
+                    SelectedLightingZones(),
                     (byte)Math.Round(colour.R * scale),
                     (byte)Math.Round(colour.G * scale),
                     (byte)Math.Round(colour.B * scale),
@@ -653,7 +673,7 @@ namespace EmberRGB
             {
                 if (aura == null)
                     throw new ArgumentException("Refresh devices to connect your lighting.");
-                var chosen = zones.Where(z => z.Value.IsChecked == true).Select(z => z.Key).ToArray();
+                var chosen = SelectedLightingZones().ToArray();
                 if (chosen.Length == 0)
                     throw new ArgumentException("Choose at least one device.");
                 busy = true;
@@ -811,6 +831,14 @@ namespace EmberRGB
         {
             if (preset == null)
                 return;
+            if (window == null)
+            {
+                trayLightingDraft = LightingStateMemory.Copy(preset, preset.Zones);
+                lightingSelection = new List<string>(preset.Zones);
+                draftOff = preset.Mode == 0;
+                UpdateTrayQuick();
+                return;
+            }
             uxSync = true;
             Find<TextBox>("Hex").Text = preset.Colour;
             Find<Slider>("Brightness").Value = preset.Brightness;

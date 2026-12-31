@@ -1185,7 +1185,7 @@ namespace EmberRGB
                 throw new Exception("Compact dashboard density did not reflow");
             app.UpdateShellLayout(1240, 800);
             if (
-                app.monitorGaugeHosts["Cpu"].Width != 112
+                app.monitorGaugeHosts["Cpu"].Width != 119
                 || Grid.GetRow(app.monitorNetworkRates.Children[1]) != 1
             )
                 throw new Exception("Dashboard density did not restore at larger sizes");

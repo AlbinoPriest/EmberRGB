@@ -22,9 +22,11 @@ namespace EmberRGB
         WrapPanel sceneChoice;
         StackPanel sceneSummary;
         TextBox sceneName;
-        TextBlock sceneStatus,
+        TextBlock quickSceneResult,
+            sceneStatus,
             sceneHeading,
             sceneLink;
+        string sceneFeedback, incompleteSceneFeedback;
         CheckBox sceneSteam;
         Button sceneActivate,
             sceneRemoveLink;
@@ -51,7 +53,7 @@ namespace EmberRGB
                 };
             var body = new StackPanel();
             body.Children.Add(DisplayTitle("Scenes", 22));
-            sceneStatus = DisplayNote("Save your current setup and switch to it whenever you want.");
+            sceneStatus = DisplayNote(sceneFeedback ?? "Save your current setup and switch to it whenever you want.");
             sceneStatus.Margin = new Thickness(0, 5, 0, 15);
             body.Children.Add(sceneStatus);
             sceneChoice = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
@@ -164,7 +166,6 @@ namespace EmberRGB
                 Find<TextBlock>("PageTitle").Text = "Lighting and mouse profiles";
                 RenderScene();
             };
-            sceneTimer.Tick += async (s, e) => await WatchScenes();
             ReloadScenes(settings.Scenes.FirstOrDefault());
         }
 
@@ -197,6 +198,7 @@ namespace EmberRGB
 
         void SceneFeedback(string message)
         {
+            sceneFeedback = message;
             if (sceneStatus != null)
                 sceneStatus.Text = message;
         }
@@ -390,7 +392,7 @@ namespace EmberRGB
                 SceneProfile snapshot;
                 try
                 {
-                    snapshot = await ReadScene(null);
+                    snapshot = await ReadScene(null, null);
                 }
                 finally
                 {
@@ -432,7 +434,7 @@ namespace EmberRGB
                 throw new IOException("Wait for the current device changes to finish, then try again.");
         }
 
-        async Task<SceneProfile> ReadScene(SceneProfile scope)
+        async Task<SceneProfile> ReadScene(SceneProfile scope, SceneResult result)
         {
             var snapshot = new SceneProfile { Name = "Previous settings" };
             if (scope == null || (scope.Lighting != null && scope.Lighting.Count > 0))
@@ -453,25 +455,27 @@ namespace EmberRGB
                     )
                     .Where(p => p.Zones.Count > 0)
                     .ToList();
-                if (zonesNeeded != null && !zonesNeeded.SetEquals(snapshot.Lighting.SelectMany(p => p.Zones)))
-                    throw new IOException(
-                        "A scene lighting zone is unavailable or has no saved colour to restore."
-                    );
+                if (scope != null)
+                    CheckSceneTargets(scope, snapshot, result);
             }
             if ((scope == null && ambient != null) || (scope != null && scope.AmbientMode != null))
             {
                 try
                 {
+                    if (scope != null && ambientMissingMonitor != null)
+                        throw new IOException("Reconnect or choose the saved ambient monitor first.");
                     var current = await AmbientCall("status");
+                    if (current.Settings == null || String.IsNullOrEmpty(current.Settings.Mode))
+                        throw new IOException("No ambient settings to restore.");
                     snapshot.AmbientMode = current.Settings.Mode;
                     snapshot.AmbientColour = current.Settings.Colour;
                     snapshot.AmbientBrightness = current.Settings.Brightness;
                     snapshot.AmbientRunning = current.Running;
                 }
-                catch (Exception)
+                catch (Exception error)
                 {
                     if (scope != null)
-                        throw;
+                        result.Unavailable.Add("Ambient lighting (" + error.GetBaseException().Message + ")");
                 }
             }
             if (scope == null || scope.Polling > 0)
@@ -488,37 +492,45 @@ namespace EmberRGB
                     snapshot.Polling = state.Polling;
                     PublishHeaderBattery(state.BatteryRaw, state.ChargeKnown && state.Charging);
                 }
-                catch (Exception)
+                catch (Exception error)
                 {
                     if (scope != null)
-                        throw;
+                        result.Unavailable.Add("Mouse (" + error.GetBaseException().Message + ")");
                 }
             }
             return snapshot;
         }
 
-        async Task ApplySceneParts(SceneProfile scene, bool continueOnFailure)
+        async Task ApplySceneParts(SceneProfile scene, SceneResult result, SceneProfile snapshot = null)
         {
-            var errors = new List<string>();
-            if (scene.Lighting != null && scene.Lighting.Count > 0)
+            // Activation may only write targets whose previous state was captured.
+            var lighting = scene.Lighting;
+            if (snapshot != null && lighting != null && lighting.Count > 0)
             {
-                try
-                {
-                    if (aura == null)
-                        throw new IOException("Device lighting is disconnected.");
-                    var restore = new LightingRestore(scene.Lighting);
+                var ready = new HashSet<string>(snapshot.Lighting.SelectMany(p => p.Zones));
+                lighting = SceneResult.Filter(lighting, ready.Contains);
+            }
+            if (lighting != null && lighting.Count > 0)
+            {
+                var restore = new LightingRestore(lighting);
+                if (aura != null)
                     await restore.ApplyAvailable(aura, () => quitting);
-                    if (restore.Remaining > 0)
-                        throw new IOException(restore.Error ?? "Some lighting zones are unavailable.");
-                }
-                catch (Exception e)
+                foreach (string key in lighting.SelectMany(p => p.Zones).Distinct())
                 {
-                    if (!continueOnFailure)
-                        throw;
-                    errors.Add(e.GetBaseException().Message);
+                    var label = SceneZoneLabel(key);
+                    string error = restore.FailureFor(key);
+                    if (restore.AppliedTo(key))
+                    {
+                        result.AppliedZones.Add(key);
+                        result.Applied.Add(label);
+                    }
+                    else if (error != null)
+                        result.Failed.Add(label + " (" + error + ")");
+                    else
+                        result.Unavailable.Add(label);
                 }
             }
-            if (scene.AmbientMode != null)
+            if (scene.AmbientMode != null && (snapshot == null || snapshot.AmbientMode != null))
             {
                 try
                 {
@@ -538,16 +550,20 @@ namespace EmberRGB
                     RenderAmbient(current);
                     if (current.Running != scene.AmbientRunning || current.Transitioning)
                         throw new IOException("Ambient playback could not be confirmed.");
+                    if (current.Settings.Mode != scene.AmbientMode
+                        || current.Settings.Brightness != scene.AmbientBrightness
+                        || !String.Equals(current.Settings.Colour, scene.AmbientColour, StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("Ambient settings could not be confirmed.");
                     AmbientUserIntent(scene.AmbientRunning ? "start" : "pause");
+                    result.AmbientApplied = true;
+                    result.Applied.Add("Ambient lighting");
                 }
                 catch (Exception e)
                 {
-                    if (!continueOnFailure)
-                        throw;
-                    errors.Add(e.GetBaseException().Message);
+                    result.Failed.Add("Ambient lighting (" + e.GetBaseException().Message + ")");
                 }
             }
-            if (scene.Polling > 0)
+            if (scene.Polling > 0 && (snapshot == null || snapshot.Polling > 0))
             {
                 try
                 {
@@ -564,18 +580,18 @@ namespace EmberRGB
                             return mouse.ReadState();
                         }
                     });
-                    if (generation == mouseGeneration)
-                        RenderMouse(state);
+                    if (generation != mouseGeneration || state.DpiX != scene.DpiX
+                        || state.DpiY != scene.DpiY || state.Polling != scene.Polling)
+                        throw new IOException("Mouse settings could not be confirmed.");
+                    RenderMouse(state);
+                    result.MouseApplied = true;
+                    result.Applied.Add("Mouse");
                 }
                 catch (Exception e)
                 {
-                    if (!continueOnFailure)
-                        throw;
-                    errors.Add(e.GetBaseException().Message);
+                    result.Failed.Add("Mouse (" + e.GetBaseException().Message + ")");
                 }
             }
-            if (errors.Count != 0)
-                throw new IOException(String.Join(" ", errors));
         }
 
         async Task ActivateManualScene(SceneProfile scene)
@@ -612,9 +628,15 @@ namespace EmberRGB
             }
         }
 
-        async Task ActivateSceneUnderLock(SceneProfile scene, bool automatic)
+        async Task ActivateSceneUnderLock(SceneProfile scene, bool automatic, string path = null)
         {
-            var snapshot = await ReadScene(scene);
+            var result = new SceneResult();
+            var snapshot = await ReadScene(scene, result);
+            if (!SceneHasValues(snapshot))
+            {
+                ReportSceneResult(scene, result, path);
+                return;
+            }
             settings.PendingSceneRestore = snapshot;
             try
             {
@@ -629,13 +651,10 @@ namespace EmberRGB
             try
             {
                 CancelRestore();
-                await ApplySceneParts(scene, false);
+                await ApplySceneParts(scene, result, snapshot);
                 if (!automatic)
                 {
-                    if (scene.Lighting != null)
-                        foreach (var preset in scene.Lighting)
-                            LightingStateMemory.Remember(settings, preset);
-                    settings.PendingSceneRestore = null;
+                    RememberSceneResult(scene, snapshot, result);
                     settings.Save();
                 }
             }
@@ -662,8 +681,17 @@ namespace EmberRGB
                 }
                 throw new IOException(failure.Message, failure);
             }
-            activeScene = scene.Name;
-            SceneFeedback(scene.Name + " active");
+            ReportSceneResult(scene, result, path);
+        }
+
+        void ReportSceneResult(SceneProfile scene, SceneResult result, string path = null)
+        {
+            activeScene = result.Complete ? scene.Name : null;
+            var message = result.Describe(path == null ? scene.Name : scene.Name + " · " + Path.GetFileName(path));
+            if (!result.Complete)
+                message += Environment.NewLine + "Run the scene again when the devices are ready.";
+            SceneFeedback(message);
+            incompleteSceneFeedback = result.Complete ? null : message;
             RenderScene();
             RefreshQuickScenes();
         }
@@ -673,7 +701,17 @@ namespace EmberRGB
             var snapshot = settings.PendingSceneRestore;
             if (snapshot == null)
                 return;
-            await ApplySceneParts(snapshot, true);
+            var result = new SceneResult();
+            await ApplySceneParts(snapshot, result);
+            if (!result.Complete)
+            {
+                if (result.Applied.Count != 0)
+                {
+                    settings.PendingSceneRestore = result.Remaining(snapshot);
+                    settings.Save();
+                }
+                throw new IOException(result.Describe("Restoring previous settings"));
+            }
             settings.PendingSceneRestore = null;
             try
             {
@@ -687,12 +725,16 @@ namespace EmberRGB
             autoScenePath = null;
             activeScene = null;
             SceneFeedback("Previous settings restored.");
+            incompleteSceneFeedback = null;
             RenderScene();
             RefreshQuickScenes();
         }
 
         void StartSceneWatching()
         {
+            if (scenesStarted)
+                return;
+            sceneTimer.Tick += async (s, e) => await WatchScenes();
             scenesStarted = true;
             UpdateSceneTimer();
         }
@@ -813,9 +855,8 @@ namespace EmberRGB
                     if (activate)
                     {
                         attemptedScenePath = path;
-                        await ActivateSceneUnderLock(target, true);
+                        await ActivateSceneUnderLock(target, true, path);
                         autoScenePath = path;
-                        SceneFeedback(target.Name + " active · " + Path.GetFileName(path));
                     }
                 }
                 finally
@@ -861,34 +902,52 @@ namespace EmberRGB
 
         void RefreshQuickScenes()
         {
+            UpdateDashboardSceneHeader();
             if (quickScenes == null)
                 return;
+            quickSceneResult.Text = incompleteSceneFeedback ?? "";
+            quickSceneResult.Visibility = incompleteSceneFeedback == null ? Visibility.Collapsed : Visibility.Visible;
             var available = (settings.Scenes ?? Enumerable.Empty<SceneProfile>()).Where(SceneHasValues).ToList();
-            quickScenes.Items.Clear();
-            quickSceneCard.Visibility = available.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-            if (available.Count != 0)
+            // The picker briefly has no selection while its items are replaced.
+            quickScenes.SelectionChanged -= QuickSceneSelectionChanged;
+            try
             {
-                var active = available.FirstOrDefault(scene => scene.Name == activeScene);
-                if (active == null)
+                quickScenes.Items.Clear();
+                quickSceneSetup.Visibility = available.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (available.Count != 0)
                 {
-                    var prompt = new ComboBoxItem { Content = "Choose a scene", IsEnabled = false };
-                    quickScenes.Items.Add(prompt);
-                    quickScenes.SelectedItem = prompt;
-                }
-                foreach (var scene in available)
-                {
-                    bool current = Object.ReferenceEquals(scene, active);
-                    var item = new ComboBoxItem
+                    var active = available.FirstOrDefault(scene => scene.Name == activeScene);
+                    if (active == null)
                     {
-                        Content = scene.Name + (current ? " ✓" : ""),
-                        Tag = scene,
-                        ToolTip = scene.Name,
-                    };
-                    quickScenes.Items.Add(item);
-                    if (current)
-                        quickScenes.SelectedItem = item;
+                        var prompt = new ComboBoxItem { Content = "Choose a scene", IsEnabled = false };
+                        quickScenes.Items.Add(prompt);
+                        quickScenes.SelectedItem = prompt;
+                    }
+                    foreach (var scene in available)
+                    {
+                        bool current = Object.ReferenceEquals(scene, active);
+                        var item = new ComboBoxItem
+                        {
+                            Content = scene.Name + (current ? " ✓" : ""),
+                            Tag = scene,
+                            ToolTip = scene.Name,
+                        };
+                        quickScenes.Items.Add(item);
+                        if (current)
+                            quickScenes.SelectedItem = item;
+                    }
                 }
             }
+            finally
+            {
+                quickScenes.SelectionChanged += QuickSceneSelectionChanged;
+            }
+            RebuildQuickSceneArtwork();
+            UpdateQuickSceneAction();
+        }
+
+        void QuickSceneSelectionChanged(object sender, SelectionChangedEventArgs args)
+        {
             UpdateQuickSceneAction();
         }
 
@@ -900,6 +959,7 @@ namespace EmberRGB
             quickScenes.IsEnabled = !busy && !sceneOperating;
             var selection = quickScenes.SelectedItem as ComboBoxItem;
             run.IsEnabled = quickScenes.IsEnabled && selection != null && selection.Tag is SceneProfile;
+            UpdateQuickSceneArtwork();
         }
 
         async Task RunQuickScene()

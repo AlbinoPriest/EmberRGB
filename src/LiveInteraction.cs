@@ -11,7 +11,8 @@ namespace EmberRGB
             // Stop new edits while the final captured values drain. The device APIs retain
             // their normal timeout/readback behavior; shutdown does not issue blind retries.
             HideTrayQuick();
-            window.IsEnabled = false;
+            if (window != null)
+                window.IsEnabled = false;
             CancelRestore();
             reconnect.Stop();
             await FinishLiveLighting();

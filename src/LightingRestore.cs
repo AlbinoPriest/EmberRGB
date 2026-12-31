@@ -24,6 +24,20 @@ namespace EmberRGB
 
         readonly Dictionary<string, SavedValue> requested = new Dictionary<string, SavedValue>();
         readonly HashSet<string> applied = new HashSet<string>();
+        readonly Dictionary<string, string> failures = new Dictionary<string, string>();
+        internal bool AppliedTo(string key) { return applied.Contains(key); }
+        internal string FailureFor(string key)
+        {
+            string message;
+            return failures.TryGetValue(key, out message) ? message : null;
+        }
+
+        void RecordFailure(IEnumerable<AuraZone> zones, Exception error)
+        {
+            Error = error.GetBaseException().Message;
+            foreach (var zone in zones)
+                failures[zone.Key] = Error;
+        }
         public string Error { get; private set; }
         public int Remaining
         {
@@ -69,6 +83,7 @@ namespace EmberRGB
         public async Task ApplyAvailable(ILighting lighting, Func<bool> cancelled)
         {
             Error = null;
+            failures.Clear();
             foreach (
                 var device in lighting
                     .Zones.Where(z => requested.ContainsKey(z.Key) && !applied.Contains(z.Key))
@@ -102,7 +117,7 @@ namespace EmberRGB
                     }
                     catch (Exception e)
                     {
-                        Error = e.GetBaseException().Message;
+                        RecordFailure(device, e);
                     }
                 }
                 else
@@ -120,7 +135,7 @@ namespace EmberRGB
                         }
                         catch (Exception e)
                         {
-                            Error = e.GetBaseException().Message;
+                            RecordFailure(group, e);
                         }
                     }
             }

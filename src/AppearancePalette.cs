@@ -378,8 +378,37 @@ namespace EmberRGB
         readonly Dictionary<string, SolidColorBrush> appearanceSources =
             new Dictionary<string, SolidColorBrush>();
 
+        ResourceDictionary trayResources;
+
+        ResourceDictionary QuickResources
+        {
+            get
+            {
+                if (window != null)
+                    return window.Resources;
+                if (trayResources != null)
+                    return trayResources;
+                // Load the same styles without constructing a window or its content.
+                var doc = new System.Xml.XmlDocument();
+                using (var stream = typeof(App).Assembly.GetManifestResourceStream("Ember.UI"))
+                    doc.Load(stream);
+                var root = doc.DocumentElement;
+                var dictionary = doc.CreateElement("ResourceDictionary", root.NamespaceURI);
+                foreach (System.Xml.XmlAttribute attribute in root.Attributes)
+                    if (attribute.Name == "xmlns" || attribute.Prefix == "xmlns")
+                        dictionary.Attributes.Append((System.Xml.XmlAttribute)attribute.CloneNode(true));
+                var resources = root.GetElementsByTagName("Window.Resources")[0];
+                foreach (System.Xml.XmlNode node in resources.ChildNodes)
+                    dictionary.AppendChild(node.CloneNode(true));
+                trayResources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(dictionary.OuterXml);
+                InitializeAppearance();
+                return trayResources;
+            }
+        }
+
         void InitializeAppearance()
         {
+            var resources = window == null ? trayResources : window.Resources;
             // WPF can freeze brushes shared by a resource dictionary or style.
             // Binding their colours keeps the displayed brushes live.
             foreach (var entry in AppearancePalette.Original)
@@ -391,7 +420,7 @@ namespace EmberRGB
                     SolidColorBrush.ColorProperty,
                     new Binding("Color") { Source = source }
                 );
-                window.Resources[entry.Key] = brush;
+                resources[entry.Key] = brush;
                 appearanceSources.Add(entry.Key, source);
             }
             ApplyAppearance(AppearancePalette.Resolve(settings));
@@ -399,7 +428,7 @@ namespace EmberRGB
 
         internal Brush ThemeBrush(string key)
         {
-            return (Brush)window.FindResource(key);
+            return (Brush)QuickResources[key];
         }
 
         void ApplyAppearance(AppearancePalette palette)

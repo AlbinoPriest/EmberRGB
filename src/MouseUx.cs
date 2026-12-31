@@ -46,6 +46,8 @@ namespace EmberRGB
         {
             mouseState = null;
             quickMouse = null;
+            quickPointer = null;
+            quickMouseError = status ?? inventory.Error;
             Find<TextBlock>("MouseModel").Text = inventory.Heading;
             Find<TextBlock>("MouseConnection").Text =
                 inventory.Devices.Length == 1
@@ -216,6 +218,7 @@ namespace EmberRGB
         void Navigation(string active)
         {
             activeNavigation = active;
+            UpdateDashboardSceneHeader();
             HideAdditionalPages(active);
             foreach (string name in NavigationIds)
             {
@@ -274,6 +277,11 @@ namespace EmberRGB
 
         void MouseDraft()
         {
+            if (window == null)
+            {
+                UpdateTrayQuick();
+                return;
+            }
             if (mouseSync)
                 return;
             int x,
@@ -315,8 +323,8 @@ namespace EmberRGB
         void RenderMouse(MouseState state, bool preserveDraft = false)
         {
             mouseState = state;
+            quickPointer = null;
             mouseSync = true;
-            Find<TextBlock>("MouseModel").Text = MouseAdapterModel.WirelessName;
             PublishHeaderBattery(state.BatteryRaw, state.ChargeKnown && state.Charging);
             quickMouse = new QuickMouseState
             {
@@ -326,6 +334,13 @@ namespace EmberRGB
                 ChargeKnown = state.ChargeKnown,
             };
             quickMouseError = null;
+            if (window == null)
+            {
+                mouseSync = false;
+                UpdateTrayQuick();
+                return;
+            }
+            Find<TextBlock>("MouseModel").Text = MouseAdapterModel.WirelessName;
             if (!preserveDraft)
             {
                 Find<TextBox>("MouseDpiX").Text = state.DpiX.ToString();
@@ -406,27 +421,30 @@ namespace EmberRGB
             pointing = null;
             otherPointers.Clear();
             mouseReconnect.Stop();
-            if (rediscover && window.IsVisible && !quitting && !exitDraining)
+            if (rediscover && window != null && window.IsVisible && !quitting && !exitDraining)
                 headerBatteryTimer.Start();
             if (
                 rediscover
                 && !quitting
                 && !exitDraining
-                && window.IsVisible
+                && window != null && window.IsVisible
                 && activeNavigation == "MouseNav"
             )
                 mouseReconnect.Start();
             CancelPendingMouseChange();
             mouseGeneration++;
             mouseState = null;
-            Find<TextBlock>("MouseModel").Text = "Pointing devices";
+            if (window != null)
+                Find<TextBlock>("MouseModel").Text = "Pointing devices";
             ForgetHeaderBattery();
             quickMouse = null;
             quickPointer = null;
             quickMouseError = "Devices changed. Refresh the mouse.";
-            Find<TextBlock>("MouseBattery").Text = "—";
-            Find<TextBlock>("MouseStatus").Text =
-                "Devices changed or Windows resumed. Refresh before changing mouse settings.";
+            if (window != null)
+            {
+                Find<TextBlock>("MouseBattery").Text = "—";
+                Find<TextBlock>("MouseStatus").Text = "Devices changed or Windows resumed. Refresh before changing mouse settings.";
+            }
             MouseDraft();
         }
 
@@ -453,7 +471,8 @@ namespace EmberRGB
                 {
                     RenderWindowsPointers(inventory, null);
                     var batteries = telemetry.Where(p => p.Percent.HasValue).Take(2).ToArray();
-                    PublishPointerBattery(batteries.Length == 1 ? batteries[0] : null);
+                    quickPointer = batteries.Length == 1 ? batteries[0] : null;
+                    PublishPointerBattery(quickPointer);
                     if (telemetry.Count > 0)
                     {
                         if (telemetry.Count == 1 && inventory.Devices.Count(d => !d.Touchpad) == 1)

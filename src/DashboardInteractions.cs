@@ -36,8 +36,20 @@ namespace EmberRGB
                     card.IsKeyboardFocused ? focus
                     : card.IsMouseOver ? hover
                     : Brushes.Transparent;
-            card.MouseEnter += (s, e) => update();
-            card.MouseLeave += (s, e) => update();
+            var lift = new TranslateTransform();
+            card.RenderTransform = lift;
+            card.MouseEnter += (s, e) =>
+            {
+                update();
+                if (DesignMotionEnabled && !IsEditorialMonitoring)
+                    AnimateDashboardOffset(lift, -2, 145);
+            };
+            card.MouseLeave += (s, e) =>
+            {
+                update();
+                if (DesignMotionEnabled)
+                    AnimateDashboardOffset(lift, 0, 170);
+            };
             card.GotKeyboardFocus += (s, e) => update();
             card.LostKeyboardFocus += (s, e) => update();
             if (showIndicator && key != "Power" && key != "Coolant")

@@ -76,7 +76,12 @@ jobs:
       - name: Build candidate, exercise fixtures, and package setup
         id: package
         working-directory: candidate
-        run: ./Package.ps1
+        run: |
+          ./Package.ps1
+          $version = [Reflection.AssemblyName]::GetAssemblyName((Resolve-Path .\bin\package\EmberRGB.exe).Path).Version.ToString(3)
+          $name = "EmberRGB-$version"
+          Resolve-Path "..\$name-Setup.exe", "..\$name.zip" | Out-Null
+          "name=$name" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
       - name: Exercise NVIDIA telemetry against a native driver fixture
         if: "!cancelled() && steps.package.outcome == 'success'"
         working-directory: candidate
@@ -94,7 +99,7 @@ jobs:
       - name: Exercise setup from a clean standard-user profile
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
-          .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.19.5-Setup.exe) -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview) -PreviousSetupExe (Resolve-Path .\EmberRGB-0.16.0-Setup.exe)
+          .\candidate\tests\Invoke-StandardUserSetup.ps1 -SetupExe (Resolve-Path './${{ steps.package.outputs.name }}-Setup.exe') -LegacyPackageDirectory (Resolve-Path .\baseline\release\EmberRGB-0.13.9-preview) -PreviousSetupExe (Resolve-Path .\EmberRGB-0.16.0-Setup.exe)
       - name: Exercise protected registrations on the disposable runner
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
@@ -102,13 +107,13 @@ jobs:
           $backup = Join-Path $env:RUNNER_TEMP ('before-uninstall-test-' + [guid]::NewGuid())
           if (Test-Path $fixtureState) { Move-Item -LiteralPath $fixtureState -Destination $backup }
           try {
-            .\candidate\tests\Test-Setup.ps1 -SetupExe (Resolve-Path .\EmberRGB-0.19.5-Setup.exe) -ProtectedIntegrations
+            .\candidate\tests\Test-Setup.ps1 -SetupExe (Resolve-Path './${{ steps.package.outputs.name }}-Setup.exe') -ProtectedIntegrations
           } finally {
             if ((Test-Path $backup) -and !(Test-Path $fixtureState)) { Move-Item -LiteralPath $backup -Destination $fixtureState }
           }
       - name: Verify per-app traffic from a standard Windows account
         if: "!cancelled() && steps.package.outcome == 'success'"
-        run: .\candidate\tests\Test-StandardAppTraffic.ps1 -PackageDirectory .\candidate\bin\package -SetupExe .\EmberRGB-0.19.5-Setup.exe -Evidence .\evidence\account-traffic.txt
+        run: .\candidate\tests\Test-StandardAppTraffic.ps1 -PackageDirectory .\candidate\bin\package -SetupExe './${{ steps.package.outputs.name }}-Setup.exe' -Evidence .\evidence\account-traffic.txt
       - name: Verify pinned optional hardware packages
         if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
@@ -117,11 +122,11 @@ jobs:
       - name: Upload validated candidate
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: EmberRGB-0.19.5-candidate
+          name: ${{ steps.package.outputs.name }}-candidate
           if-no-files-found: error
           path: |
-            EmberRGB-0.19.5-Setup.exe
-            EmberRGB-0.19.5.zip
+            ${{ steps.package.outputs.name }}-Setup.exe
+            ${{ steps.package.outputs.name }}.zip
             EmberRGB-update.json
   profile:
     needs: changes

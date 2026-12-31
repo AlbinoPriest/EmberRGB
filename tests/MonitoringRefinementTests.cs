@@ -86,6 +86,15 @@ namespace EmberRGB
                     }
                 );
             app.RenderMonitoring(sample);
+            if (app.slotTrends.Any(graph => graph == null || graph.Visibility != Visibility.Visible))
+                throw new Exception("Available dashboard metrics must show their history");
+            var oldPower = sample.PsuPowerOut;
+            sample.PsuPowerOut = oldPower + 12;
+            app.RenderMonitoring(sample);
+            if (app.slotTrends[0].History.Points.Count() < 2)
+                throw new Exception("Metric sparkline must retain prior samples");
+            sample.PsuPowerOut = oldPower;
+            app.RenderMonitoring(sample);
             if (
                 !app.monitorRamSpeed.Text.Contains("6800")
                 || app.monitorRamSpeed.Visibility != Visibility.Visible
@@ -195,8 +204,9 @@ namespace EmberRGB
                     var bounds = text.TransformToAncestor(host).TransformBounds(new Rect(text.RenderSize));
                     if (bounds.Left < 13 || bounds.Right > host.ActualWidth - 13)
                         throw new Exception("100% gauge text clips: " + metric + " at " + size);
-                    if (text.FontSize != (metric == "Memory" ? 22 : 24))
-                        throw new Exception("Gauge type scales with window dimensions");
+                    int expectedSize = metric == "Memory" ? 21 : size.Height < 740 ? 26 : 29;
+                    if (text.FontSize != expectedSize)
+                        throw new Exception("Gauge typography must follow the configured dashboard density");
                 }
                 foreach (var processor in app.monitorProcessorRows.Values)
                 {
@@ -252,6 +262,7 @@ namespace EmberRGB
                 }
             }
             app.VerifyLayoutSwitch(root, sample, output);
+            app.VerifyDashboardArrangement(root, sample, output);
             sample.Links.Clear();
             sample.Links.Add(
                 new MonitorLink
@@ -308,6 +319,120 @@ namespace EmberRGB
                     + LinkCaption(live.Links)
             );
             app.window.Close();
+        }
+
+        void VerifyDashboardArrangement(FrameworkElement root, MonitorSnapshot sample, string output)
+        {
+            settings.DashboardGpuFirst = true;
+            settings.MonitoringLayout = "Classic";
+            if (DashboardCardOrder(null)[0] != "Gpu")
+                throw new Exception("Legacy GPU-first preference was lost");
+            settings.DashboardLayouts = new System.Collections.Generic.Dictionary<string, DashboardLayoutPreference>
+            {
+                { HaloDesign, new DashboardLayoutPreference { Cards = new[] { "Apps", "Gpu", "Memory", "Cpu" }, Density = "Compact" } },
+                { FolioDesign, new DashboardLayoutPreference { Cards = new[] { "Memory", "Apps", "Storage", "Memory", "unknown" }, Density = "Comfortable" } },
+                { TraceDesign, new DashboardLayoutPreference { Cards = new[] { "Network", "Trace", "Apps", "Gpu" }, Density = "Automatic" } },
+            };
+            var serializer = new DataContractJsonSerializer(typeof(Settings));
+            using (var stream = new MemoryStream())
+            {
+                serializer.WriteObject(stream, settings);
+                stream.Position = 0;
+                settings = (Settings)serializer.ReadObject(stream);
+            }
+            foreach (string design in new[] { HaloDesign, FolioDesign, TraceDesign })
+            {
+                settings.MonitoringLayout = design;
+                foreach (var size in new[] { new Size(720, 480), new Size(960, 640), new Size(1240, 800) })
+                {
+                    shellLayout = -1;
+                    UpdateShellLayout(size.Width, size.Height);
+                    RenderMonitoring(sample);
+                    root.Measure(size);
+                    root.Arrange(new Rect(new Point(), size));
+                    root.UpdateLayout();
+                    var active = dashboardCards.Children.Cast<Border>().ToArray();
+                    var order = active.Select(view => dashboardCardSlots.Single(card => card.View == view).Key).ToArray();
+                    string first = design == HaloDesign ? "Apps" : design == FolioDesign ? "Memory" : "Network";
+                    bool dense = design == HaloDesign || (design == TraceDesign && size.Height < 740);
+                    if (order[0] != first || order.Length != (design == TraceDesign ? 7 : 8)
+                        || order.Distinct().Count() != order.Length || monitorDense != dense)
+                        throw new Exception("Saved dashboard layout was not restored for " + design + " at " + size);
+                    if (active.Any(card => card.ActualWidth <= 0 || card.ActualWidth > dashboardCards.ActualWidth + 1))
+                        throw new Exception("Dashboard card does not fit for " + design + " at " + size);
+                    double priorTop = -1;
+                    double priorLeft = -1;
+                    foreach (var card in active)
+                    {
+                        var position = card.TranslatePoint(new Point(), dashboardCards);
+                        if (position.Y < priorTop - 1 || (Math.Abs(position.Y - priorTop) < 1 && position.X <= priorLeft))
+                            throw new Exception("Dashboard cards are out of visual order for " + design + " at " + size);
+                        priorTop = position.Y;
+                        priorLeft = position.X;
+                    }
+                    if (design == TraceDesign && (tracePanel.Parent != dashboardCards
+                        || traceModes.Parent != traceScope
+                        || Math.Abs(tracePanel.ActualWidth - dashboardCards.ActualWidth) > 1
+                        || monitorCpuCard.Parent != monitorProcessorGrid))
+                        throw new Exception("Trace did not keep its shared chart and processor summaries together");
+                    if (output != null)
+                    {
+                        var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+                        bitmap.Render(root);
+                        var png = new PngBitmapEncoder();
+                        png.Frames.Add(BitmapFrame.Create(bitmap));
+                        using (var file = File.Create(Path.Combine(output, "dashboard-" + design + "-" + size.Width + ".png")))
+                            png.Save(file);
+                    }
+                }
+                OpenDashboardEditor();
+                if (dashboardEditor == null)
+                    throw new Exception("Dashboard layout editor failed to open");
+                var editor = (StackPanel)dashboardEditor.Child;
+                var densityPicker = (ComboBox)((Grid)editor.Children[0]).Children[1];
+                var editorRows = (StackPanel)editor.Children[1];
+                var firstRow = (Grid)editorRows.Children[0];
+                var name = ((TextBlock)firstRow.Children[0]).Text;
+                var down = (Button)((StackPanel)firstRow.Children[1]).Children[1];
+                down.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (((TextBlock)((Grid)editorRows.Children[1]).Children[0]).Text != name)
+                    throw new Exception("Dashboard move action did not update the draft order");
+                var reset = (Button)((Grid)editor.Children[2]).Children[0];
+                reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (densityPicker.SelectedIndex != 0
+                    || ((TextBlock)((Grid)editorRows.Children[0]).Children[0]).Text == name)
+                    throw new Exception("Restore defaults did not reset the dashboard draft");
+                if (DashboardPreference.Cards[0] != (design == HaloDesign ? "Apps" : design == FolioDesign ? "Memory" : "Network"))
+                    throw new Exception("Dashboard draft changed preferences before Save");
+                CloseDashboardEditor(false);
+
+                var previous = DashboardPreference;
+                var before = dashboardCards.Children.Cast<Border>().ToArray();
+                double compactHeight = 0;
+                foreach (string density in new[] { "Compact", "Comfortable" })
+                {
+                    settings.DashboardLayouts[design] = new DashboardLayoutPreference { Cards = previous.Cards, Density = density };
+                    ApplyMonitorDensity(DashboardUsesCompactDensity);
+                    root.UpdateLayout();
+                    if (!dashboardCards.Children.Cast<Border>().SequenceEqual(before))
+                        throw new Exception("Changing density rebuilt or moved the cards for " + design);
+                    if (density == "Compact")
+                        compactHeight = dashboardCards.ActualHeight;
+                    else if (dashboardCards.ActualHeight <= compactHeight)
+                        throw new Exception("Comfortable density did not add breathing room for " + design);
+                }
+                settings.DashboardLayouts[design] = previous;
+            }
+            settings.DashboardLayouts = null;
+            settings.DashboardGpuFirst = false;
+            settings.MonitoringLayout = "Classic";
+            shellLayout = -1;
+            UpdateShellLayout(960, 640);
+            if (dashboardCards.Children.Count != 0 || monitorCpuCard.Parent != monitorProcessorGrid
+                || tracePanel.Parent != dashboardRoot || traceModes.Parent != dashboardHeadingLeft
+                || monitorStorageCard.Parent != monitorMiddleGrid
+                || monitorEnvironment.Visibility != Visibility.Visible || !monitorDense)
+                throw new Exception("Restoring defaults did not reinstate the original dashboard");
         }
 
         void VerifyLayoutSwitch(FrameworkElement root, MonitorSnapshot sample, string output)
@@ -394,15 +519,16 @@ namespace EmberRGB
             shellLayout = -1;
             UpdateShellLayout(1240, 800);
             if (
-                editorialMonitoringHeading.Visibility != Visibility.Collapsed
+                editorialMonitoringHeading.Visibility != Visibility.Visible
                 || monitorMeters["Gpu"].Visibility != Visibility.Visible
+                || !monitorMeters["Gpu"].ShowTicks
                 || monitorMeters["CpuClock"].Visibility != Visibility.Visible
                 || editorialLoadGraphs["Gpu"].Visibility != Visibility.Collapsed
                 || monitorCpuCard.CornerRadius.TopLeft != 14
                 || processorPanel.BorderThickness.Top != 0
                 || monitorProcessorGrid.ColumnDefinitions[1].Width.Value != 14
             )
-                throw new Exception("Switching back did not restore Classic styling");
+                throw new Exception("Switching back from Folio did not restore Halo styling for a legacy Classic setting");
         }
     }
 }

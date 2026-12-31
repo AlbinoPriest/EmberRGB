@@ -19,6 +19,7 @@ namespace EmberRGB
         }
 
         double monitorContentWidth;
+        bool monitorAutoDense;
 
         Border MonitorCardWithLeader(StackPanel body, string key)
         {
@@ -56,24 +57,44 @@ namespace EmberRGB
             monitorDense = dense;
             if (monitorNetworkRates == null)
                 return;
-            bool editorial = settings.MonitoringLayout == EditorialMonitoring;
+            bool editorial = IsEditorialMonitoring;
+            ArrangeDashboardCards();
             StyleMonitoringCards(editorial);
             foreach (var card in monitorCards)
                 card.Padding = dense
-                    ? new Thickness(12, 8, 12, 8)
+                    ? new Thickness(12, 6, 12, 6)
                     : new Thickness(monitorContentWidth < 900 ? 12 : 16);
             foreach (var card in new[] { monitorPowerCard, monitorWaterCard })
-                card.Padding = new Thickness(12, 7, 12, 7);
+                card.Padding = new Thickness(12, dense ? 5 : 7, 12, dense ? 5 : 7);
             foreach (var pair in monitorGaugeHosts)
             {
                 bool compactGauge = pair.Key == "Memory" || pair.Key == "StorageUsed";
-                int size = compactGauge ? (dense ? 88 : 96) : (dense ? 100 : 112);
+                int size = compactGauge ? (dense ? 77 : 84) : (dense ? 100 : 119);
                 pair.Value.Width = pair.Value.Height = size;
                 monitorMeters[pair.Key].Width = monitorMeters[pair.Key].Height = size;
-                monitorText[pair.Key].FontSize = compactGauge ? 22 : 24;
+                monitorText[pair.Key].FontSize = compactGauge ? 21 : dense ? 26 : 29;
+                monitorText[pair.Key].FontWeight = editorial ? FontWeights.Normal : FontWeights.Medium;
                 monitorGaugeLabels[pair.Key].Width = monitorGaugeLabels[pair.Key].Height = size - 28;
                 monitorGaugeLabels[pair.Key].VerticalAlignment = VerticalAlignment.Center;
             }
+            traceMemoryMeter.Visibility = IsTraceMonitoring ? Visibility.Visible : Visibility.Collapsed;
+            if (IsTraceMonitoring)
+            {
+                monitorMeters["Memory"].Visibility = Visibility.Collapsed;
+                traceMemoryMeter.Value = monitorMeters["Memory"].Value;
+                var gauge = monitorGaugeHosts["Memory"];
+                gauge.Height = 36;
+                gauge.Width = 78;
+                gauge.HorizontalAlignment = HorizontalAlignment.Left;
+                monitorGaugeLabels["Memory"].HorizontalAlignment = HorizontalAlignment.Left;
+                monitorGaugeLabels["Memory"].Height = 34;
+                monitorText["Memory"].HorizontalAlignment = HorizontalAlignment.Left;
+                monitorText["Memory"].FontSize = 25;
+                monitorText["MemoryDetail"].HorizontalAlignment = HorizontalAlignment.Left;
+                monitorRamSpeed.HorizontalAlignment = HorizontalAlignment.Left;
+            }
+            else
+                monitorGaugeLabels["Memory"].HorizontalAlignment = HorizontalAlignment.Center;
             AlignEnvironmentCards();
             foreach (string key in new[] { "Cpu", "Gpu" })
             foreach (
@@ -85,7 +106,7 @@ namespace EmberRGB
                 var meter = monitorMeters[key + suffix];
                 if (key != "Gpu" || suffix != "Fan")
                     meter.Visibility = editorial ? Visibility.Collapsed : Visibility.Visible;
-                meter.Height = dense ? 3 : 5;
+                meter.Height = 3;
                 meter.Margin = new Thickness(
                     0,
                     dense ? 2 : 5,
@@ -96,7 +117,7 @@ namespace EmberRGB
                 );
             }
             foreach (var leader in monitorLeaderRows.Values)
-                leader.Margin = new Thickness(0, dense ? 6 : 10, 0, 0);
+                leader.Margin = new Thickness(0, dense ? 3 : 9, 0, 0);
             monitorNetworkNote.Visibility = Visibility.Visible;
             monitorNetworkNote.Margin = new Thickness(0, dense ? 3 : 4, 0, dense ? 2 : 6);
             monitorNetworkNote.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -105,19 +126,17 @@ namespace EmberRGB
                 var block = monitorNetworkRates.Children[i];
                 Grid.SetColumn(block, 0);
                 Grid.SetRow(block, i);
-                ((FrameworkElement)block).Margin = new Thickness(0, 0, 0, 10);
+                ((FrameworkElement)block).Margin = new Thickness(0, 0, 0, dense ? 7 : 12);
             }
-            monitorText["Download"].FontSize = monitorText["Upload"].FontSize = 20;
-            secondaryPanel.Margin = new Thickness(0, dense ? 6 : 14, 0, dense ? 6 : 14);
-            monitorEnvironment.Margin = new Thickness(-6, dense ? 8 : 12, -6, 0);
-            monitorNetworkRates.Margin = new Thickness(0, 10, 0, 0);
+            monitorText["Download"].FontSize = monitorText["Upload"].FontSize = dense ? 17 : 19;
+            secondaryPanel.Margin = new Thickness(0, dense ? 4 : 11, 0, dense ? 4 : 11);
+            monitorEnvironment.Margin = new Thickness(-6, dense ? 6 : 11, -6, 0);
+            monitorNetworkRates.Margin = new Thickness(0, dense ? 9 : 15, 0, 0);
             foreach (var key in new[] { "SystemPower", "Coolant" })
             {
-                monitorText[key].HorizontalAlignment = editorial
-                    ? HorizontalAlignment.Right
-                    : HorizontalAlignment.Left;
+                monitorText[key].HorizontalAlignment = HorizontalAlignment.Right;
                 monitorText[key].FontSize = editorial ? 12 : 16;
-                monitorText[key].Margin = editorial ? new Thickness(0) : new Thickness(12, 0, 0, 0);
+                monitorText[key].Margin = new Thickness(5, 0, 0, 0);
             }
             if (editorial)
                 ApplyEditorialDensity();
@@ -143,6 +162,8 @@ namespace EmberRGB
                 row.Meter.Margin = new Thickness(0, dense || editorial ? 3 : 5, 0, 3);
                 row.Free.Margin = new Thickness(0, 0, 0, dense || editorial ? 0 : 5);
             }
+            StyleArrangedDashboardCards();
+            tracePlot.Height = dense ? 74 : 102;
         }
     }
 }

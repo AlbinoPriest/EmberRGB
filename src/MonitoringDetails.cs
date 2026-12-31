@@ -20,6 +20,8 @@ namespace EmberRGB
         readonly Queue<Point> points = new Queue<Point>();
         Point latest;
         public const int Capacity = 120;
+        internal int Revision { get; private set; }
+        internal int Count { get { return points.Count; } }
         public IEnumerable<Point> Points
         {
             get { return points; }
@@ -31,6 +33,7 @@ namespace EmberRGB
                 value = null;
             latest = new Point { Time = time, Value = value };
             points.Enqueue(latest);
+            Revision++;
             while (points.Count > Capacity)
                 points.Dequeue();
         }
@@ -39,6 +42,7 @@ namespace EmberRGB
         {
             points.Clear();
             latest = null;
+            Revision++;
         }
 
         public Point SampleAtFraction(double fraction)
@@ -684,6 +688,8 @@ namespace EmberRGB
             Grid.SetRowSpan(monitoringDetailPage, 3);
             Find<Grid>("ContentRoot").Children.Add(monitoringDetailPage);
             monitoringPage.Visibility = Visibility.Collapsed;
+            if (window.IsVisible)
+                PlayDesignEntrance(monitoringDetailPage, 0, 8, 310, startOpacity: .66);
             Navigation("MonitoringNav");
             Find<TextBlock>("PageHeading").Text = title.Text;
             Find<TextBlock>("PageTitle").Text = "Recent readings and hardware details.";
@@ -720,6 +726,8 @@ namespace EmberRGB
             }
             double offset = monitoringReturnOffset;
             MonitoringPage();
+            if (window.IsVisible)
+                PlayDesignEntrance(monitoringPage, 0, 3, 245, startOpacity: .82);
             window.Dispatcher.BeginInvoke(
                 new Action(() => monitoringPage.ScrollToVerticalOffset(offset)),
                 System.Windows.Threading.DispatcherPriority.Loaded

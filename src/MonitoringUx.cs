@@ -18,7 +18,23 @@ namespace EmberRGB
     public sealed class MonitorMeter : FrameworkElement
     {
         double? value;
+        readonly ScaleTransform barScale = new ScaleTransform(0, 1);
+        static readonly System.Windows.Media.Animation.SineEase MeterEase = CreateMeterEase();
+        DrawingGroup dialFace;
+        Brush dialTrack, dialTicks, dialFill;
+        DrawingGroup dialIndicator;
+        ArcSegment dialSweep;
+        EllipseGeometry dialDot;
+        Point dialCenter;
+        double dialRadius, dialDotRadius;
+        Size dialSize;
+        bool dialHasTicks;
         public bool Ring;
+        public bool ShowTicks;
+        static readonly DependencyProperty DisplayValueProperty = DependencyProperty.Register(
+            "DisplayValue", typeof(double), typeof(MonitorMeter),
+            new FrameworkPropertyMetadata(0.0, OnDialValueChanged)
+        );
         public double? Value
         {
             get { return value; }
@@ -26,9 +42,68 @@ namespace EmberRGB
             {
                 if (this.value != value)
                 {
+                    bool animate = this.value.HasValue && value.HasValue && IsVisible && App.DesignMotionEnabled;
                     this.value = value;
-                    InvalidateVisual();
+                    double target = value.HasValue ? MonitoringSampler.Clamp(value.Value) : 0;
+                    if (!Ring)
+                    {
+                        double current = barScale.ScaleX;
+                        barScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                        barScale.ScaleX = target / 100;
+                        if (animate && Math.Abs(target / 100 - current) >= .008)
+                            barScale.BeginAnimation(ScaleTransform.ScaleXProperty, MeterAnimation(current, target / 100, 320, false));
+                        return;
+                    }
+                    double previous = (double)GetValue(DisplayValueProperty);
+                    BeginAnimation(DisplayValueProperty, null);
+                    SetValue(DisplayValueProperty, target);
+                    if (animate && Math.Abs(previous - target) >= .8)
+                        BeginAnimation(DisplayValueProperty, MeterAnimation(previous, target, 360, true));
                 }
+            }
+        }
+
+        static System.Windows.Media.Animation.SineEase CreateMeterEase()
+        {
+            var ease = new System.Windows.Media.Animation.SineEase
+            {
+                EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut,
+            };
+            ease.Freeze();
+            return ease;
+        }
+
+        static System.Windows.Media.Animation.DoubleAnimation MeterAnimation(double from, double to, int milliseconds, bool ring)
+        {
+            var animation = new System.Windows.Media.Animation.DoubleAnimation(from, to, TimeSpan.FromMilliseconds(milliseconds))
+            {
+                FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop,
+                EasingFunction = MeterEase,
+            };
+            if (ring)
+                System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(animation, 30);
+            return animation;
+        }
+
+        static void OnDialValueChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+        {
+            ((MonitorMeter)sender).UpdateDialIndicator((double)args.NewValue);
+        }
+
+        void UpdateDialIndicator(double displayed)
+        {
+            if (dialSweep == null)
+                return;
+            double sweep = 270 * displayed / 100;
+            var endpoint = dialCenter + DialDirection(135 + sweep) * dialRadius;
+            dialSweep.Point = endpoint;
+            dialSweep.IsLargeArc = sweep > 180;
+            if (dialDot != null)
+            {
+                dialDot.Center = endpoint;
+                double dot = displayed > 0 ? dialDotRadius : 0;
+                if (dialDot.RadiusX != dot)
+                    dialDot.RadiusX = dialDot.RadiusY = dot;
             }
         }
 
@@ -39,30 +114,103 @@ namespace EmberRGB
             var accent = AppearancePalette.DrawingBrush(this, "AccentBrush");
             if (!Ring)
             {
-                dc.DrawRoundedRectangle(background, null, new Rect(0, 0, ActualWidth, ActualHeight), 3, 3);
-                if (value.HasValue)
-                    dc.DrawRoundedRectangle(
-                        accent,
-                        null,
-                        new Rect(
-                            0,
-                            0,
-                            ActualWidth * MonitoringSampler.Clamp(value.Value) / 100,
-                            ActualHeight
-                        ),
-                        3,
-                        3
-                    );
+                var bounds = new Rect(0, 0, ActualWidth, ActualHeight);
+                dc.DrawRoundedRectangle(background, null, bounds, 3, 3);
+                var fill = new DrawingGroup { Transform = barScale };
+                fill.Children.Add(new GeometryDrawing(accent, null, new RectangleGeometry(bounds, 3, 3)));
+                dc.DrawDrawing(fill);
                 return;
             }
-            double radius = Math.Min(ActualWidth, ActualHeight) / 2 - 8;
+            double size = Math.Min(ActualWidth, ActualHeight);
+            double radius = size * .37;
+            double thickness = size * .055;
             var center = new Point(ActualWidth / 2, ActualHeight / 2);
-            DrawArc(dc, center, radius, 270, background);
-            if (value.HasValue && value > 0)
-                DrawArc(dc, center, radius, 270 * MonitoringSampler.Clamp(value.Value) / 100, accent);
+            var tickBrush = ShowTicks ? AppearancePalette.DrawingBrush(this, "MutedBrush") : null;
+            if (dialFace == null || RenderSize != dialSize || !ReferenceEquals(dialTrack, background)
+                || !ReferenceEquals(dialTicks, tickBrush) || dialHasTicks != ShowTicks)
+            {
+                dialSize = RenderSize;
+                dialTrack = background;
+                dialTicks = tickBrush;
+                dialHasTicks = ShowTicks;
+                dialFace = new DrawingGroup();
+                using (var face = dialFace.Open())
+                {
+                    if (ShowTicks && radius > 5)
+                        DrawTicks(face, center, size, radius);
+                    DrawArc(face, center, radius, 270, DialPen(background, thickness));
+                }
+                if (dialFace.CanFreeze)
+                    dialFace.Freeze();
+                dialIndicator = null;
+            }
+            dc.DrawDrawing(dialFace);
+            if (dialIndicator == null || !ReferenceEquals(dialFill, accent))
+            {
+                dialFill = accent;
+                dialCenter = center;
+                dialRadius = radius;
+                dialDotRadius = thickness * .22;
+                dialSweep = new ArcSegment { Size = new Size(radius, radius), SweepDirection = SweepDirection.Clockwise };
+                var path = new PathFigure { StartPoint = center + DialDirection(135) * radius };
+                path.Segments.Add(dialSweep);
+                var geometry = new PathGeometry();
+                geometry.Figures.Add(path);
+                dialIndicator = new DrawingGroup();
+                dialIndicator.Children.Add(new GeometryDrawing(null, DialPen(accent, thickness), geometry));
+                dialDot = ShowTicks ? new EllipseGeometry() : null;
+                if (dialDot != null)
+                    dialIndicator.Children.Add(new GeometryDrawing(
+                        AppearancePalette.DrawingBrush(this, "TextBrush"), null, dialDot));
+                UpdateDialIndicator((double)GetValue(DisplayValueProperty));
+            }
+            dc.DrawDrawing(dialIndicator);
         }
 
-        static void DrawArc(DrawingContext dc, Point center, double radius, double angle, Brush brush)
+        Size tickSize;
+        StreamGeometry ticks, majorTicks;
+        static Vector DialDirection(double degrees)
+        {
+            double radians = degrees * Math.PI / 180;
+            return new Vector(Math.Cos(radians), Math.Sin(radians));
+        }
+
+        void DrawTicks(DrawingContext dc, Point center, double size, double radius)
+        {
+            var bounds = RenderSize;
+            if (ticks == null || tickSize != bounds)
+            {
+                tickSize = bounds;
+                ticks = new StreamGeometry();
+                majorTicks = new StreamGeometry();
+                using (var minor = ticks.Open())
+                using (var major = majorTicks.Open())
+                    for (int i = 0; i <= 40; i++)
+                    {
+                        var direction = DialDirection(135 + i * 6.75);
+                        bool longTick = i % 5 == 0;
+                        var path = longTick ? major : minor;
+                        path.BeginFigure(center + direction * (radius + size * (longTick ? .04 : .06)), false, false);
+                        path.LineTo(center + direction * (radius + size * .086), true, false);
+                    }
+                ticks.Freeze();
+                majorTicks.Freeze();
+            }
+            var brush = AppearancePalette.DrawingBrush(this, "MutedBrush");
+            dc.PushOpacity(.42);
+            dc.DrawGeometry(null, new Pen(brush, .8), ticks);
+            dc.Pop();
+            dc.PushOpacity(.70);
+            dc.DrawGeometry(null, new Pen(brush, 1), majorTicks);
+            dc.Pop();
+        }
+
+        static Pen DialPen(Brush brush, double thickness)
+        {
+            return new Pen(brush, thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        }
+
+        static void DrawArc(DrawingContext dc, Point center, double radius, double angle, Pen pen)
         {
             if (radius <= 0)
                 return;
@@ -87,11 +235,7 @@ namespace EmberRGB
                 );
             }
             geometry.Freeze();
-            dc.DrawGeometry(
-                null,
-                new Pen(brush, 8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
-                geometry
-            );
+            dc.DrawGeometry(null, pen, geometry);
         }
     }
 
@@ -264,6 +408,7 @@ namespace EmberRGB
         {
             var text = MonitorLabel("—", size);
             monitorText[key] = text;
+            text.Typography.NumeralAlignment = FontNumeralAlignment.Tabular;
             return text;
         }
 
@@ -420,6 +565,7 @@ namespace EmberRGB
             AddEditorialMonitoringHeading(root);
             if (settings.NewProfile)
                 AddHardwareWelcome(root);
+            AddTraceDashboard(root);
             AddProcessorAndMetricCards(root);
             var middle = MonitorColumns(1, 0, 1, 0, 1.2);
             monitorMiddleGrid = middle;
@@ -429,10 +575,7 @@ namespace EmberRGB
             AddMonitoringDividers(middle, 2);
             root.Children.Add(secondaryPanel = WrapMonitoringGroup(middle));
             AddProcessCard(root);
-            var hardware = HardwareReviewButton(false);
-            hardware.HorizontalAlignment = HorizontalAlignment.Right;
-            hardware.Margin = new Thickness(0, 8, 0, 0);
-            root.Children.Add(hardware);
+            ConfigureDashboardCards(root);
             ConfigureSensorPreferences();
             monitoringPage = new ScrollViewer
             {
@@ -483,13 +626,18 @@ namespace EmberRGB
             ramHeading.Children.Add(ramModel);
             ram.Children.Add(ramHeading);
             ram.Children.Add(MonitorGauge("Memory", 90));
+            traceMemoryMeter = new MonitorMeter
+            {
+                Height = 4, Margin = new Thickness(0, 3, 0, 6), Visibility = Visibility.Collapsed
+            };
+            ram.Children.Add(traceMemoryMeter);
             var ramDetail = MonitorValue("MemoryDetail", 11);
             ramDetail.Foreground = MonitorMuted;
             ramDetail.HorizontalAlignment = HorizontalAlignment.Center;
             ram.Children.Add(MemoryReadingRow("Used / total", ramDetail));
             AddMemorySpeed(ram);
             AddMonitorLeader(ram, "Memory");
-            var ramCard = MonitorCardWithLeader(ram, "Memory");
+            var ramCard = monitorMemoryCard = MonitorCardWithLeader(ram, "Memory");
             WireMonitorDetails(ramCard, "Memory");
             middle.Children.Add(ramCard);
         }
@@ -528,7 +676,12 @@ namespace EmberRGB
                 var block = new Grid { Margin = new Thickness(0, 0, 0, 10) };
                 block.ColumnDefinitions.Add(new ColumnDefinition());
                 block.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var label = MonitorLabel((rateKey == "Download" ? "↓  " : "↑  ") + rateKey, 11);
+                var label = MonitorLabel("", 11);
+                label.Inlines.Add(new System.Windows.Documents.Run(rateKey == "Download" ? "↓  " : "↑  ")
+                {
+                    Foreground = ThemeBrush("AccentBrush"),
+                });
+                label.Inlines.Add(new System.Windows.Documents.Run(rateKey));
                 label.Foreground = MonitorMuted;
                 label.VerticalAlignment = VerticalAlignment.Center;
                 block.Children.Add(label);
@@ -552,7 +705,7 @@ namespace EmberRGB
                     "One-time Windows permission installs a protected, demand-start helper. Future launches need no prompt; no service or driver is installed.",
             };
             networkDetailsButton.Click += async (s, e) => await EnableNetworkDetails();
-            var networkCard = MonitorCardWithLeader(net, "Network");
+            var networkCard = monitorNetworkCard = MonitorCardWithLeader(net, "Network");
             WireMonitorDetails(networkCard, "Network");
             Grid.SetColumn(networkCard, 2);
             middle.Children.Add(networkCard);
@@ -1022,6 +1175,8 @@ namespace EmberRGB
                 Find<Border>(id).Visibility = Visibility.Collapsed;
             monitoringPage.Visibility = Visibility.Visible;
             Navigation("MonitoringNav");
+            if (IsTraceMonitoring)
+                RefreshTraceDashboard();
             Find<TextBlock>("PageTitle").Text = "Your PC, at a glance.";
             EnsureVisibleInventory();
             MonitoringVisibility();
@@ -1042,7 +1197,7 @@ namespace EmberRGB
         {
             get
             {
-                return MonitoringVisible
+                return MonitoringVisible && (!dashboardReadingsPaused || monitoringDetailPage != null)
                     || !monitoringSuspended
                         && sensorExpander != null
                         && sensorExpander.IsExpanded
@@ -1212,6 +1367,12 @@ namespace EmberRGB
                     finally
                     {
                         monitorReading = false;
+                        // Space publications from completion, even when a hardware query took longer than usual.
+                        if (generation == monitorGeneration && MonitoringActive && monitorTimer.IsEnabled)
+                        {
+                            monitorTimer.Stop();
+                            monitorTimer.Start();
+                        }
                         if (sampler != monitorSampler || !MonitoringActive)
                             sampler.Dispose();
                     }
@@ -1268,22 +1429,35 @@ namespace EmberRGB
 
         void SetMonitor(string key, double? value, string unit, double maximum)
         {
-            MonitorText(
-                monitorText[key],
-                !value.HasValue ? "—"
-                    : unit == "%" ? Percent(value.Value, true)
-                    : value.Value.ToString("0") + unit
-            );
+            var label = monitorText[key];
+            string reading = !value.HasValue ? "—"
+                : unit == "%" ? Percent(value.Value, true) : value.Value.ToString("0") + unit;
+            if (label.Text != reading)
+            {
+                MonitorText(label, reading);
+                if (monitorMeters[key].Ring && reading.EndsWith("%", StringComparison.Ordinal))
+                {
+                    label.Inlines.Clear();
+                    label.Inlines.Add(new System.Windows.Documents.Run(reading.Substring(0, reading.Length - 1)));
+                    label.Inlines.Add(new System.Windows.Documents.Run("%") { FontSize = label.FontSize * .61,
+                        Foreground = MonitorMuted });
+                }
+            }
             monitorMeters[key].Value = value.HasValue ? 100 * value / maximum : null;
         }
 
         void RenderMonitoring(MonitorSnapshot sample)
         {
+            if (dashboardReadingsPaused && monitoringDetailPage == null)
+                return;
             monitorLast = sample;
             RememberPsuChoices(sample);
             PublishMonitoringDetails(sample);
             RefreshEditorialLoadGraphs();
+            if (IsTraceMonitoring)
+                RefreshTraceDashboard();
             RenderEnvironment(sample);
+            RefreshQuickTelemetry();
             RenderMonitoringRefinements(sample);
             MonitorText(monitorCaptions["CpuClock"], OverviewClockCaption(sample));
             monitorCaptions["CpuClock"].ToolTip = UseWindowsClock(sample)
@@ -1329,6 +1503,8 @@ namespace EmberRGB
                     ? 100.0 * (sample.MemoryTotal - sample.MemoryAvailable) / sample.MemoryTotal
                     : (double?)null;
             SetMonitor("Memory", memory, "%", 100);
+            if (IsTraceMonitoring)
+                traceMemoryMeter.Value = memory;
             monitorText["MemoryDetail"].Text =
                 sample.MemoryTotal > 0
                     ? MonitorBytes(sample.MemoryTotal - sample.MemoryAvailable)
@@ -1344,6 +1520,8 @@ namespace EmberRGB
             RenderMonitorDisks(sample);
             RenderMonitorProcesses(sample);
             RenderMonitorLeaders(sample);
+            if (IsTraceMonitoring)
+                RenderTraceSummaries();
             RenderAppTraffic();
         }
 
@@ -1809,7 +1987,8 @@ namespace EmberRGB
                 return;
             networkStarting = true;
             networkError = null;
-            networkDetailsButton.IsEnabled = false;
+            if (networkDetailsButton != null)
+                networkDetailsButton.IsEnabled = false;
             if (networkStopButton != null)
                 networkStopButton.IsEnabled = false;
             RenderNetworkStatus();
@@ -1851,15 +2030,18 @@ namespace EmberRGB
             {
                 networkStarting = false;
                 RenderNetworkStatus();
-                networkDetailsButton.IsEnabled = true;
+                if (networkDetailsButton != null)
+                {
+                    networkDetailsButton.IsEnabled = true;
+                    networkDetailsButton.Visibility = monitorNetwork.Connected
+                        ? Visibility.Collapsed
+                        : Visibility.Visible;
+                    networkDetailsButton.Content = settings.AppNetworkEnabled
+                        ? "Retry automatic app traffic"
+                        : "Enable automatic app traffic";
+                }
                 if (networkStopButton != null)
                     networkStopButton.IsEnabled = true;
-                networkDetailsButton.Visibility = monitorNetwork.Connected
-                    ? Visibility.Collapsed
-                    : Visibility.Visible;
-                networkDetailsButton.Content = settings.AppNetworkEnabled
-                    ? "Retry automatic app traffic"
-                    : "Enable automatic app traffic";
             }
         }
 

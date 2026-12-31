@@ -34,6 +34,17 @@ namespace EmberRGB
             HdrEnabled,
             HdrActive;
         public bool HdrBlocked;
+        internal bool CanToggleHdr
+        {
+            get { return HdrSupported == true && !HdrBlocked && HdrEnabled.HasValue; }
+        }
+
+        internal bool CanTarget(IEnumerable<DisplayScreen> screens)
+        {
+            return !String.IsNullOrWhiteSpace(Id) && !String.IsNullOrWhiteSpace(DeviceName)
+                && screens.Count(s => String.Equals(s.Id, Id, StringComparison.OrdinalIgnoreCase)) == 1
+                && screens.Count(s => String.Equals(s.DeviceName, DeviceName, StringComparison.OrdinalIgnoreCase)) == 1;
+        }
         internal DisplayNative.Luid Adapter;
         internal uint Target;
 
@@ -431,7 +442,7 @@ namespace EmberRGB
         public void SetHdr(string id, bool enabled)
         {
             var screen = Resolve(id);
-            if (screen.HdrSupported != true || screen.HdrBlocked)
+            if (!screen.CanToggleHdr)
                 throw new InvalidOperationException(
                     "Windows does not expose an available HDR control for this display."
                 );

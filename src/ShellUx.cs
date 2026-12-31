@@ -15,6 +15,7 @@ namespace EmberRGB
         void ConfigureShell()
         {
             Find<Image>("HeaderMark").Source = AppIcon.Mark(ThemeBrush("AccentBrush"));
+            Find<Button>("HeaderScene").Click += (s, e) => ToggleTrayQuick();
             string[] ids = NavigationIds;
             for (int i = 0; i < ids.Length; i++)
             {
@@ -173,7 +174,7 @@ namespace EmberRGB
                 collapsed = !(settings.SidebarExpanded ?? width >= 1080);
             double side = collapsed ? 60 : 196,
                 content = width - side - (small ? 32 : 48);
-            bool editorial = settings.MonitoringLayout == EditorialMonitoring;
+            bool editorial = IsEditorialMonitoring;
             bool processorStack = content < (editorial ? 620 : 660),
                 middleStack = content < (editorial ? 680 : 760);
             int mode =
@@ -181,9 +182,12 @@ namespace EmberRGB
                 | (tight ? 2 : 0)
                 | (processorStack ? 4 : 0)
                 | (middleStack ? 8 : 0)
+                | (content < 760 ? 16 : 0)
                 | (dense ? 32 : 0)
-                | (collapsed ? 64 : 0);
+                | (collapsed ? 64 : 0)
+                | (content < 900 ? 128 : 0);
             monitorContentWidth = content;
+            monitorAutoDense = dense;
             if (mode != shellLayout)
             {
                 shellLayout = mode;
@@ -207,7 +211,7 @@ namespace EmberRGB
                 Find<Border>("SidebarDivider").Margin = collapsed
                     ? new Thickness(5, 10, 5, 10)
                     : new Thickness(8, dense ? 10 : 14, 8, dense ? 10 : 14);
-                Find<TextBlock>("HeaderContext").Visibility = Visibility.Visible;
+                UpdateDashboardSceneHeader();
                 Find<TextBlock>("PageTitle").Visibility = tight ? Visibility.Collapsed : Visibility.Visible;
                 Find<Grid>("ContentRoot").Margin = small
                     ? new Thickness(16, 12, 16, 12)
@@ -257,7 +261,7 @@ namespace EmberRGB
                     foreach (var row in monitorProcessorRows.Values)
                         row.ColumnDefinitions[0].Width = new GridLength(small ? 104 : 116);
                 }
-                ApplyMonitorDensity(dense);
+                ApplyMonitorDensity(DashboardUsesCompactDensity);
             }
             LayoutLightingPage(content);
             UpdateSidebarGroups(collapsed);

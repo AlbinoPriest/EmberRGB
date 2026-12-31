@@ -63,6 +63,19 @@ namespace EmberRGB
     }
 
     [DataContract]
+    public sealed class DashboardLayoutPreference
+    {
+        [DataMember(EmitDefaultValue = false)]
+        public string[] Cards;
+
+        [DataMember(EmitDefaultValue = false)]
+        public string Density;
+
+        [DataMember(EmitDefaultValue = false)]
+        public bool? GpuFirst, HideTrends;
+    }
+
+    [DataContract]
     public sealed class Settings
     {
         [DataMember(EmitDefaultValue = false)]
@@ -108,6 +121,40 @@ namespace EmberRGB
         [DataMember(EmitDefaultValue = false)]
         public Dictionary<string, string> FanNames;
 
+        [DataMember(EmitDefaultValue = false)]
+        public Dictionary<string, string> LightingZoneNames;
+
+        internal string LightingZoneName(string key, string fallback)
+        {
+            string label;
+            return !String.IsNullOrEmpty(key) && LightingZoneNames != null
+                && LightingZoneNames.TryGetValue(key, out label) && !String.IsNullOrWhiteSpace(label)
+                && label.Length <= 40 && !Regex.IsMatch(label, @"[\x00-\x1f]") ? label : fallback;
+        }
+
+        internal bool RenameLightingZone(string key, string name)
+        {
+            name = (name ?? "").Trim();
+            if (String.IsNullOrWhiteSpace(key) || name.Length > 40 || Regex.IsMatch(name, @"[\x00-\x1f]"))
+                return false;
+            if (name.Length == 0)
+            {
+                if (LightingZoneNames != null)
+                {
+                    LightingZoneNames.Remove(key);
+                    if (LightingZoneNames.Count == 0)
+                        LightingZoneNames = null;
+                }
+            }
+            else
+            {
+                if (LightingZoneNames == null)
+                    LightingZoneNames = new Dictionary<string, string>(StringComparer.Ordinal);
+                LightingZoneNames[key] = name;
+            }
+            return true;
+        }
+
         internal string FanName(string key, string fallback)
         {
             string name;
@@ -147,6 +194,17 @@ namespace EmberRGB
 
         [DataMember(EmitDefaultValue = false)]
         public string MonitoringLayout;
+
+        [DataMember]
+        public string QuickPanelLayout;
+
+        [DataMember(EmitDefaultValue = false)]
+        public Dictionary<string, string[]> QuickPanelSections;
+        [DataMember(EmitDefaultValue = false)]
+        public bool DashboardGpuFirst, HideDashboardTrends;
+
+        [DataMember(EmitDefaultValue = false)]
+        public Dictionary<string, DashboardLayoutPreference> DashboardLayouts;
 
         [DataMember]
         public string[] AppearanceColors;

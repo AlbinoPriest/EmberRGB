@@ -114,6 +114,8 @@ namespace EmberRGB
 
         void UpdateOpenRgbStatus(LightingHub hub)
         {
+            if (window == null)
+                return;
             var note = Find<TextBlock>("OpenRgbStatus");
             note.Text = hub == null ? "" : (hub.OpenRgbStatus ?? hub.HeaderNote ?? "");
             note.Visibility = note.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

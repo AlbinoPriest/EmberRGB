@@ -122,6 +122,9 @@ class LightingRestoreTests
         fake.Fail = true;
         restore.ApplyAvailable(fake, () => false).GetAwaiter().GetResult();
         Check(restore.Remaining == 1 && restore.Error != null, "Failed writes must stay pending");
+        Check(restore.AppliedTo("ram") && restore.FailureFor("ram") == null
+            && !restore.AppliedTo("board") && restore.FailureFor("board") == "Not ready",
+            "A late failure must identify only the affected zone");
         fake.Fail = false;
         restore.ApplyAvailable(fake, () => true).GetAwaiter().GetResult();
         Check(fake.Calls == 2 && restore.Remaining == 1, "Cancellation must prevent writes");
@@ -129,7 +132,7 @@ class LightingRestoreTests
         preset.Zones.Clear();
         restore.ApplyAvailable(fake, () => false).GetAwaiter().GetResult();
         Check(
-            restore.Remaining == 0 && fake.Calls == 3 && fake.R == 178,
+            restore.Remaining == 0 && restore.FailureFor("board") == null && fake.Calls == 3 && fake.R == 178,
             "Late devices use the original snapshot without rewriting completed devices"
         );
         restore.ApplyAvailable(fake, () => false).GetAwaiter().GetResult();

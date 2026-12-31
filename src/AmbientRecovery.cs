@@ -240,9 +240,8 @@ namespace EmberRGB
                     ScheduleAmbientRecovery(delay);
                 else
                 {
-                    Find<System.Windows.Controls.TextBlock>("AmbientDetail").Text =
-                        "Automatic recovery paused after repeated failures. Reconnect AmbientLite to retry. "
-                        + error.GetBaseException().Message;
+                    SetAmbientDetail("Automatic recovery paused after repeated failures. Reconnect AmbientLite to retry. "
+                        + error.GetBaseException().Message);
                 }
             }
             finally
